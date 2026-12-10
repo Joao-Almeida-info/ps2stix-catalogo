@@ -1,18 +1,2 @@
-ERRO Skyland (GBA) (evanbowman/skyland): formato nao suportado: Skyland.gba
-   beta: 
-   2022.1.7.0: Skyland.gba
-   2022.1.4.1: Skyland.gba
-   2022.1.4.0: Skyland.gba
-   2022.1.3.0: Skyland.gba
-ERRO Butano Fighter (GBA) (GValiente/butano): nenhum asset casa com fighter.*\.(gba|zip)$ em GValiente/butano@21.10.1
-   21.10.1: 
-   21.10.0: 
-   21.9.0: 
-   21.8.0: 
-   21.7.1: 
-ERRO Thwaite (NES) (pinobatch/thwaite-nes): formato nao suportado: thwaite.nes
-   v0.04: thwaite.nes
-ERRO Concentration Room (NES) (pinobatch/croom-nes): formato nao suportado: croom.nes
-   v0.02a: croom.nes
-ERRO RHDE (NES) (pinobatch/rhde): HTTP Error 404: Not Found
+ERRO LJ65 (NES) (pinobatch/lj65): HTTP Error 404: Not Found
    (nao consegui listar lancamentos: HTTP Error 404: Not Found)

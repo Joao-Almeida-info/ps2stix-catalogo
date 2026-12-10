@@ -18,6 +18,42 @@
       "dest": "mass:/APPS/WLE/BOOT.ELF",
       "category": "Apps",
       "size": 499860
+    },
+    {
+      "name": "Skyland (GBA)",
+      "desc": "Estrategia em tempo real: construa e defenda sua ilha voadora. Versao 2022.1.7.0.",
+      "version": "2022.1.7.0",
+      "url": "https://raw.githubusercontent.com/Joao-Almeida-info/ps2stix-catalogo/main/dist/Skyland.gba",
+      "dest": "mass:/ROMS/GBA/Skyland.gba",
+      "category": "ROMs livres",
+      "size": 3041425
+    },
+    {
+      "name": "Thwaite (NES)",
+      "desc": "Defenda as vilas dos misseis, estilo Missile Command. Versao v0.04.",
+      "version": "v0.04",
+      "url": "https://raw.githubusercontent.com/Joao-Almeida-info/ps2stix-catalogo/main/dist/Thwaite.nes",
+      "dest": "mass:/ROMS/NES/Thwaite.nes",
+      "category": "ROMs livres",
+      "size": 24592
+    },
+    {
+      "name": "Concentration Room (NES)",
+      "desc": "Jogo da memoria com cartas, para 1 ou 2 jogadores. Versao v0.02a.",
+      "version": "v0.02a",
+      "url": "https://raw.githubusercontent.com/Joao-Almeida-info/ps2stix-catalogo/main/dist/ConcentrationRoom.nes",
+      "dest": "mass:/ROMS/NES/ConcentrationRoom.nes",
+      "category": "ROMs livres",
+      "size": 24592
+    },
+    {
+      "name": "Blind Jump (GBA)",
+      "desc": "Acao e exploracao em masmorras geradas aleatoriamente. Versao 2021.11.20.0.",
+      "version": "2021.11.20.0",
+      "url": "https://raw.githubusercontent.com/Joao-Almeida-info/ps2stix-catalogo/main/dist/BlindJump.gba",
+      "dest": "mass:/ROMS/GBA/BlindJump.gba",
+      "category": "ROMs livres",
+      "size": 16565008
     }
   ]
 }
