@@ -63,16 +63,5 @@
     "file": "BlindJump.gba",
     "dest": "mass:/ROMS/GBA/BlindJump.gba",
     "category": "ROMs livres"
-  },
-  {
-    "name": "LJ65 (NES)",
-    "desc": "Quebra-cabeca de blocos caindo, rapido e viciante.",
-    "repo": "pinobatch/lj65",
-    "tag": "scan",
-    "asset": "\\.(nes|zip)$",
-    "inner": "\\.nes$",
-    "file": "LJ65.nes",
-    "dest": "mass:/ROMS/NES/LJ65.nes",
-    "category": "ROMs livres"
   }
 ]

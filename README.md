@@ -28,3 +28,10 @@ Inclua um item em `apps.json`:
 - `dest`: onde o PS2Stix grava no console
 
 Se a versão nova de um app falhar, o catálogo mantém a anterior.
+
+## Créditos das ROMs livres
+
+As ROMs são baixadas dos lançamentos oficiais publicados pelos próprios autores, que as distribuem de graça:
+
+- Skyland e Blind Jump: Evan Bowman (github.com/evanbowman)
+- Thwaite e Concentration Room: Damian Yerrick / pinobatch (github.com/pinobatch)
