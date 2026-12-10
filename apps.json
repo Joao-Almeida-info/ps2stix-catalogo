@@ -1,0 +1,21 @@
+[
+  {
+    "name": "Open PS2 Loader (estavel)",
+    "desc": "Carregador de jogos do pendrive, rede e HD.",
+    "repo": "ps2homebrew/Open-PS2-Loader",
+    "tag": "latest-stable",
+    "asset": "^OPNPS2LD-v[0-9.]+\\.7z$",
+    "inner": "\\.ELF$",
+    "file": "OPNPS2LD.ELF",
+    "dest": "mass:/APPS/OPL/OPNPS2LD.ELF"
+  },
+  {
+    "name": "wLaunchELF (build mais recente)",
+    "desc": "Gerenciador de arquivos classico do PS2.",
+    "repo": "ps2homebrew/wLaunchELF",
+    "tag": "latest",
+    "asset": "^BOOT\\.ELF$",
+    "file": "WLE.ELF",
+    "dest": "mass:/APPS/WLE/BOOT.ELF"
+  }
+]

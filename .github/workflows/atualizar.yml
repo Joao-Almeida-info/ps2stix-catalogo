@@ -1,0 +1,31 @@
+name: Atualizar catalogo PS2Stix
+
+on:
+  schedule:
+    - cron: "17 6 * * *"   # todo dia, 03:17 no horario de Brasilia
+  workflow_dispatch:        # botao "Run workflow" para rodar na hora
+  push:
+    paths: ["apps.json", "build.py"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar 7-Zip
+        run: sudo apt-get update && sudo apt-get install -y p7zip-full
+      - name: Baixar, extrair e gerar catalogo
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ github.ref_name }}
+        run: python3 build.py
+      - name: Salvar mudancas
+        run: |
+          git config user.name "ps2stix-bot"
+          git config user.email "ps2stix-bot@users.noreply.github.com"
+          git add dist catalog.json
+          git diff --cached --quiet || git commit -m "Catalogo atualizado automaticamente"
+          git push
