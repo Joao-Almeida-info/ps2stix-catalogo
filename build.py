@@ -58,10 +58,22 @@ def find_inner(folder, pattern):
     return hits[0] if hits else None
 
 
-def build_app(app, work):
-    rel = get_release(app["repo"], app.get("tag", "latest-stable"))
+def find_asset(app):
+    """Devolve (release, asset). tag "scan" procura o lancamento mais novo que tenha um arquivo compativel."""
     rx = re.compile(app["asset"], re.I)
-    asset = next((a for a in rel.get("assets", []) if rx.search(a["name"])), None)
+    tag = app.get("tag", "latest-stable")
+    rels = api(f"/repos/{app['repo']}/releases?per_page=30") if tag == "scan" else [get_release(app["repo"], tag)]
+    for rel in rels:
+        if rel.get("draft"):
+            continue
+        asset = next((a for a in rel.get("assets", []) if rx.search(a["name"])), None)
+        if asset:
+            return rel, asset
+    return (rels[0] if rels else {}), None
+
+
+def build_app(app, work):
+    rel, asset = find_asset(app)
     if not asset:
         raise RuntimeError(f"nenhum asset casa com {app['asset']} em {app['repo']}@{rel.get('tag_name')}")
     tmp = os.path.join(work, asset["name"])
@@ -84,6 +96,7 @@ def build_app(app, work):
         "version": rel.get("tag_name"),
         "url": RAW + app["file"],
         "dest": app["dest"],
+        "category": app.get("category", "Apps"),
         "size": os.path.getsize(os.path.join(DIST, app["file"])),
     }
 

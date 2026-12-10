@@ -7,7 +7,8 @@
     "asset": "^OPNPS2LD-v[0-9.]+\\.7z$",
     "inner": "\\.ELF$",
     "file": "OPNPS2LD.ELF",
-    "dest": "mass:/APPS/OPL/OPNPS2LD.ELF"
+    "dest": "mass:/APPS/OPL/OPNPS2LD.ELF",
+    "category": "Apps"
   },
   {
     "name": "wLaunchELF (build mais recente)",
@@ -16,6 +17,62 @@
     "tag": "latest",
     "asset": "^BOOT\\.ELF$",
     "file": "WLE.ELF",
-    "dest": "mass:/APPS/WLE/BOOT.ELF"
+    "dest": "mass:/APPS/WLE/BOOT.ELF",
+    "category": "Apps"
+  },
+  {
+    "name": "Skyland (GBA)",
+    "desc": "Estrategia em tempo real: construa e defenda sua ilha voadora.",
+    "repo": "evanbowman/skyland",
+    "tag": "scan",
+    "asset": "\\.(gba|zip)$",
+    "inner": "\\.gba$",
+    "file": "Skyland.gba",
+    "dest": "mass:/ROMS/GBA/Skyland.gba",
+    "category": "ROMs livres"
+  },
+  {
+    "name": "Butano Fighter (GBA)",
+    "desc": "Shoot 'em up de codigo aberto.",
+    "repo": "GValiente/butano",
+    "tag": "scan",
+    "asset": "fighter.*\\.(gba|zip)$",
+    "inner": "\\.gba$",
+    "file": "ButanoFighter.gba",
+    "dest": "mass:/ROMS/GBA/ButanoFighter.gba",
+    "category": "ROMs livres"
+  },
+  {
+    "name": "Thwaite (NES)",
+    "desc": "Defenda as vilas dos misseis, estilo Missile Command.",
+    "repo": "pinobatch/thwaite-nes",
+    "tag": "scan",
+    "asset": "\\.(nes|zip)$",
+    "inner": "\\.nes$",
+    "file": "Thwaite.nes",
+    "dest": "mass:/ROMS/NES/Thwaite.nes",
+    "category": "ROMs livres"
+  },
+  {
+    "name": "Concentration Room (NES)",
+    "desc": "Jogo da memoria com cartas, para 1 ou 2 jogadores.",
+    "repo": "pinobatch/croom-nes",
+    "tag": "scan",
+    "asset": "\\.(nes|zip)$",
+    "inner": "\\.nes$",
+    "file": "ConcentrationRoom.nes",
+    "dest": "mass:/ROMS/NES/ConcentrationRoom.nes",
+    "category": "ROMs livres"
+  },
+  {
+    "name": "RHDE (NES)",
+    "desc": "Estrategia: construa sua casa e defenda dos inimigos.",
+    "repo": "pinobatch/rhde",
+    "tag": "scan",
+    "asset": "\\.(nes|zip)$",
+    "inner": "\\.nes$",
+    "file": "RHDE.nes",
+    "dest": "mass:/ROMS/NES/RHDE.nes",
+    "category": "ROMs livres"
   }
 ]
