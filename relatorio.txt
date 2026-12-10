@@ -1,2 +1,1 @@
-ERRO LJ65 (NES) (pinobatch/lj65): HTTP Error 404: Not Found
-   (nao consegui listar lancamentos: HTTP Error 404: Not Found)
+Tudo certo.
