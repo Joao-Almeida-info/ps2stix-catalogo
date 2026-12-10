@@ -108,7 +108,7 @@ def main():
     if os.path.exists(os.path.join(ROOT, "catalog.json")):
         old = {a["name"]: a for a in json.load(open(os.path.join(ROOT, "catalog.json"))).get("apps", [])}
 
-    catalog, failed = [], 0
+    catalog, failed, report = [], 0, []
     with tempfile.TemporaryDirectory() as work:
         for app in apps:
             try:
@@ -117,12 +117,20 @@ def main():
             except Exception as e:  # mantem a versao anterior se a nova falhar
                 failed += 1
                 print(f"ERRO {app['name']}: {e}", file=sys.stderr)
+                report.append(f"ERRO {app['name']} ({app['repo']}): {e}")
+                try:
+                    for rel in api(f"/repos/{app['repo']}/releases?per_page=5"):
+                        report.append(f"   {rel.get('tag_name')}: " + ", ".join(a["name"] for a in rel.get("assets", [])))
+                except Exception as e2:
+                    report.append(f"   (nao consegui listar lancamentos: {e2})")
                 entry = old.get(app["name"])
             if entry:
                 catalog.append(entry)
 
     with open(os.path.join(ROOT, "catalog.json"), "w", encoding="utf-8") as f:
         json.dump({"version": 1, "apps": catalog}, f, ensure_ascii=False, indent=2)
+    with open(os.path.join(ROOT, "relatorio.txt"), "w", encoding="utf-8") as f:
+        f.write("\n".join(report) or "Tudo certo.")
     print(f"{len(catalog)} apps no catalogo, {failed} falhas")
     sys.exit(1 if failed and not catalog else 0)
 
