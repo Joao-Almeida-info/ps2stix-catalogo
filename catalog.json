@@ -7,6 +7,7 @@
       "version": "v1.1.0",
       "url": "https://raw.githubusercontent.com/Joao-Almeida-info/ps2stix-catalogo/main/dist/OPNPS2LD.ELF",
       "dest": "mass:/APPS/OPL/OPNPS2LD.ELF",
+      "category": "Apps",
       "size": 1206808
     },
     {
@@ -15,6 +16,7 @@
       "version": "latest",
       "url": "https://raw.githubusercontent.com/Joao-Almeida-info/ps2stix-catalogo/main/dist/WLE.ELF",
       "dest": "mass:/APPS/WLE/BOOT.ELF",
+      "category": "Apps",
       "size": 499860
     }
   ]
