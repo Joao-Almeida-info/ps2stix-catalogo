@@ -32,17 +32,6 @@
     "category": "ROMs livres"
   },
   {
-    "name": "Butano Fighter (GBA)",
-    "desc": "Shoot 'em up de codigo aberto.",
-    "repo": "GValiente/butano",
-    "tag": "scan",
-    "asset": "fighter.*\\.(gba|zip)$",
-    "inner": "\\.gba$",
-    "file": "ButanoFighter.gba",
-    "dest": "mass:/ROMS/GBA/ButanoFighter.gba",
-    "category": "ROMs livres"
-  },
-  {
     "name": "Thwaite (NES)",
     "desc": "Defenda as vilas dos misseis, estilo Missile Command.",
     "repo": "pinobatch/thwaite-nes",
@@ -65,14 +54,25 @@
     "category": "ROMs livres"
   },
   {
-    "name": "RHDE (NES)",
-    "desc": "Estrategia: construa sua casa e defenda dos inimigos.",
-    "repo": "pinobatch/rhde",
+    "name": "Blind Jump (GBA)",
+    "desc": "Acao e exploracao em masmorras geradas aleatoriamente.",
+    "repo": "evanbowman/blind-jump-portable",
+    "tag": "scan",
+    "asset": "\\.(gba|zip)$",
+    "inner": "\\.gba$",
+    "file": "BlindJump.gba",
+    "dest": "mass:/ROMS/GBA/BlindJump.gba",
+    "category": "ROMs livres"
+  },
+  {
+    "name": "LJ65 (NES)",
+    "desc": "Quebra-cabeca de blocos caindo, rapido e viciante.",
+    "repo": "pinobatch/lj65",
     "tag": "scan",
     "asset": "\\.(nes|zip)$",
     "inner": "\\.nes$",
-    "file": "RHDE.nes",
-    "dest": "mass:/ROMS/NES/RHDE.nes",
+    "file": "LJ65.nes",
+    "dest": "mass:/ROMS/NES/LJ65.nes",
     "category": "ROMs livres"
   }
 ]

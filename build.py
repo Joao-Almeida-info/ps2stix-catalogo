@@ -79,7 +79,7 @@ def build_app(app, work):
     tmp = os.path.join(work, asset["name"])
     download(asset["browser_download_url"], tmp)
 
-    if app.get("inner"):
+    if app.get("inner") and not re.search(app["inner"], asset["name"], re.I):
         out = os.path.join(work, "x_" + app["file"])
         if not extract(tmp, out):
             raise RuntimeError("formato nao suportado: " + asset["name"])
