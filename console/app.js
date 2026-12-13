@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "3.2";
+const VERSION = "3.3";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -1483,8 +1483,10 @@ while (true) {
     if (t % 3600 === 1800) { try { const tt = System.getTemperature(); if (tt !== undefined && tt >= 62) { toastMsg("PS2 quente: " + tt + " C. Deixe ventilar"); log("warn", "temperatura alta", { temp: tt }); } } catch (e) {} }
 
     // desenho
+    if (t === 1) log("info", "q1: desenhando fundo");
     drawBackground();
     drawTopBar();
+    if (t === 1) log("info", "q1: fundo ok");
     const slide = (1 - ease(tabAnim)) * 30;
     if (tab === 0) { drawGames(); hints = "X Jogar   Triang Opcoes   Cima Biblioteca   SELECT Central"; }
     else if (tab === 1) { drawList(lists.apps, appItems(), { title: "Apps", empty: "Nenhum app em APPS/" }); hints = "X Abrir  L1/R1 Abas  SELECT Central"; }
@@ -1508,6 +1510,7 @@ while (true) {
     }
     if (job) hints = drawJob();
     drawHints(hints);
+    if (t === 1) log("info", "q1: indo para a tela");
     Screen.flip();
     if (tabLogPending === 2) { tabLogPending = 1; let vram = null; try { vram = Screen.getMemoryStats(Screen.VRAM_USED_TOTAL); } catch (e) {}
         log("info", "aba " + TABS[tab] + ": 1o quadro ok", { vram: vram, capas: coverCount }); }
