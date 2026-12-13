@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "3.0";
+const VERSION = "3.1";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -300,7 +300,9 @@ function coverFor(g, canLoad) {
     if (canLoad === false || t - coverLastLoad < 8 || coverCount >= COVER_MAX) return null;
     coverLastLoad = t;
     let img = null;
-    for (const p of [g.root + ":/ART/" + g.id + "_COV.png", g.root + ":/ART/" + g.id + "_COV.jpg"]) {
+    // so a capa leve (100x144, 256 cores, ~14 KB de memoria de video). As do OPL em ART/ sao
+    // 8x maiores: 7 delas enchiam a memoria de video e o PS2 caia ao trocar de aba.
+    for (const p of [smallCover(g)]) {
         if (!exists(p)) continue;
         try {
             writeText(DIR + "cover_test.txt", "testing\n");
@@ -1142,6 +1144,7 @@ function ccItems() {
 // capas automaticas: o PS2 avisa quais faltam (ntfy), o GitHub baixa e diminui
 // (workflow "Capas do PS2 Console", de hora em hora) e o PS2 baixa as prontas
 // =====================================================================
+function smallCover(g) { return DIR + "capas/" + g.id + ".png"; }
 function hasLocalCover(g) { return exists(g.root + ":/ART/" + g.id + "_COV.jpg") || exists(g.root + ":/ART/" + g.id + "_COV.png"); }
 let coversReported = false;
 function reportMissingCovers() {
@@ -1158,13 +1161,15 @@ function syncCovers(manual) {
     log("info", "capas: verificando");
     let index = [];
     try { index = JSON.parse(httpText(RAW + "console/covers/index.json")); } catch (e) { if (manual) toastMsg("Nao consegui ver as capas: " + String(e).substring(0, 30)); return; }
-    const todo = games.filter(g => g.id && index.indexOf(g.id) >= 0 && !hasLocalCover(g));
+    try { os.mkdir(DIR + "capas"); } catch (e) {}
+    const todo = games.filter(g => g.id && index.indexOf(g.id) >= 0 && (!exists(smallCover(g)) || !hasLocalCover(g)));
     if (!todo.length) { if (manual) toastMsg("Todas as capas disponiveis ja estao no pendrive"); return; }
     startJob("Baixando capas", todo.map(g => () => {
-        httpFile(RAW + "console/covers/" + g.id + "_COV.jpg", g.root + ":/ART/" + g.id + "_COV.jpg");
+        if (!exists(smallCover(g))) httpFile(RAW + "console/covers/" + g.id + ".png", smallCover(g));
+        if (!hasLocalCover(g)) httpFile(RAW + "console/covers/" + g.id + "_COV.jpg", g.root + ":/ART/" + g.id + "_COV.jpg");
         if (coverCache[g.id] === null) delete coverCache[g.id];
         return g.title;
-    }), () => { toastMsg(todo.length + " capas novas no pendrive"); log("info", "capas baixadas", { qtd: todo.length }); });
+    }), () => { toastMsg(todo.length + " capas novas"); log("info", "capas baixadas", { qtd: todo.length }); });
 }
 
 // =====================================================================
@@ -1337,6 +1342,14 @@ else if (!hasNeutrino()) toastMsg("Dica: Ajustes > Instalar Neutrino abre jogos 
 // =====================================================================
 // laco principal
 // =====================================================================
+// carrega todas as letras na fonte de uma vez, antes da tela: letra nova no meio da navegacao
+// obriga o PS2 a reenviar a fonte para a placa de video
+try {
+    ui.color = col(0, 0, 0, 0);
+    const ALL = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+    for (const z of SIZES) { ui.scale = z; ui.print(0, -200, ALL); }
+    Screen.clear(col(0, 0, 0)); Screen.flip();
+} catch (e) {}
 log("info", VERSION + ": entrando no laco");
 logOffline = true;
 let idle = 0, saver = false, tabLogPending = 0;
@@ -1437,7 +1450,8 @@ while (true) {
     if (job) hints = drawJob();
     drawHints(hints);
     Screen.flip();
-    if (tabLogPending === 2) { tabLogPending = 1; log("info", "aba " + TABS[tab] + ": 1o quadro ok", { itens: tab === 1 ? apps.map(a => a.title + " | " + a.path) : null }); }
+    if (tabLogPending === 2) { tabLogPending = 1; let vram = null; try { vram = Screen.getMemoryStats(Screen.VRAM_USED_TOTAL); } catch (e) {}
+        log("info", "aba " + TABS[tab] + ": 1o quadro ok", { vram: vram, capas: coverCount }); }
     if (t === 1 || t === 30) log("info", VERSION + ": quadro " + t + " ok");
 
     if (!healthy && t === 180) {
