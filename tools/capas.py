@@ -73,9 +73,9 @@ SMALL = (100, 144)
 
 
 def make_small(im, game_id):
-    """Versao leve para o PS2 Console: 100x144 com 256 cores (PNG de paleta).
-    Ocupa ~14 KB na memoria de video em vez de ~112 KB da capa do OPL."""
-    sm = im.convert("RGB").resize(SMALL, Image.LANCZOS).quantize(colors=256, method=Image.MEDIANCUT)
+    """Versao leve para o PS2 Console: 100x144 em cor cheia (PNG RGB, sem paleta: a capa
+    de paleta derrubava o Athena). Ocupa ~57 KB de memoria de video, metade da capa do OPL."""
+    sm = im.convert("RGB").resize(SMALL, Image.LANCZOS)
     sm.save(os.path.join(OUT, game_id + ".png"), optimize=False)
 
 
@@ -96,7 +96,8 @@ def main():
             missing.add(gid)
             print("sem capa", gid, e)
     for gid in have:  # capas antigas sem a versao leve
-        if not os.path.exists(os.path.join(OUT, gid + ".png")):
+        small = os.path.join(OUT, gid + ".png")
+        if not os.path.exists(small) or Image.open(small).mode != "RGB":
             make_small(Image.open(os.path.join(OUT, gid + "_COV.jpg")), gid)
     json.dump(sorted(have), open(os.path.join(OUT, "index.json"), "w"))
     json.dump(sorted(missing), open(missing_path, "w"))

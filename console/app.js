@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "3.3";
+const VERSION = "3.4";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -1173,7 +1173,7 @@ function ccItems() {
 // capas automaticas: o PS2 avisa quais faltam (ntfy), o GitHub baixa e diminui
 // (workflow "Capas do PS2 Console", de hora em hora) e o PS2 baixa as prontas
 // =====================================================================
-function smallCover(g) { return DIR + "capas/" + g.id + ".png"; }
+function smallCover(g) { return DIR + "capas2/" + g.id + ".png"; }
 function hasLocalCover(g) { return exists(g.root + ":/ART/" + g.id + "_COV.jpg") || exists(g.root + ":/ART/" + g.id + "_COV.png"); }
 let coversReported = false;
 function reportMissingCovers() {
@@ -1190,7 +1190,7 @@ function syncCovers(manual) {
     log("info", "capas: verificando");
     let index = [];
     try { index = JSON.parse(httpText(RAW + "console/covers/index.json")); } catch (e) { if (manual) toastMsg("Nao consegui ver as capas: " + String(e).substring(0, 30)); return; }
-    try { os.mkdir(DIR + "capas"); } catch (e) {}
+    try { os.mkdir(DIR + "capas2"); } catch (e) {}
     const todo = games.filter(g => g.id && index.indexOf(g.id) >= 0 && (!exists(smallCover(g)) || !hasLocalCover(g)));
     if (!todo.length) { if (manual) toastMsg("Todas as capas disponiveis ja estao no pendrive"); return; }
     startJob("Baixando capas", todo.map(g => () => {
