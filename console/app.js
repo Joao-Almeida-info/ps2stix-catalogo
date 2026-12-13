@@ -1,4 +1,4 @@
-// PS2 Console - app 1.0: o inicializador completo (estilo PS5)
+// PS2 Console - app 1.2: o inicializador completo (estilo PS5, com 720p/1080i)
 // Atualizado pelo Claude no GitHub; o PS2 baixa sozinho ao abrir.
 //
 // Regras aprendidas no seu PS2 (nao quebrar!):
@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "1.1";
+const VERSION = "1.2";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -26,10 +26,12 @@ function col(r, g, b, a) { return Color.new(r | 0, g | 0, b | 0, a === undefined
 function lerp(a, b, t) { return a + (b - a) * t; }
 function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
 function ease(t) { return 1 - Math.pow(1 - clamp(t, 0, 1), 3); }
+// escala da tela: tudo e desenhado em 640x448 e ampliado para 720p/1080i
+let KX = 1, KY = 1;
 function textW(s, scale) {
-    try { ui.scale = scale; return ui.getTextSize(String(s)).width; } catch (e) { return String(s).length * 9 * scale; }
+    try { ui.scale = scale * KY; return ui.getTextSize(String(s)).width / KX; } catch (e) { return String(s).length * 9 * scale; }
 }
-function print(x, y, s, scale, c) { ui.scale = scale; ui.color = c; ui.print(x, y, String(s)); }
+function print(x, y, s, scale, c) { ui.scale = scale * KY; ui.color = c; ui.print(x * KX, y * KY, String(s)); }
 function printC(cx, y, s, scale, c) { print(cx - textW(s, scale) / 2, y, s, scale, c); }
 function printR(rx, y, s, scale, c) { print(rx - textW(s, scale), y, s, scale, c); }
 function cut(s, n) { s = String(s); return s.length > n ? s.substring(0, n - 3) + "..." : s; }
@@ -40,7 +42,7 @@ function fmtSize(n) {
     if (n < 1073741824) return (n / 1048576).toFixed(1) + " MB";
     return (n / 1073741824).toFixed(2) + " GB";
 }
-function box(x, y, w, h, c) { Draw.rect(x, y, w, h, c); }
+function box(x, y, w, h, c) { Draw.rect(x * KX, y * KY, w * KX, h * KY, c); }
 function frame(x, y, w, h, t, c) {
     box(x - t, y - t, w + 2 * t, t, c); box(x - t, y + h, w + 2 * t, t, c);
     box(x - t, y, t, h, c); box(x + w, y, t, h, c);
@@ -488,7 +490,7 @@ function openKeyboard(title, value, done) { overlay = { kind: "osk", title: titl
 // =====================================================================
 // formato da TV: em 16:9 a TV estica a imagem, entao encolhemos as formas na horizontal
 function SX() { return settings.wide ? 0.75 : 1; }
-function circle(x, y, r, c) { try { Draw.circle(x, y, r, c, true); } catch (e) { box(x - r, y - r, r * 2, r * 2, c); } }
+function circle(x, y, r, c) { try { Draw.circle(x * KX, y * KY, r * KY, c, true); } catch (e) { box(x - r, y - r, r * 2, r * 2, c); } }
 // retangulo arredondado (so para cores opacas: sobreposicao escurece as transparentes)
 function rrect(x, y, w, h, r, c) {
     r = Math.min(r, w / 2, h / 2);
@@ -586,7 +588,7 @@ function iconColor(g, k) { const c = g.rgb; return col(c[0] * 1.7 * k + 20, c[1]
 function drawIcon(g, x, y, w, h, selected) {
     const cov = selected ? coverFor(g) : (settings.covers && g.id in coverCache ? coverCache[g.id] : null);
     if (cov) {
-        try { cov.width = w; cov.height = h; cov.draw(x, y); } catch (e) { coverCache[g.id] = null; }
+        try { cov.width = w * KX; cov.height = h * KY; cov.draw(x * KX, y * KY); } catch (e) { coverCache[g.id] = null; }
     } else {
         rrect(x, y, w, h, 7, iconColor(g, selected ? 1 : 0.8));
         box(x + 4, y + h * 0.66, w - 8, h * 0.3, col(0, 0, 0, 40));
@@ -792,7 +794,7 @@ function loadMedia() {
 function settingsItems() {
     return [
         { label: "Apelido", desc: "Aparece no topo, ao lado do relogio", value: settings.nick, act: () => openKeyboard("Apelido", settings.nick, v => { settings.nick = v || settings.nick; saveSettings(); }) },
-        { label: "Saida de video", desc: "480p precisa de cabo componente (verde/azul/vermelho). Volta sozinho em 10s", value: VIDEO_NAMES[settings.video || 0], act: () => tryVideo(((settings.video || 0) + 1) % VIDEO_NAMES.length) },
+        { label: "Saida de video", desc: "480p/720p/1080i precisam de cabo componente. Volta sozinho em 10s se sumir a imagem", value: VIDEO_NAMES[settings.video || 0], act: () => tryVideo(((settings.video || 0) + 1) % VIDEO_NAMES.length) },
         { label: "Formato da TV", desc: "16:9 deixa quadrados certinhos em TV widescreen", value: settings.wide ? "16:9 (widescreen)" : "4:3", act: () => { settings.wide = !settings.wide; saveSettings(); } },
         { label: "Tema de cor", desc: "Cor de fundo e de destaque", value: THEMES[settings.theme].name, act: () => { settings.theme = (settings.theme + 1) % THEMES.length; saveSettings(); } },
         { label: "Animacoes", desc: "Rapidas ou desligadas deixam tudo mais agil", value: ANIM_NAMES[settings.anim], act: () => { settings.anim = (settings.anim + 1) % ANIM_NAMES.length; saveSettings(); } },
@@ -1036,7 +1038,7 @@ function drawLaunching(label) {
 // =====================================================================
 // saida de video (HDTV): 480i padrao, 480p progressivo; volta sozinho se a TV nao mostrar
 // =====================================================================
-const VIDEO_NAMES = ["480i (padrao)", "480p progressivo (HDTV)"];
+const VIDEO_NAMES = ["480i (padrao)", "480p progressivo (HDTV)", "720p HD (experimental)", "1080i Full HD (experimental)"];
 let baseMode = null;
 function applyVideo(idx) {
     try {
@@ -1044,7 +1046,13 @@ function applyVideo(idx) {
         if (!baseMode) baseMode = Object.assign({}, m);
         const c = Object.assign({}, baseMode);
         if (idx === 1) { c.mode = Screen.DTV_480p; c.interlace = Screen.PROGRESSIVE; c.field = Screen.FRAME; }
+        // HD como o OPL faz: cor de 16 bits para caber nos 4 MB de memoria de video do PS2
+        if (idx === 2) { c.mode = Screen.DTV_720p; c.width = 1280; c.height = 720; c.interlace = Screen.PROGRESSIVE; c.field = Screen.FRAME; c.psm = Screen.CT16; c.zbuffering = false; }
+        if (idx === 3) { c.mode = Screen.DTV_1080i; c.width = 1280; c.height = 1080; c.interlace = Screen.INTERLACED; c.field = Screen.FRAME; c.psm = Screen.CT16; c.zbuffering = false; }
         Screen.setMode(c);
+        // ajusta a escala para a resolucao que ficou de verdade
+        try { const now = Screen.getMode(); KX = (now.width || 640) / 640; KY = (now.height || 448) / 448; } catch (e) { KX = 1; KY = 1; }
+        if (idx < 2) { KX = 1; KY = 1; }
         try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
         return true;
     } catch (e) { log("warn", "video falhou: " + e); return false; }
