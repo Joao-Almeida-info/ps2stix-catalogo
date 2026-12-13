@@ -1,0 +1,40 @@
+name: Capas do PS2 Console
+
+on:
+  schedule:
+    - cron: "41 * * * *"   # de hora em hora: pega os pedidos de capa que o PS2 mandou
+  workflow_dispatch:
+    inputs:
+      ids:
+        description: "Codigos extras separados por espaco (ex: SLUS_205.00 SCES_532.02)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: capas
+  cancel-in-progress: false
+
+jobs:
+  capas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar Pillow
+        run: pip install pillow
+      - name: Baixar e diminuir capas
+        run: python3 tools/capas.py ${{ github.event.inputs.ids }}
+      - name: Salvar capas novas
+        run: |
+          git config user.name "ps2stix-bot"
+          git config user.email "ps2stix-bot@users.noreply.github.com"
+          git add console/covers
+          if git diff --cached --quiet; then echo "nada novo"; exit 0; fi
+          git commit -m "Capas atualizadas automaticamente"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push

@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "1.2";
+const VERSION = "1.3";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -803,6 +803,7 @@ function settingsItems() {
         { label: "Motor padrao", desc: "Neutrino abre o jogo direto; OPL abre o Open PS2 Loader", value: settings.engine === "neutrino" ? "Neutrino" : "OPL", act: () => { settings.engine = settings.engine === "neutrino" ? "opl" : "neutrino"; saveSettings(); } },
         { label: "Video padrao (Neutrino)", desc: "Modo de video forcado dentro dos jogos (480p precisa de componente)", value: GSM_NAMES[settings.gsm], act: () => { settings.gsm = (settings.gsm + 1) % GSM_MODES.length; saveSettings(); } },
         { label: "Logo do PS2 ao abrir jogo", value: settings.logo ? "Sim" : "Nao", act: () => { settings.logo = !settings.logo; saveSettings(); } },
+        { label: "Baixar capas agora", desc: "Pega no GitHub as capas dos seus jogos que faltam na pasta ART", value: "", act: () => syncCovers(true) },
         { label: "Capas (experimental)", desc: "Usa as capas da pasta ART. Se travar, desliga sozinho", value: coverBroken ? "travou, desligado" : (settings.covers ? "Ligado" : "Desligado"), act: () => { settings.covers = !settings.covers; coverBroken = false; saveSettings(); toastMsg(settings.covers ? "Capas ligadas: se travar, desligo sozinho" : "Capas desligadas"); } },
         { label: hasNeutrino() ? "Reinstalar Neutrino" : "Instalar Neutrino (abre jogos direto)", desc: "Baixa uns 470 KB. Se parar no meio, continua de onde parou", value: hasNeutrino() ? "instalado" : "nao instalado", act: () => installNeutrino() },
         { label: "Mostrar jogos ocultos", desc: "Jogos escondidos pelo menu do jogo (Triangulo)", value: settings.showHidden ? "Sim" : ("Nao (" + hiddenCount + ")"), act: () => { settings.showHidden = !settings.showHidden; saveSettings(); scanGames(); sel = clamp(sel, 0, Math.max(0, games.length - 1)); pos = sel; } },
@@ -1125,6 +1126,34 @@ function ccItems() {
 }
 
 // =====================================================================
+// capas automaticas: o PS2 avisa quais faltam (ntfy), o GitHub baixa e diminui
+// (workflow "Capas do PS2 Console", de hora em hora) e o PS2 baixa as prontas
+// =====================================================================
+function hasLocalCover(g) { return exists(g.root + ":/ART/" + g.id + "_COV.jpg") || exists(g.root + ":/ART/" + g.id + "_COV.png"); }
+let coversReported = false;
+function reportMissingCovers() {
+    if (coversReported || games.some(g => !g.idTried)) return;
+    coversReported = true;
+    const ids = games.filter(g => /^[A-Z]{4}_\d{3}\.\d{2}$/.test(g.id) && !hasLocalCover(g)).map(g => g.id).sort();
+    const key = ids.join(",");
+    if (ids.length && settings.lastMissingSent !== key) {
+        log("info", "capas faltando", { ids: ids });
+        settings.lastMissingSent = key; saveSettings();
+    }
+}
+function syncCovers(manual) {
+    let index = [];
+    try { index = JSON.parse(httpText(RAW + "console/covers/index.json")); } catch (e) { if (manual) toastMsg("Nao consegui ver as capas: " + String(e).substring(0, 30)); return; }
+    const todo = games.filter(g => g.id && index.indexOf(g.id) >= 0 && !hasLocalCover(g));
+    if (!todo.length) { if (manual) toastMsg("Todas as capas disponiveis ja estao no pendrive"); return; }
+    startJob("Baixando capas", todo.map(g => () => {
+        httpFile(RAW + "console/covers/" + g.id + "_COV.jpg", g.root + ":/ART/" + g.id + "_COV.jpg");
+        delete coverCache[g.id];
+        return g.title;
+    }), () => { toastMsg(todo.length + " capas novas no pendrive"); log("info", "capas baixadas", { qtd: todo.length }); });
+}
+
+// =====================================================================
 // inicio
 // =====================================================================
 videoAtBoot();
@@ -1204,6 +1233,8 @@ while (true) {
     titleFade = Math.min(1, titleFade + animK(0.08));
     if (t > 60 && t % 4 === 0 && !overlay && !job) idWorker();
     if (t === 200) fetchNews();
+    if (t > 300 && t % 120 === 0 && !coversReported) reportMissingCovers();
+    if (t === 420 && !job && !overlay && games.some(g => g.id && !hasLocalCover(g))) syncCovers(false);
     if (t % 3600 === 1800) { try { const tt = System.getTemperature(); if (tt !== undefined && tt >= 62) { toastMsg("PS2 quente: " + tt + " C. Deixe ventilar"); log("warn", "temperatura alta", { temp: tt }); } } catch (e) {} }
 
     // desenho
