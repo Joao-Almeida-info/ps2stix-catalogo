@@ -1,0 +1,259 @@
+{
+ "name": "neutrino",
+ "version": "v1.7.0-24-g9bc1ef6",
+ "dest": "mass0:/APPS/neutrino/",
+ "files": [
+  {
+   "path": "README.md",
+   "size": 10520
+  },
+  {
+   "path": "config/bsd-ata.toml",
+   "size": 406
+  },
+  {
+   "path": "config/bsd-ilink.toml",
+   "size": 543
+  },
+  {
+   "path": "config/bsd-mmce.toml",
+   "size": 259
+  },
+  {
+   "path": "config/bsd-mx4sio.toml",
+   "size": 231
+  },
+  {
+   "path": "config/bsd-udpbd-hdd.toml",
+   "size": 850
+  },
+  {
+   "path": "config/bsd-udpbd.toml",
+   "size": 925
+  },
+  {
+   "path": "config/bsd-usb-debug.toml",
+   "size": 2149
+  },
+  {
+   "path": "config/bsd-usb.toml",
+   "size": 1364
+  },
+  {
+   "path": "config/bsdfs-bd.toml",
+   "size": 346
+  },
+  {
+   "path": "config/bsdfs-exfat.toml",
+   "size": 360
+  },
+  {
+   "path": "config/bsdfs-hdl.toml",
+   "size": 436
+  },
+  {
+   "path": "config/compat.toml",
+   "size": 8893
+  },
+  {
+   "path": "config/emu-ata-file.toml",
+   "size": 565
+  },
+  {
+   "path": "config/emu-dvd-esr.toml",
+   "size": 221
+  },
+  {
+   "path": "config/emu-dvd-file.toml",
+   "size": 616
+  },
+  {
+   "path": "config/emu-mc-file.toml",
+   "size": 143
+  },
+  {
+   "path": "config/i_bdm.toml",
+   "size": 240
+  },
+  {
+   "path": "config/i_dev9_hidden.toml",
+   "size": 406
+  },
+  {
+   "path": "config/i_dev9_ns.toml",
+   "size": 376
+  },
+  {
+   "path": "config/p-membo.toml",
+   "size": 308
+  },
+  {
+   "path": "config/p-membo2k.toml",
+   "size": 308
+  },
+  {
+   "path": "config/p-steeldr.toml",
+   "size": 270
+  },
+  {
+   "path": "config/p-uya.toml",
+   "size": 281
+  },
+  {
+   "path": "config/rc-uya.toml",
+   "size": 372
+  },
+  {
+   "path": "config/system.toml",
+   "size": 1591
+  },
+  {
+   "path": "modules/IEEE1394_bd_mini.irx",
+   "size": 6928
+  },
+  {
+   "path": "modules/ata_bd.irx",
+   "size": 12572
+  },
+  {
+   "path": "modules/atad_emu.irx",
+   "size": 1992
+  },
+  {
+   "path": "modules/bdfs.irx",
+   "size": 3200
+  },
+  {
+   "path": "modules/bdm.irx",
+   "size": 9392
+  },
+  {
+   "path": "modules/bdmfs_fatfs.irx",
+   "size": 39000
+  },
+  {
+   "path": "modules/cdvdfsv.irx",
+   "size": 8944
+  },
+  {
+   "path": "modules/cdvdman_emu.irx",
+   "size": 24420
+  },
+  {
+   "path": "modules/cdvdman_esr1.irx",
+   "size": 3892
+  },
+  {
+   "path": "modules/cdvdman_esr2.irx",
+   "size": 4680
+  },
+  {
+   "path": "modules/dev9_hidden.irx",
+   "size": 11416
+  },
+  {
+   "path": "modules/dev9_ns.irx",
+   "size": 11592
+  },
+  {
+   "path": "modules/ee_core.elf",
+   "size": 23904
+  },
+  {
+   "path": "modules/eesync.irx",
+   "size": 1364
+  },
+  {
+   "path": "modules/fakemod.irx",
+   "size": 4340
+  },
+  {
+   "path": "modules/fhi_bd.irx",
+   "size": 2328
+  },
+  {
+   "path": "modules/fhi_bd_defrag.irx",
+   "size": 4680
+  },
+  {
+   "path": "modules/fileXio.irx",
+   "size": 6604
+  },
+  {
+   "path": "modules/hdlfs.irx",
+   "size": 3824
+  },
+  {
+   "path": "modules/iLinkman.irx",
+   "size": 14116
+  },
+  {
+   "path": "modules/imgdrv.irx",
+   "size": 1408
+  },
+  {
+   "path": "modules/iomanX.irx",
+   "size": 12244
+  },
+  {
+   "path": "modules/mc_emu.irx",
+   "size": 10540
+  },
+  {
+   "path": "modules/mmcefhi.irx",
+   "size": 13212
+  },
+  {
+   "path": "modules/mmceman.irx",
+   "size": 20112
+  },
+  {
+   "path": "modules/mx4sio_bd_mini.irx",
+   "size": 14180
+  },
+  {
+   "path": "modules/patch_membo.irx",
+   "size": 1884
+  },
+  {
+   "path": "modules/patch_rc_uya.irx",
+   "size": 1676
+  },
+  {
+   "path": "modules/ps2hdd-bdm.irx",
+   "size": 27276
+  },
+  {
+   "path": "modules/smap_udpbd.irx",
+   "size": 14048
+  },
+  {
+   "path": "modules/smap_udptty.irx",
+   "size": 10696
+  },
+  {
+   "path": "modules/udnl-t300.irx",
+   "size": 7964
+  },
+  {
+   "path": "modules/udnl.irx",
+   "size": 6484
+  },
+  {
+   "path": "modules/usbd_mini.irx",
+   "size": 23900
+  },
+  {
+   "path": "modules/usbmass_bd_mini.irx",
+   "size": 7992
+  },
+  {
+   "path": "neutrino.elf",
+   "size": 73444
+  },
+  {
+   "path": "version.txt",
+   "size": 20
+  }
+ ]
+}
