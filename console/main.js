@@ -2,7 +2,7 @@
 // Liga a rede, baixa a versao mais nova do GitHub, manda logs pro Supabase e roda o app.
 // Este arquivo quase nunca muda: o resto se atualiza sozinho.
 
-const BOOT_VERSION = "3.0";
+const BOOT_VERSION = "3.1";
 
 // A versao nova do Athena nao tem mais System.boot_path: usamos a pasta atual
 function findAppDir() {
@@ -49,8 +49,9 @@ function setVideo(idx) {
     // HD: o chip de video amplia a imagem (largura/altura dividem a resolucao da TV) e a cor de 16 bits
     // faz os dois quadros caberem nos 4 MB de video. Mesmos sinais que o OPL manda.
     if (idx === 2) { c.mode = Screen.DTV_720p; c.width = 640; c.height = 720; c.interlace = Screen.PROGRESSIVE; c.field = Screen.FRAME; c.psm = Screen.CT16; c.zbuffering = false; }
-    // 4 = 480i tela cheia: imagem de 704x480 (como o modo "tela cheia" do OPL), menos borda preta
-    if (idx === 4) { c.mode = Screen.NTSC; c.width = 704; c.height = 480; c.interlace = Screen.INTERLACED; c.field = Screen.FIELD; c.zbuffering = false; }
+    // 4 = tela cheia: imagem de 576 de largura. O chip de video amplia 5x em vez de 4x e a imagem
+    // ocupa a largura toda da TV (o 704x480 da 3.0 deixava a tela azul, sem nada).
+    if (idx === 4) { c.mode = Screen.NTSC; c.width = 576; c.height = 448; c.interlace = Screen.INTERLACED; c.field = Screen.FIELD; }
     if (idx === 3) { c.mode = Screen.DTV_1080i; c.width = 960; c.height = 1080; c.interlace = Screen.INTERLACED; c.field = Screen.FRAME; c.psm = Screen.CT16; c.zbuffering = false; }
     Screen.setMode(c);
 }

@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "2.8";
+const VERSION = "2.9";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -39,14 +39,14 @@ function ease(t) { return 1 - Math.pow(1 - clamp(t, 0, 1), 3); }
 // escala da tela: tudo e desenhado em 640x448 e ampliado para 720p/1080i
 let KX = 1, KY = 1;
 function textW(s, scale) {
-    try { ui.scale = snap(scale) * KY; return ui.getTextSize(String(s)).width / KX; } catch (e) { return String(s).length * 9 * scale; }
+    try { ui.scale = snap(scale) * Math.min(KX, KY); return ui.getTextSize(String(s)).width / KX; } catch (e) { return String(s).length * 9 * scale; }
 }
 // A fonte guarda uma copia de cada letra para cada tamanho usado. Tamanhos demais enchem a
 // memoria de video e o PS2 congela ao precisar de letras novas (era isso ao trocar de aba).
 // Entao so usamos poucos tamanhos fixos.
 const SIZES = [0.5, 0.6, 0.72, 0.85, 1.0, 1.25];
 function snap(v) { let b = SIZES[0]; for (const z of SIZES) if (Math.abs(z - v) < Math.abs(b - v)) b = z; return b; }
-function print(x, y, s, scale, c) { scale = snap(scale); ui.scale = scale * KY; ui.color = c; ui.print(x * KX, y * KY, String(s)); }
+function print(x, y, s, scale, c) { scale = snap(scale); ui.scale = scale * Math.min(KX, KY); ui.color = c; ui.print(x * KX, y * KY, String(s)); }
 function printC(cx, y, s, scale, c) { print(cx - textW(s, scale) / 2, y, s, scale, c); }
 function printR(rx, y, s, scale, c) { print(rx - textW(s, scale), y, s, scale, c); }
 function cut(s, n) { s = String(s); return s.length > n ? s.substring(0, n - 3) + "..." : s; }
@@ -813,7 +813,7 @@ function loadMedia() {
 function settingsItems() {
     return [
         { label: "Apelido", desc: "Aparece no topo, ao lado do relogio", value: settings.nick, act: () => openKeyboard("Apelido", settings.nick, v => { settings.nick = v || settings.nick; saveSettings(); }) },
-        { label: "Tela cheia (menos borda preta)", desc: "Imagem maior, como o modo tela cheia do OPL. Reinicia o app para aplicar", value: ((settings.video_pending !== undefined ? settings.video_pending : settings.video) === 4) ? "Ligado" : "Desligado", act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo(cur === 4 ? 0 : 4); } },
+        { label: "Tela cheia (menos borda preta)", desc: "Imagem ocupa a largura toda da TV. Reinicia o app; se sumir a imagem, espere 10 s", value: ((settings.video_pending !== undefined ? settings.video_pending : settings.video) === 4) ? "Ligado" : "Desligado", act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo(cur === 4 ? 0 : 4); } },
         { label: "Saida de video (experimental)", desc: "480p/720p/1080i ainda nao funcionam no seu adaptador. Se sumir a imagem, desligue e ligue: volta para 480i", value: VIDEO_NAMES[settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0)] + (settings.video_pending !== undefined ? " (reiniciar)" : ""), act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo((cur + 1) % 4); } },
         { label: "Formato da TV", desc: "16:9 deixa quadrados certinhos em TV widescreen", value: settings.wide ? "16:9 (widescreen)" : "4:3", act: () => { settings.wide = !settings.wide; saveSettings(); } },
         { label: "Tema de cor", desc: "Cor de fundo e de destaque", value: THEMES[settings.theme].name, act: () => { settings.theme = (settings.theme + 1) % THEMES.length; saveSettings(); } },
