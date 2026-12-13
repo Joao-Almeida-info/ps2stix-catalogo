@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "4.9";
+const VERSION = "5.0";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -1513,38 +1513,25 @@ function bootScreen(msg, sub) {
     } catch (e) {}
 }
 (function autoInstallAthena() {
-    return; // desligado: o Athena corrigido agora so e instalado pelo botao em Ajustes
-    if ((settings.athenaFail | 0) >= 2) return;
     let info;
     try { info = JSON.parse(httpText(RAW + "console/athena/info.json")); } catch (e) { return; }
     if (!info || !info.size || settings.athenaInstalled === info.commit) return;
+    if (settings.athenaFailFor !== info.commit) { settings.athenaFailFor = info.commit; settings.athenaFail = 0; }
+    if ((settings.athenaFail | 0) >= 2) return;
     const NEW = DIR + "athena_novo.elf";
     try {
-        bootScreen("Instalando Athena corrigido (1/3)", "Baixando... pode levar 1 minuto. Nao desligue.");
+        bootScreen("Instalando Athena corrigido (1/2)", "Baixando... pode levar 1 minuto. Nao desligue.");
         httpFile(RAW + "console/athena/athena.elf", NEW);
         if (fileSize(NEW) !== info.size) throw new Error("download incompleto: " + fileSize(NEW));
-        bootScreen("Instalando Athena corrigido (2/3)", "Gravando no pendrive...");
+        bootScreen("Instalando Athena corrigido (2/2)", "Gravando no pendrive...");
         if (!exists(DIR + "athena_orig.elf") && exists(DIR + "athena.elf")) copyFile(DIR + "athena.elf", DIR + "athena_orig.elf");
         copyFile(NEW, DIR + "athena.elf");
-        bootScreen("Instalando Athena corrigido (3/3)", "Gravando no memory card...");
-        let mc = "pulado";
-        try {
-            let free = -1;
-            try { const m = System.getMCInfo(0); if (m && m.freemem !== undefined) free = m.freemem; } catch (e) {}
-            const had = fileSize(MC_DIR + "athena.elf");
-            if (free < 0 || free * 1024 + Math.max(0, had) > info.size + 65536) {
-                mkdirs(MC_DIR);
-                const manifest = JSON.parse(httpText(RAW + "console/mc/manifest.json"));
-                manifest.files.filter(f => f.path !== "athena.elf").forEach(f => { if (fileSize(MC_DIR + f.path) !== f.size) httpFile(RAW + "console/mc/" + f.path, MC_DIR + f.path); });
-                copyFile(NEW, MC_DIR + "athena.elf");
-                mc = "ok";
-            } else mc = "sem espaco (" + free + " KB)";
-        } catch (e) { mc = "falhou: " + e; }
+        const mc = "nao precisa";
         settings.athenaInstalled = info.commit; settings.autoRestart = true; delete settings.athenaFail; saveSettings();
         log("info", "Athena corrigido instalado", { bytes: info.size, memoryCard: mc });
-        bootScreen("Athena corrigido instalado!", "Reabrindo...");
-        prepareIOP();
-        for (const p of [DIR + "athena.elf", "mc0:/PS2CONSOLE/athena.elf"]) { try { System.loadELF(p); } catch (e) {} }
+        // reabrir sozinho travava neste PS2: o Athena novo vale na proxima abertura
+        bootScreen("Athena corrigido instalado!", "Vale na proxima vez que abrir o PS2 Console");
+        try { os.sleep(2500); } catch (x) {}
     } catch (e) {
         settings.athenaFail = (settings.athenaFail | 0) + 1; saveSettings();
         log("warn", "Athena corrigido falhou", { erro: String(e), tentativa: settings.athenaFail });
