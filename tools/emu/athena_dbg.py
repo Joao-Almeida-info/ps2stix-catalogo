@@ -50,6 +50,6 @@ print("taskman ajustado para o emulador")
 m = os.path.join(sys.argv[1], "src", "main.c")
 x = open(m).read()
 assert "bool reset_iop = true;" in x
-x = x.replace("bool reset_iop = true;", "bool reset_iop = false; /* emulador */", 1)
+pass  # (teste anterior: sem reset do IOP tambem nao achou o main.js)
 open(m, "w").write(x)
 print("sem reset do IOP (emulador)")
