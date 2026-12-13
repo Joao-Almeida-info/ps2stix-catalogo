@@ -2,7 +2,7 @@
 // Liga a rede, baixa a versao mais nova do GitHub, manda logs pro Supabase e roda o app.
 // Este arquivo quase nunca muda: o resto se atualiza sozinho.
 
-const BOOT_VERSION = "2.2";
+const BOOT_VERSION = "2.3";
 
 // A versao nova do Athena nao tem mais System.boot_path: usamos a pasta atual
 function findAppDir() {
@@ -33,6 +33,8 @@ try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {} // sem is
 let font;
 try { font = new Font("default"); } catch (e) { font = new Font(APP_DIR + "fonts/Karla-Regular.ttf"); }
 font.scale = 0.8;
+// o app reaproveita esta fonte: criar outra depois da rede trava o Athena
+globalThis.UI_FONT = font;
 const lines = [];
 
 function show(msg) {
