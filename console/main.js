@@ -2,7 +2,7 @@
 // Liga a rede, baixa a versao mais nova do GitHub, manda logs pro Supabase e roda o app.
 // Este arquivo quase nunca muda: o resto se atualiza sozinho.
 
-const BOOT_VERSION = "3.4";
+const BOOT_VERSION = "3.5";
 
 // A versao nova do Athena nao tem mais System.boot_path: usamos a pasta atual
 function findAppDir() {
@@ -58,7 +58,9 @@ function setVideo(idx) {
     // 1080i igual ao OPL: largura cheia (1920, sem ampliar), cor de 16 bits e UM buffer so
     // (o OPL tambem usa um buffer; dois de 1920 nao cabem na memoria de video)
     // 5 = 1080i com 960 de largura (letras com proporcao melhor), tambem com um buffer so
-    if (idx === 5) { c.mode = Screen.DTV_1080i; c.width = 960; c.height = 1080; c.interlace = Screen.INTERLACED; c.field = Screen.FRAME; c.psm = Screen.CT16S; c.zbuffering = false; c.double_buffering = false; }
+    // 5 = 1080i com 960 de largura e cor de 32 bits, um buffer so (2 MB). O 1080i com 16 bits deu
+    // sinal mas a imagem saiu listrada: o Athena desenha em 32 bits mesmo pedindo 16.
+    if (idx === 5) { c.mode = Screen.DTV_1080i; c.width = 960; c.height = 1080; c.interlace = Screen.INTERLACED; c.field = Screen.FRAME; c.psm = Screen.CT32; c.zbuffering = false; c.double_buffering = false; }
     if (idx === 3) { c.mode = Screen.DTV_1080i; c.width = 1920; c.height = 1080; c.interlace = Screen.INTERLACED; c.field = Screen.FRAME; c.psm = Screen.CT16S; c.zbuffering = false; c.double_buffering = false; }
     Screen.setMode(c);
 }

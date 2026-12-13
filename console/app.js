@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "4.2";
+const VERSION = "4.3";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -1158,8 +1158,8 @@ function drawLaunching(label) {
 // =====================================================================
 // saida de video (HDTV): 480i padrao, 480p progressivo; volta sozinho se a TV nao mostrar
 // =====================================================================
-const VIDEO_NAMES = ["480i (padrao)", "480p progressivo (HDTV)", "720p HD (experimental)", "1080i igual ao OPL (teste)", "480i tela cheia", "1080i 960 (teste)"];
-const VIDEO_CYCLE = [0, 3, 5, 1, 2];
+const VIDEO_NAMES = ["480i (padrao)", "480p progressivo (HDTV)", "720p HD (experimental)", "1080i igual ao OPL (teste)", "480i tela cheia", "1080i nitido (teste)"];
+const VIDEO_CYCLE = [0, 5, 3, 1, 2];
 // trocar o modo com o app aberto trava o Athena (a fonte se perde). Entao o modo novo
 // fica "pendente" e o iniciador aplica na proxima abertura, antes de criar a fonte.
 function setupScale() {
