@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "3.6";
+const VERSION = "3.7";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -846,7 +846,6 @@ function settingsItems() {
     return [
         { label: "Apelido", desc: "Aparece no topo, ao lado do relogio", value: settings.nick, act: () => openKeyboard("Apelido", settings.nick, v => { settings.nick = v || settings.nick; saveSettings(); }) },
         { label: "Reabrir sozinho apos erro", desc: "Troca o Athena por um que, na tela de erro, reabre o PS2 Console em 8 s (pendrive e memory card)", value: settings.autoRestart ? "Instalado" : "Instalar", act: () => installAutoRestart() },
-        { label: "Tela cheia (menos borda preta)", desc: "Imagem ocupa a largura toda da TV. Reinicia o app; se sumir a imagem, espere 10 s", value: ((settings.video_pending !== undefined ? settings.video_pending : settings.video) === 4) ? "Ligado" : "Desligado", act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo(cur === 4 ? 0 : 4); } },
         { label: "Saida de video (experimental)", desc: "480p/720p/1080i ainda nao funcionam no seu adaptador. Se sumir a imagem, desligue e ligue: volta para 480i", value: VIDEO_NAMES[settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0)] + (settings.video_pending !== undefined ? " (reiniciar)" : ""), act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo((cur + 1) % 4); } },
         { label: "Formato da TV", desc: "16:9 deixa quadrados certinhos em TV widescreen", value: settings.wide ? "16:9 (widescreen)" : "4:3", act: () => { settings.wide = !settings.wide; saveSettings(); } },
         { label: "Tema de cor", desc: "Cor de fundo e de destaque", value: THEMES[settings.theme].name, act: () => { settings.theme = (settings.theme + 1) % THEMES.length; saveSettings(); } },
