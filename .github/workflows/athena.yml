@@ -39,7 +39,7 @@ jobs:
         run: |
           mkdir -p repo/console/athena
           cp athena/bin/athena_pkd.elf repo/console/athena/athena.elf
-          python3 -c "import os,json;p='repo/console/athena/athena.elf';json.dump({'size':os.path.getsize(p),'commit':'3594854+reinicio+vram'},open('repo/console/athena/info.json','w'))"
+          python3 -c "import os,json;p='repo/console/athena/athena.elf';json.dump({'size':os.path.getsize(p),'commit':'3594854+reinicio+fila'},open('repo/console/athena/info.json','w'))"
           python3 repo/tools/b64.py
           ls -la repo/console/athena
           cd repo

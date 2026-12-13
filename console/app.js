@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "3.9";
+const VERSION = "4.0";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -849,7 +849,7 @@ function settingsItems() {
     return [
         { label: "Apelido", desc: "Aparece no topo, ao lado do relogio", value: settings.nick, act: () => openKeyboard("Apelido", settings.nick, v => { settings.nick = v || settings.nick; saveSettings(); }) },
         { label: "Temperatura", desc: "Painel com a temperatura agora e dos ultimos 4 minutos", value: tempOk ? (tempNow !== null ? tempNow + " C" : "ver") : "indisponivel", act: () => { overlay = { kind: "temp", anim: 0 }; } },
-        { label: "Reabrir sozinho apos erro", desc: "Troca o Athena por um que, na tela de erro, reabre o PS2 Console em 8 s (pendrive e memory card)", value: settings.autoRestart ? "Instalado" : "Instalar", act: () => installAutoRestart() },
+        { label: "Athena corrigido (teste)", desc: "Corrige a tela azul upload_texture_handler e reabre sozinho apos erro. Se travar: no celular, volte o athena_orig.elf", value: settings.athenaInstalled === "3594854+reinicio+fila" ? "Instalado" : "Instalar", act: () => installAutoRestart() },
         { label: "Saida de video (experimental)", desc: "480p/720p/1080i ainda nao funcionam no seu adaptador. Se sumir a imagem, desligue e ligue: volta para 480i", value: VIDEO_NAMES[settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0)] + (settings.video_pending !== undefined ? " (reiniciar)" : ""), act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo((cur + 1) % 4); } },
         { label: "Formato da TV", desc: "16:9 deixa quadrados certinhos em TV widescreen", value: settings.wide ? "16:9 (widescreen)" : "4:3", act: () => { settings.wide = !settings.wide; saveSettings(); } },
         { label: "Tema de cor", desc: "Cor de fundo e de destaque", value: THEMES[settings.theme].name, act: () => { settings.theme = (settings.theme + 1) % THEMES.length; saveSettings(); } },
@@ -1344,9 +1344,9 @@ function patchCnf(text) {
 // Athena com tela de erro que reabre o PS2 Console sozinha (compilado pelo GitHub)
 function installAutoRestart() {
     const NEW = DIR + "athena_novo.elf";
-    let size = 0;
-    startJob("Reabrir sozinho apos erro", [
-        () => { const v = JSON.parse(httpText(RAW + "console/athena/info.json")); size = v.size; return "versao " + v.commit; },
+    let size = 0, ver = "";
+    startJob("Athena corrigido", [
+        () => { const v = JSON.parse(httpText(RAW + "console/athena/info.json")); if (!v.size) throw new Error("ainda nao esta pronto"); size = v.size; ver = v.commit; return "versao " + v.commit; },
         () => { httpFile(RAW + "console/athena/athena.elf", NEW); if (fileSize(NEW) !== size) throw new Error("download incompleto"); return "baixado"; },
         () => {
             if (!exists(DIR + "athena_orig.elf") && exists(DIR + "athena.elf")) copyFile(DIR + "athena.elf", DIR + "athena_orig.elf");
@@ -1361,7 +1361,7 @@ function installAutoRestart() {
             if (fileSize(MC_DIR + "athena.elf") !== size) throw new Error("memory card cheio?");
             return "memory card ok";
         }
-    ], () => { settings.autoRestart = true; saveSettings(); toastMsg("Pronto! Feche e abra o PS2 Console"); log("info", "reinicio automatico instalado", { bytes: size }); });
+    ], () => { settings.autoRestart = true; settings.athenaInstalled = ver; saveSettings(); toastMsg("Pronto! Feche e abra o PS2 Console"); log("info", "reinicio automatico instalado", { bytes: size }); });
 }
 function copyFile(a, b) {
     const fi = std.open(a, "rb"); if (!fi) throw new Error("nao abri " + a);
@@ -1443,6 +1443,7 @@ function bootScreen(msg, sub) {
     } catch (e) {}
 }
 (function autoInstallAthena() {
+    return; // desligado: o Athena corrigido agora so e instalado pelo botao em Ajustes
     if ((settings.athenaFail | 0) >= 2) return;
     let info;
     try { info = JSON.parse(httpText(RAW + "console/athena/info.json")); } catch (e) { return; }

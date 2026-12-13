@@ -43,10 +43,7 @@ t = open(tm).read()
 old = "\t\tif (texture_upload_queue[tex_id]) {"
 assert old in t, "fila de upload nao encontrada"
 t = t.replace(old, "\t\tif (tex_id < TEXTURE_UPLOAD_QUEUE_SIZE && texture_upload_queue[tex_id]) {", 1)
-# 2) ao alinhar um bloco de memoria de video, o tamanho nao diminuia (a conta usava o inicio
-#    ja alterado), entao dois blocos podiam ocupar a mesma memoria
-old2 = "\t\tblock->iStart = aligned_start;\n\t\tblock->iSize -= (aligned_start - block->iStart);"
-assert old2 in t, "alinhamento de bloco nao encontrado"
-t = t.replace(old2, "\t\tblock->iSize -= (aligned_start - block->iStart);\n\t\tblock->iStart = aligned_start;", 1)
+# (a correcao do alinhamento de blocos de VRAM foi retirada: com ela o Athena travava ao
+#  escrever a 2a linha de texto na abertura)
 open(tm, "w").write(t)
 print("texture_manager corrigido")
