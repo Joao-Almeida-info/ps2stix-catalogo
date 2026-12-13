@@ -2,7 +2,7 @@
 // Liga a rede, baixa a versao mais nova do GitHub, manda logs pro Supabase e roda o app.
 // Este arquivo quase nunca muda: o resto se atualiza sozinho.
 
-const BOOT_VERSION = "2.9";
+const BOOT_VERSION = "3.0";
 
 // A versao nova do Athena nao tem mais System.boot_path: usamos a pasta atual
 function findAppDir() {
@@ -49,6 +49,8 @@ function setVideo(idx) {
     // HD: o chip de video amplia a imagem (largura/altura dividem a resolucao da TV) e a cor de 16 bits
     // faz os dois quadros caberem nos 4 MB de video. Mesmos sinais que o OPL manda.
     if (idx === 2) { c.mode = Screen.DTV_720p; c.width = 640; c.height = 720; c.interlace = Screen.PROGRESSIVE; c.field = Screen.FRAME; c.psm = Screen.CT16; c.zbuffering = false; }
+    // 4 = 480i tela cheia: imagem de 704x480 (como o modo "tela cheia" do OPL), menos borda preta
+    if (idx === 4) { c.mode = Screen.NTSC; c.width = 704; c.height = 480; c.interlace = Screen.INTERLACED; c.field = Screen.FIELD; c.zbuffering = false; }
     if (idx === 3) { c.mode = Screen.DTV_1080i; c.width = 960; c.height = 1080; c.interlace = Screen.INTERLACED; c.field = Screen.FRAME; c.psm = Screen.CT16; c.zbuffering = false; }
     Screen.setMode(c);
 }
@@ -327,7 +329,7 @@ try {
 // ---- confirma o modo de video novo (10 s); se ninguem confirmar, volta para 480i e reabre ----
 (function confirmVideo() {
     if (!VIDEO_PENDING) return;
-    const names = ["480i", "480p", "720p", "1080i"];
+    const names = ["480i", "480p", "720p", "1080i", "tela cheia"];
     const KX = Screen.getMode().width / 640, KY = Screen.getMode().height / 448;
     const pad = Pads.get();
     for (let i = 600; i > 0; i--) {

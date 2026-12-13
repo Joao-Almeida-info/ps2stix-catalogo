@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "2.2";
+const VERSION = "2.3";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -784,7 +784,8 @@ function loadMedia() {
 function settingsItems() {
     return [
         { label: "Apelido", desc: "Aparece no topo, ao lado do relogio", value: settings.nick, act: () => openKeyboard("Apelido", settings.nick, v => { settings.nick = v || settings.nick; saveSettings(); }) },
-        { label: "Saida de video (experimental)", desc: "480p/720p/1080i ainda nao funcionam no seu adaptador. Se sumir a imagem, desligue e ligue: volta para 480i", value: VIDEO_NAMES[settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0)] + (settings.video_pending !== undefined ? " (reiniciar)" : ""), act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo((cur + 1) % VIDEO_NAMES.length); } },
+        { label: "Tela cheia (menos borda preta)", desc: "Imagem maior, como o modo tela cheia do OPL. Reinicia o app para aplicar", value: ((settings.video_pending !== undefined ? settings.video_pending : settings.video) === 4) ? "Ligado" : "Desligado", act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo(cur === 4 ? 0 : 4); } },
+        { label: "Saida de video (experimental)", desc: "480p/720p/1080i ainda nao funcionam no seu adaptador. Se sumir a imagem, desligue e ligue: volta para 480i", value: VIDEO_NAMES[settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0)] + (settings.video_pending !== undefined ? " (reiniciar)" : ""), act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo((cur + 1) % 4); } },
         { label: "Formato da TV", desc: "16:9 deixa quadrados certinhos em TV widescreen", value: settings.wide ? "16:9 (widescreen)" : "4:3", act: () => { settings.wide = !settings.wide; saveSettings(); } },
         { label: "Tema de cor", desc: "Cor de fundo e de destaque", value: THEMES[settings.theme].name, act: () => { settings.theme = (settings.theme + 1) % THEMES.length; saveSettings(); } },
         { label: "Animacoes", desc: "Rapidas ou desligadas deixam tudo mais agil", value: ANIM_NAMES[settings.anim], act: () => { settings.anim = (settings.anim + 1) % ANIM_NAMES.length; saveSettings(); } },
@@ -1041,7 +1042,7 @@ function drawLaunching(label) {
 // =====================================================================
 // saida de video (HDTV): 480i padrao, 480p progressivo; volta sozinho se a TV nao mostrar
 // =====================================================================
-const VIDEO_NAMES = ["480i (padrao)", "480p progressivo (HDTV)", "720p HD (experimental)", "1080i Full HD (experimental)"];
+const VIDEO_NAMES = ["480i (padrao)", "480p progressivo (HDTV)", "720p HD (experimental)", "1080i Full HD (experimental)", "480i tela cheia"];
 // trocar o modo com o app aberto trava o Athena (a fonte se perde). Entao o modo novo
 // fica "pendente" e o iniciador aplica na proxima abertura, antes de criar a fonte.
 function setupScale() {
