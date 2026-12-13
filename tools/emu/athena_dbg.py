@@ -3,7 +3,7 @@
 import sys, os, re
 src = os.path.join(sys.argv[1], "src", "main.c")
 s = open(src).read()
-s = '#include <debug.h>\n#include <unistd.h>\n#include <stdio.h>\nstatic int etapa_tela = 1;\nstatic void etapa(const char *m) { if (etapa_tela) { scr_printf("  ATHENA: %s\\n", m); for (volatile int k = 0; k < 30000000; k++); } FILE *f = fopen("etapas.txt", "a"); if (f) { fprintf(f, "%s\\n", m); fclose(f); } }\n' + s
+s = '#include <debug.h>\n#include <unistd.h>\n#include <stdio.h>\nstatic int etapa_tela = 1;\nstatic void etapa(const char *m) { if (etapa_tela == 2) { init_scr(); scr_printf("\\n\\n  (depois do video) ATHENA: %s\\n", m); for (volatile int k = 0; k < 60000000; k++); return; } if (etapa_tela) { scr_printf("  ATHENA: %s\\n", m); for (volatile int k = 0; k < 30000000; k++); } FILE *f = fopen("etapas.txt", "a"); if (f) { fprintf(f, "%s\\n", m); fclose(f); } }\n' + s
 def after(anchor, msg, count=1):
     global s
     assert anchor in s, anchor
@@ -25,7 +25,7 @@ before("if (reset_iop) {\n        iopman_reset();", "vai resetar o IOP")
 before("if (!ignore_ini) {", "dispositivo pronto, lendo athena.ini")
 before("installExceptionHandlers();", "ini lido")
 before("init_graphics();", "vai iniciar o video (a tela de texto some aqui)")
-s = s.replace("init_graphics();", "init_graphics(); etapa_tela = 0;", 1)
+s = s.replace("init_graphics();", "init_graphics(); etapa_tela = 2;", 1)
 after("installExceptionHandlers();", "excecoes instaladas")
 before("export_symbols();", "modulos do IOP carregados")
 after("export_symbols();", "simbolos exportados")
