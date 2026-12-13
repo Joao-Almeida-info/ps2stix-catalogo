@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "6.1";
+const VERSION = "6.2";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -193,6 +193,10 @@ function saveGames() { writeJSON("games.json", gameData); }
 // =====================================================================
 const NEUTRINO_DIR = "mass0:/APPS/neutrino/";
 let neutrinoCache = null;
+// Ajustes lia o memory card A CADA QUADRO (30-60x por segundo) para mostrar "instalado".
+// Era a aba que mais dava tela azul. Agora le uma vez e guarda.
+let mcBootCache = null;
+function mcBootInstalled() { if (mcBootCache === null) { try { mcBootCache = fileSize("mc0:/PS2CONSOLE/athena.elf") === 1809076; } catch (e) { mcBootCache = false; } } return mcBootCache; }
 function hasNeutrino() { if (neutrinoCache === null) neutrinoCache = exists(NEUTRINO_DIR + "neutrino.elf"); return neutrinoCache; }
 
 function hueOf(name) {
@@ -984,7 +988,7 @@ function settingsItems() {
         { label: "Baixar capas agora", desc: "Pega no GitHub as capas dos seus jogos que faltam na pasta ART", value: "", act: () => deferNet("covers") },
         { label: "Capas (experimental)", desc: "Usa as capas da pasta ART. Se travar, desliga sozinho", value: coverBroken ? "travou, desligado" : (settings.covers ? "Ligado" : "Desligado"), act: () => { settings.covers = !settings.covers; coverBroken = false; saveSettings(); toastMsg(settings.covers ? "Capas ligadas: se travar, desligo sozinho" : "Capas desligadas"); } },
         { label: hasNeutrino() ? "Reinstalar Neutrino" : "Instalar Neutrino (abre jogos direto)", desc: "Baixa uns 470 KB. Se parar no meio, continua de onde parou", value: hasNeutrino() ? "instalado" : "nao instalado", act: () => deferNet("neutrino") },
-        { label: "Iniciar direto no PS2 Console", desc: "Instala no memory card e ajusta o FreeMcBoot (R1 continua abrindo o de sempre)", value: fileSize(MC_DIR + "athena.elf") === 1809076 ? "instalado" : "", act: () => deferNet("mcboot") },
+        { label: "Iniciar direto no PS2 Console", desc: "Instala no memory card e ajusta o FreeMcBoot (R1 continua abrindo o de sempre)", value: mcBootInstalled() ? "instalado" : "", act: () => deferNet("mcboot") },
         { label: "Desfazer inicio direto", desc: "Volta a configuracao do FreeMcBoot de antes (backup FREEMCB.PS2)", value: "", act: () => { overlay = { kind: "confirm", title: "Desfazer", text: "Restaurar o FreeMcBoot de antes?", yes: undoMcBoot, anim: 0 }; } },
         { label: "Controle remoto", desc: "Comandos pelo ntfy.sh/ps2console-ctl-jp-9q4r7t (ex.: jogar tekken)", value: ctlOn ? "Ligado" : "Desligado", act: () => { ctlOn = !ctlOn; settings.remote2 = ctlOn; saveSettings(); log("info", "controle remoto " + (ctlOn ? "ligado" : "desligado")); } },
         { label: "Mostrar jogos ocultos", desc: "Jogos escondidos pelo menu do jogo (Triangulo)", value: settings.showHidden ? "Sim" : ("Nao (" + hiddenCount + ")"), act: () => { settings.showHidden = !settings.showHidden; saveSettings(); scanGames(); sel = clamp(sel, 0, Math.max(0, games.length - 1)); pos = sel; } },
