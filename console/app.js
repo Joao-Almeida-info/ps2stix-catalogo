@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "5.3";
+const VERSION = "5.4";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -1561,6 +1561,26 @@ const ATHENA_INFO = { size: 5464308, commit: "oficial-0801+fila-partes" };
         bootScreen("Nao deu para instalar agora", "Tento de novo na proxima abertura");
         try { os.sleep(1500); } catch (x) {}
     }
+})();
+
+// faxina: apaga sobras de atualizacoes passadas (pendrive e memory card)
+(function cleanup() {
+    const freed = [];
+    const rm = p => { try { const n = fileSize(p); if (n >= 0 && os.remove(p) === 0) freed.push(p.split("/").pop() + " " + Math.round(n / 1024) + "KB"); } catch (e) {} };
+    // download temporario do Athena (5 MB) depois de instalado
+    if (settings.athenaInstalled === ATHENA_INFO.commit) rm(DIR + "athena_novo.elf");
+    // capas de 256 cores antigas (a pasta nova e capas2)
+    try { const [list] = os.readdir(DIR + "capas"); (list || []).forEach(n => { if (n !== "." && n !== "..") rm(DIR + "capas/" + n); }); try { os.remove(DIR + "capas"); } catch (e) {} } catch (e) {}
+    ["cover_test.txt", "ctl_test.txt", "fresh.txt", "install.txt"].forEach(n => rm(DIR + n));
+    // memory card: o Athena compilado hoje travava em "Pasta"; troca pelo oficial (mesmo tamanho, nao ocupa mais espaco)
+    try {
+        const mcSize = fileSize(MC_DIR + "athena.elf");
+        if (mcSize > 0 && mcSize !== 1809076 && fileSize(DIR + "athena_orig.elf") === 1809076) {
+            copyFile(DIR + "athena_orig.elf", MC_DIR + "athena.elf");
+            freed.push("memory card: Athena oficial de volta");
+        }
+    } catch (e) {}
+    if (freed.length) log("info", "faxina", { itens: freed });
 })();
 
 // carrega todas as letras na fonte de uma vez, antes da tela: letra nova no meio da navegacao
