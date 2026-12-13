@@ -22,13 +22,8 @@ jobs:
         run: command -v python3 || apk add --no-cache python3 git curl || (apt-get update && apt-get install -y python3 git curl)
       - name: Baixar o Athena oficial (release latest)
         run: |
-          python3 - <<'PY'
-          import json, urllib.request
-          rel = json.load(urllib.request.urlopen("https://api.github.com/repos/DanielSant0s/AthenaEnv/releases/tags/latest"))
-          print("release", rel.get("published_at"), [(a["name"], a["size"]) for a in rel["assets"]])
-          a = [x for x in rel["assets"] if x["name"].endswith(".tar.gz")][0]
-          urllib.request.urlretrieve(a["browser_download_url"], "at.tgz")
-          PY
+          python3 -c "import urllib.request; urllib.request.urlretrieve('https://github.com/DanielSant0s/AthenaEnv/releases/download/latest/AthenaEnv.tar.gz', 'at.tgz')"
+          ls -la at.tgz
           mkdir at && tar -xzf at.tgz -C at && find at -name "*.elf" -exec ls -la {} \;
       - name: Analisar
         run: |
