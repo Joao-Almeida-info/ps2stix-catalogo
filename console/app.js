@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "5.1";
+const VERSION = "5.2";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -452,12 +452,28 @@ function httpFile(url, dest) {
     if (i > 0) mkdirs(dest.substring(0, i + 1));
     const alt = b64url(url);
     if (!alt) { req().download(url, dest); return true; }
-    const bytes = b64decode(httpText(alt));
+    // arquivo grande: baixa e grava em pedacos de 256 KB (nunca o arquivo inteiro na memoria)
+    let parts = null;
+    try { parts = JSON.parse(httpText(alt.replace(/\.txt$/, ".parts.json"))); } catch (e) { parts = null; }
     const f = std.open(dest, "wb");
     if (!f) throw new Error("nao consegui gravar " + dest);
-    f.write(bytes.buffer, bytes.byteOffset, bytes.length);
-    f.close();
-    if (fileSize(dest) !== bytes.length) throw new Error("gravou " + fileSize(dest) + " de " + bytes.length + " bytes");
+    let total = 0;
+    try {
+        if (parts && parts.parts) {
+            for (let k = 0; k < parts.parts; k++) {
+                if (globalThis.onPart) try { globalThis.onPart(k + 1, parts.parts); } catch (e) {}
+                let bytes = b64decode(httpText(alt.replace(/\.txt$/, ".p" + ("00" + k).slice(-3) + ".txt")));
+                f.write(bytes.buffer, bytes.byteOffset, bytes.length); total += bytes.length;
+                bytes = null;
+                try { std.gc(); } catch (e) {}
+            }
+        } else {
+            const bytes = b64decode(httpText(alt));
+            f.write(bytes.buffer, bytes.byteOffset, bytes.length); total = bytes.length;
+        }
+    } finally { f.close(); }
+    const got = fileSize(dest);
+    if (got !== total || (parts && parts.size && got !== parts.size)) throw new Error("gravou " + got + " de " + (parts ? parts.size : total) + " bytes");
     return true;
 }
 let store = { loaded: false, loading: false, apps: [], error: "" };
@@ -922,7 +938,7 @@ function settingsItems() {
     return [
         { label: "Apelido", desc: "Aparece no topo, ao lado do relogio", value: settings.nick, act: () => openKeyboard("Apelido", settings.nick, v => { settings.nick = v || settings.nick; saveSettings(); }) },
         { label: "Temperatura", desc: "Painel com a temperatura agora e dos ultimos 4 minutos", value: tempOk ? (tempNow !== null ? tempNow.toFixed(1) + " C" : "ver") : "indisponivel", act: () => { overlay = { kind: "temp", anim: 0 }; } },
-        { label: "Athena corrigido (teste)", desc: "Seu Athena oficial com a trava da tela azul (2 instrucoes). Se travar: no celular, volte o athena_orig.elf", value: settings.athenaInstalled === "oficial-0801+fila-semcompactar" ? "Instalado" : "Instalar", act: () => installAutoRestart() },
+        { label: "Athena corrigido (teste)", desc: "Seu Athena oficial com a trava da tela azul (2 instrucoes). Se travar: no celular, volte o athena_orig.elf", value: settings.athenaInstalled === "oficial-0801+fila-partes" ? "Instalado" : "Instalar", act: () => installAutoRestart() },
         { label: "Saida de video (experimental)", desc: "1080i agora como o OPL (1 buffer, 16 bits). Se sumir a imagem, espere 10 s: volta sozinho para 480i", value: VIDEO_NAMES[settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0)] + (settings.video_pending !== undefined ? " (reiniciar)" : ""), act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo(VIDEO_CYCLE[(VIDEO_CYCLE.indexOf(cur) + 1) % VIDEO_CYCLE.length]); } },
         { label: "Formato da TV", desc: "16:9 deixa quadrados certinhos em TV widescreen", value: settings.wide ? "16:9 (widescreen)" : "4:3", act: () => { settings.wide = !settings.wide; saveSettings(); } },
         { label: "Tema de cor", desc: "Cor de fundo e de destaque", value: THEMES[settings.theme].name, act: () => { settings.theme = (settings.theme + 1) % THEMES.length; saveSettings(); } },
@@ -1434,11 +1450,14 @@ function installAutoRestart() {
     ], () => { settings.autoRestart = true; settings.athenaInstalled = ver; saveSettings(); toastMsg("Pronto! SELECT > Reiniciar"); log("info", "reinicio automatico instalado", { bytes: size }); });
 }
 function copyFile(a, b) {
+    // copia em blocos de 256 KB (arquivos de 5 MB nao cabem inteiros na memoria do PS2)
     const fi = std.open(a, "rb"); if (!fi) throw new Error("nao abri " + a);
-    fi.seek(0, std.SEEK_END); const n = fi.tell(); fi.seek(0, std.SEEK_SET);
-    const buf = new ArrayBuffer(n); fi.read(buf, 0, n); fi.close();
-    const fo = std.open(b, "wb"); if (!fo) throw new Error("nao gravei " + b);
-    fo.write(buf, 0, n); fo.close();
+    const fo = std.open(b, "wb"); if (!fo) { fi.close(); throw new Error("nao gravei " + b); }
+    const buf = new ArrayBuffer(256 * 1024);
+    let n = 0;
+    try {
+        for (;;) { const r = fi.read(buf, 0, buf.byteLength); if (!r || r <= 0) break; fo.write(buf, 0, r); n += r; }
+    } finally { fi.close(); fo.close(); }
     if (fileSize(b) !== n) throw new Error(b + " ficou incompleto");
 }
 function installMcBoot() {
@@ -1513,7 +1532,6 @@ function bootScreen(msg, sub) {
     } catch (e) {}
 }
 (function autoInstallAthena() {
-    return; // pausado: baixar 5,4 MB de uma vez estourou a memoria do PS2
     let info;
     try { info = JSON.parse(httpText(RAW + "console/athena/info.json")); } catch (e) { return; }
     if (!info || !info.size || settings.athenaInstalled === info.commit) return;
@@ -1521,8 +1539,10 @@ function bootScreen(msg, sub) {
     if ((settings.athenaFail | 0) >= 2) return;
     const NEW = DIR + "athena_novo.elf";
     try {
-        bootScreen("Instalando Athena corrigido (1/2)", "Baixando... pode levar 1 minuto. Nao desligue.");
+        bootScreen("Instalando Athena corrigido (1/2)", "Baixando... pode levar 2 minutos. Nao desligue.");
+        globalThis.onPart = (k, n) => bootScreen("Instalando Athena corrigido (1/2)", "Baixando parte " + k + " de " + n + ". Nao desligue.");
         httpFile(RAW + "console/athena/athena.elf", NEW);
+        globalThis.onPart = null;
         if (fileSize(NEW) !== info.size) throw new Error("download incompleto: " + fileSize(NEW));
         bootScreen("Instalando Athena corrigido (2/2)", "Gravando no pendrive...");
         if (!exists(DIR + "athena_orig.elf") && exists(DIR + "athena.elf")) copyFile(DIR + "athena.elf", DIR + "athena_orig.elf");

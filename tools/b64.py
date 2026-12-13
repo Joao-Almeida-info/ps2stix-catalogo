@@ -23,7 +23,22 @@ def main():
                 rel = os.path.relpath(src, ROOT).replace(os.sep, "/")
                 dst = os.path.join(ROOT, "bin64", rel + ".txt")
                 want.add(os.path.normpath(dst))
-                data = base64.b64encode(open(src, "rb").read())
+                raw = open(src, "rb").read()
+                data = base64.b64encode(raw)
+                # arquivos grandes: tambem em pedacos de 256 KB (o PS2 tem pouca memoria)
+                if len(raw) > 512 * 1024:
+                    CH = 256 * 1024
+                    n = (len(raw) + CH - 1) // CH
+                    for k in range(n):
+                        pp = os.path.join(ROOT, "bin64", rel + ".p%03d.txt" % k)
+                        want.add(os.path.normpath(pp))
+                        chunk = base64.b64encode(raw[k * CH:(k + 1) * CH])
+                        if not (os.path.exists(pp) and open(pp, "rb").read() == chunk):
+                            os.makedirs(os.path.dirname(pp), exist_ok=True)
+                            open(pp, "wb").write(chunk)
+                    pj = os.path.join(ROOT, "bin64", rel + ".parts.json")
+                    want.add(os.path.normpath(pj))
+                    open(pj, "w").write('{"parts": %d, "size": %d}' % (n, len(raw)))
                 if os.path.exists(dst) and open(dst, "rb").read() == data:
                     continue
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
