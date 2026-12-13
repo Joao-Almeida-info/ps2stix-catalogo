@@ -1,1 +1,1 @@
-{ "version": "0.4", "commit": "aa59b59b79f3151728f95950d151e33a98717bcb", "files": ["app.js"] }
+{ "version": "0.4", "boot": "2.1", "commit": "b8cb5e625831367a9cd43110492bd1b8174832a1", "files": ["app.js"] }
