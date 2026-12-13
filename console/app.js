@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "4.6";
+const VERSION = "4.7";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -908,7 +908,7 @@ function settingsItems() {
     return [
         { label: "Apelido", desc: "Aparece no topo, ao lado do relogio", value: settings.nick, act: () => openKeyboard("Apelido", settings.nick, v => { settings.nick = v || settings.nick; saveSettings(); }) },
         { label: "Temperatura", desc: "Painel com a temperatura agora e dos ultimos 4 minutos", value: tempOk ? (tempNow !== null ? tempNow.toFixed(1) + " C" : "ver") : "indisponivel", act: () => { overlay = { kind: "temp", anim: 0 }; } },
-        { label: "Athena corrigido (teste)", desc: "Corrige a tela azul upload_texture_handler e reabre sozinho apos erro. Se travar: no celular, volte o athena_orig.elf", value: settings.athenaInstalled === "3594854+reinicio+fila" ? "Instalado" : "Instalar", act: () => installAutoRestart() },
+        { label: "Athena corrigido (teste)", desc: "Seu Athena oficial com a trava da tela azul (2 instrucoes). Se travar: no celular, volte o athena_orig.elf", value: settings.athenaInstalled === "oficial-0801+fila-semcompactar" ? "Instalado" : "Instalar", act: () => installAutoRestart() },
         { label: "Saida de video (experimental)", desc: "1080i agora como o OPL (1 buffer, 16 bits). Se sumir a imagem, espere 10 s: volta sozinho para 480i", value: VIDEO_NAMES[settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0)] + (settings.video_pending !== undefined ? " (reiniciar)" : ""), act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo(VIDEO_CYCLE[(VIDEO_CYCLE.indexOf(cur) + 1) % VIDEO_CYCLE.length]); } },
         { label: "Formato da TV", desc: "16:9 deixa quadrados certinhos em TV widescreen", value: settings.wide ? "16:9 (widescreen)" : "4:3", act: () => { settings.wide = !settings.wide; saveSettings(); } },
         { label: "Tema de cor", desc: "Cor de fundo e de destaque", value: THEMES[settings.theme].name, act: () => { settings.theme = (settings.theme + 1) % THEMES.length; saveSettings(); } },
@@ -1416,15 +1416,8 @@ function installAutoRestart() {
             copyFile(NEW, DIR + "athena.elf");
             return "pendrive ok";
         },
-        () => {
-            mkdirs(MC_DIR);
-            const manifest = JSON.parse(httpText(RAW + "console/mc/manifest.json"));
-            manifest.files.filter(f => f.path !== "athena.elf").forEach(f => { if (fileSize(MC_DIR + f.path) !== f.size) httpFile(RAW + "console/mc/" + f.path, MC_DIR + f.path); });
-            copyFile(NEW, MC_DIR + "athena.elf");
-            if (fileSize(MC_DIR + "athena.elf") !== size) throw new Error("memory card cheio?");
-            return "memory card ok";
-        }
-    ], () => { settings.autoRestart = true; settings.athenaInstalled = ver; saveSettings(); toastMsg("Pronto! Feche e abra o PS2 Console"); log("info", "reinicio automatico instalado", { bytes: size }); });
+        () => "memory card: nao precisa"
+    ], () => { settings.autoRestart = true; settings.athenaInstalled = ver; saveSettings(); toastMsg("Pronto! SELECT > Reiniciar"); log("info", "reinicio automatico instalado", { bytes: size }); });
 }
 function copyFile(a, b) {
     const fi = std.open(a, "rb"); if (!fi) throw new Error("nao abri " + a);
@@ -1554,6 +1547,14 @@ try {
     for (const z of SIZES) { ui.scale = z; ui.print(0, -200, ALL); }
     Screen.clear(col(0, 0, 0)); Screen.flip();
 } catch (e) {}
+// 480p forcado no jogo deixa a TV sem imagem neste adaptador (DBZ ficou preto): volta para 480i uma vez
+if (!settings.mig480p) {
+    let n = 0;
+    if ((settings.gsm | 0) > 0) { settings.gsm = 0; n++; }
+    Object.keys(gameData).forEach(k => { if (gameData[k] && (gameData[k].gsm | 0) > 0) { gameData[k].gsm = 0; n++; } });
+    settings.mig480p = true; saveSettings(); saveGames();
+    if (n) log("info", "480p forcado desligado nos jogos", { qtd: n });
+}
 log("info", VERSION + ": entrando no laco");
 logOffline = true;
 let idle = 0, saver = false, tabLogPending = 0;
