@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "5.6";
+const VERSION = "5.7";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -956,7 +956,7 @@ function settingsItems() {
     return [
         { label: "Apelido", desc: "Aparece no topo, ao lado do relogio", value: settings.nick, act: () => openKeyboard("Apelido", settings.nick, v => { settings.nick = v || settings.nick; saveSettings(); }) },
         { label: "Temperatura", desc: "Painel com a temperatura agora e dos ultimos 4 minutos", value: tempOk ? (tempNow !== null ? tempNow.toFixed(1) + " C" : "ver") : "indisponivel", act: () => { overlay = { kind: "temp", anim: 0 }; } },
-        { label: "Athena corrigido (teste)", desc: "Seu Athena oficial com a trava da tela azul (2 instrucoes). Se travar: no celular, volte o athena_orig.elf", value: settings.athenaInstalled === "oficial-0801+fila-partes" ? "Instalado" : "Instalar", act: () => toastMsg("Athena corrigido pausado: estou ajustando") },
+        { label: "Athena corrigido v2 (teste)", desc: "Pula a interrupcao que da a tela azul. Instala na proxima abertura. Se travar: volte o athena_orig.elf", value: settings.athenaInstalled === ATHENA_INFO.commit ? "Instalado" : "Instalar", act: () => deferNet("athena") },
         { label: "Saida de video (experimental)", desc: "1080i agora como o OPL (1 buffer, 16 bits). Se sumir a imagem, espere 10 s: volta sozinho para 480i", value: VIDEO_NAMES[settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0)] + (settings.video_pending !== undefined ? " (reiniciar)" : ""), act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo(VIDEO_CYCLE[(VIDEO_CYCLE.indexOf(cur) + 1) % VIDEO_CYCLE.length]); } },
         { label: "Formato da TV", desc: "16:9 deixa quadrados certinhos em TV widescreen", value: settings.wide ? "16:9 (widescreen)" : "4:3", act: () => { settings.wide = !settings.wide; saveSettings(); } },
         { label: "Tema de cor", desc: "Cor de fundo e de destaque", value: THEMES[settings.theme].name, act: () => { settings.theme = (settings.theme + 1) % THEMES.length; saveSettings(); } },
@@ -1456,17 +1456,17 @@ function patchCnf(text) {
 // Athena com tela de erro que reabre o PS2 Console sozinha (compilado pelo GitHub)
 function installAutoRestart() {
     const NEW = DIR + "athena_novo.elf";
-    let size = 0, ver = "";
-    startJob("Athena corrigido", [
-        () => { const v = JSON.parse(httpText(RAW + "console/athena/info.json")); if (!v.size) throw new Error("ainda nao esta pronto"); size = v.size; ver = v.commit; return "versao " + v.commit; },
-        () => { httpFile(RAW + "console/athena/athena.elf", NEW); if (fileSize(NEW) !== size) throw new Error("download incompleto"); return "baixado"; },
+    startJob("Athena corrigido v2", [
+        () => { httpFile(ATHENA_BASE + "console/athena/athena.elf", NEW); if (fileSize(NEW) !== ATHENA_INFO.size) throw new Error("download incompleto"); return "baixado"; },
         () => {
-            if (!exists(DIR + "athena_orig.elf") && exists(DIR + "athena.elf")) copyFile(DIR + "athena.elf", DIR + "athena_orig.elf");
+            // guarda o original SO se o atual for o oficial (1809076 bytes)
+            if (!exists(DIR + "athena_orig.elf") && fileSize(DIR + "athena.elf") === 1809076) copyFile(DIR + "athena.elf", DIR + "athena_orig.elf");
+            if (fileSize(DIR + "athena_orig.elf") !== 1809076) throw new Error("sem copia do Athena original: nao vou trocar");
             copyFile(NEW, DIR + "athena.elf");
+            try { os.remove(NEW); } catch (e) {}
             return "pendrive ok";
-        },
-        () => "memory card: nao precisa"
-    ], () => { settings.autoRestart = true; settings.athenaInstalled = ver; saveSettings(); toastMsg("Pronto! SELECT > Reiniciar"); log("info", "reinicio automatico instalado", { bytes: size }); });
+        }
+    ], () => { settings.athenaInstalled = ATHENA_INFO.commit; saveSettings(); log("info", "Athena v2 instalado"); });
 }
 function copyFile(a, b) {
     // copia em blocos de 256 KB (arquivos de 5 MB nao cabem inteiros na memoria do PS2)
@@ -1551,8 +1551,8 @@ function bootScreen(msg, sub) {
     } catch (e) {}
 }
 // endereco preso a um commit: o githack guardava uma copia velha do info.json da branch
-const ATHENA_BASE = "http://raw.githack.com/" + REPO + "/cdc4263b93986190f2ff002d4dd70f49680527f5/";
-const ATHENA_INFO = { size: 5464308, commit: "oficial-0801+fila-partes" };
+const ATHENA_BASE = "http://raw.githack.com/" + REPO + "/1e2339a4ece2d3a94fdbe270827ad386d778f78b/";
+const ATHENA_INFO = { size: 5464308, commit: "oficial-0801+pula-v2" };
 (function autoInstallAthena() {
     return; // desligado: o Athena com a trava parece congelar logo ao abrir
     const info = ATHENA_INFO;
