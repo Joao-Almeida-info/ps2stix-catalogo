@@ -12,8 +12,12 @@ def before(anchor, msg):
     global s
     assert anchor in s, anchor
     s = s.replace(anchor, 'etapa("' + msg + '");\n    ' + anchor, 1)
-after("init_taskman();", "memoria e tarefas ok")
-s = s.replace('etapa("memoria e tarefas ok");', 'init_scr(); etapa("memoria e tarefas ok");', 1)
+# tela de texto logo na primeira linha do main
+s = s.replace("    char newCWD[255];\n", "    char newCWD[255];\n    init_scr(); etapa(\"main comecou\");\n", 1)
+before("init_memory_manager();", "vai iniciar a memoria")
+after("init_memory_manager();", "memoria ok")
+after("init_lockman();", "lockman ok")
+after("init_taskman();", "tarefas ok")
 after("register_iop_modules();", "modulos registrados")
 after("getcwd(boot_path, sizeof(boot_path));", "cwd lido")
 s = s.replace('etapa("cwd lido");', 'scr_printf("  boot_path = %s\\n", boot_path);', 1)

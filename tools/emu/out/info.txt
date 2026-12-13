@@ -1,4 +1,0 @@
--rwxr-xr-x 1 runner runner 7592664 Dec 13 07:15 play_libretro.so
-Setting $HOME to /home/runner/work/ps2stix-catalogo/ps2stix-catalogo/RetroArch-Linux-x86_64/RetroArch-Linux-x86_64.AppImage.home
-RetroArch - Frontend for libretro
-Version: 1.19.1 (Git 427e3fa) Jun  5 2024
