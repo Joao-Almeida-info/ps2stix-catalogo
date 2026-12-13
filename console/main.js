@@ -1,0 +1,292 @@
+// PS2 Console - bootstrap (fase 1)
+// Liga a rede, baixa a versao mais nova do GitHub, manda logs pro Supabase e roda o app.
+// Este arquivo quase nunca muda: o resto se atualiza sozinho.
+
+const BOOT_VERSION = "2.1";
+
+// A versao nova do Athena nao tem mais System.boot_path: usamos a pasta atual
+function findAppDir() {
+    try { if (System.boot_path) return System.boot_path.replace(/\/?$/, "/"); } catch (e) {}
+    try {
+        const r = os.getcwd();
+        const p = Array.isArray(r) ? r[0] : r;
+        if (p) return p.replace(/\/?$/, "/");
+    } catch (e) {}
+    return "mass:/APPS/PS2Console/";
+}
+const APP_DIR = findAppDir();
+// O Athena nao faz HTTPS: usamos espelhos do GitHub que respondem em HTTP puro
+const REPO = "Joao-Almeida-info/ps2stix-catalogo";
+// Canal de comando do Claude (sem cache): diz qual versao/commit baixar.
+// So aponta para commits deste repositorio, entao nao da para injetar codigo de fora.
+const CMD_URL = "http://ntfy.sh/ps2console-cmd-jp-4h8w2x/json?poll=1&since=12h";
+const MIRRORS = [
+    { name: "githack", branch: "http://raw.githack.com/" + REPO + "/main/console/", commit: c => "http://raw.githack.com/" + REPO + "/" + c + "/console/" },
+    { name: "gitcdn",  branch: "http://gitcdn.link/cdn/" + REPO + "/main/console/", commit: c => "http://gitcdn.link/cdn/" + REPO + "/" + c + "/console/" }
+];
+const LOG_URL = "http://ntfy.sh/ps2console-jp-7f3k9q2m"; // HTTP puro: o Athena nao faz HTTPS
+
+try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {} // sem isso o Athena novo nao mostra desenhos 2D
+let font;
+try { font = new Font("default"); } catch (e) { font = new Font(APP_DIR + "fonts/Karla-Regular.ttf"); }
+font.scale = 0.8;
+const lines = [];
+
+function show(msg) {
+    lines.push(msg);
+    if (lines.length > 14) lines.shift();
+    Screen.clear(Color.new(8, 12, 28, 128));
+    font.color = Color.new(90, 160, 255, 128);
+    font.print(20, 16, "PS2 Console");
+    font.color = Color.new(128, 128, 128, 128);
+    lines.forEach((l, i) => font.print(20, 56 + i * 26, l.substring(0, 56)));
+    Screen.flip();
+}
+
+function readText(path) {
+    const f = std.open(path, "r");
+    if (!f) return null;
+    let out = "", line;
+    while ((line = f.getline()) !== null) out += line + "\n";
+    f.close();
+    return out;
+}
+
+function writeText(path, text) {
+    const f = std.open(path, "w");
+    if (!f) return false;
+    f.puts(text);
+    f.close();
+    return true;
+}
+
+let NET_OK = false;
+let APP_VERSION = "0";
+
+// Log remoto via ntfy (HTTP): o Claude le esses registros
+globalThis.remoteLog = function (level, message, data) {
+    console.log("[" + level + "] " + message);
+    if (!NET_OK) return;
+    try {
+        const r = new Request();
+        r.verifyTLS = false;
+        r.timeout = 30000;
+        r.post(LOG_URL, JSON.stringify({
+            device: "ps2-slim",
+            version: APP_VERSION,
+            boot: BOOT_VERSION,
+            level: level,
+            message: String(message).substring(0, 3000),
+            data: data || null
+        }));
+    } catch (e) {
+        console.log("log falhou: " + e);
+    }
+};
+
+function initNetwork() {
+    // (esse jeito funcionou no seu PS2: rede OK com IP)
+    IOP.reset();
+    IOP.loadModule("usbmass_bd");
+    try { IOP.loadModule("ps2fs"); } catch (e) {}
+    try { IOP.loadModule("cdfs"); } catch (e) {}
+    try { IOP.loadModule("mcserv"); } catch (e) {}
+    try { IOP.loadModule("padman"); } catch (e) {}
+    show("Carregando driver de rede...");
+    IOP.loadModule("SMAP");
+    show("Pegando IP do roteador...");
+    Network.init();
+    NET_OK = true;
+}
+
+function newReq() {
+    const r = new Request();
+    r.verifyTLS = false;
+    r.timeout = 120000;
+    return r;
+}
+
+function diagWrite(line) {
+    // grava cada resultado no pendrive na hora (se travar, o arquivo mostra ate onde foi)
+    try {
+        const old = readText(APP_DIR + "diag.txt") || "";
+        writeText(APP_DIR + "diag.txt", old + line + "\n");
+    } catch (e) {}
+}
+
+function netTest(label, url, headers) {
+    diagWrite("tentando " + label + " ...");
+    const t0 = Date.now();
+    let out;
+    try {
+        const r = new Request();
+        r.verifyTLS = false;
+        r.followRedirects = false;
+        r.timeout = 30000;
+        if (headers) r.headers = headers;
+        const res = r.get(url);
+        out = label + ": OK " + res.status_code + " (" + Math.round((Date.now() - t0) / 1000) + "s)";
+    } catch (e) {
+        out = label + ": FALHOU " + String(e).replace("InternalError: ", "").substring(0, 40) + " (" + Math.round((Date.now() - t0) / 1000) + "s)";
+    }
+    diagWrite(out);
+    return out;
+}
+
+function verNum(v) {
+    return String(v || "0").split(".").map(n => parseInt(n, 10) || 0)
+        .reduce((acc, n, i) => acc + n * Math.pow(1000, 3 - i), 0);
+}
+
+function fileSize(path) {
+    const t = readText(path);
+    return t ? t.length : 0;
+}
+
+function fetchText(path, commit) {
+    const urls = [];
+    MIRRORS.forEach(m => urls.push(m.commit(commit) + path));
+    MIRRORS.forEach(m => urls.push(m.branch + path));
+    for (const u of urls) {
+        try {
+            const res = newReq().get(u);
+            const t = res.text || "";
+            if (res.status_code === 200 && t.length > 0 && t.trim()[0] !== "<") return { text: t, from: u };
+        } catch (e) {}
+    }
+    return null;
+}
+
+// Atualiza o proprio main.js (assim voce nunca mais precisa copiar pelo pendrive)
+function selfUpdate(cmd) {
+    show("Atualizando o iniciador para " + cmd.boot + "...");
+    const got = fetchText("main.js", cmd.commit);
+    if (!got || got.text.indexOf("const BOOT_VERSION") < 0) {
+        remoteLog("warn", "selfUpdate falhou", { boot: cmd.boot });
+        return;
+    }
+    writeText(APP_DIR + "main.js", got.text);
+    const check = readText(APP_DIR + "main.js") || "";
+    remoteLog("info", "iniciador atualizado", { para: cmd.boot, from: got.from, bytes: got.text.length, gravado: check.length });
+    if (check.length === got.text.length) std.reload("main.js");
+}
+
+function update() {
+    // 1) canal de comando (ntfy, sem cache)  2) espelhos do GitHub. Fica com a versao mais nova.
+    let best = null, errs = [];
+    const consider = (v, from) => {
+        if (v && v.version && (!best || verNum(v.version) > verNum(best.info.version))) best = { info: v, from: from };
+    };
+    try {
+        const res = newReq().get(CMD_URL + "&t=" + Date.now());
+        let last = null;
+        String(res.text || "").split("\n").forEach(line => {
+            try { const m = JSON.parse(line); if (m.event === "message") last = JSON.parse(m.message); } catch (e) {}
+        });
+        if (last) { show("comando: versao " + last.version); consider(last, "ntfy"); }
+        else errs.push("ntfy sem comando");
+        if (last && last.boot && verNum(last.boot) > verNum(BOOT_VERSION) && last.commit) selfUpdate(last);
+    } catch (e) { errs.push("ntfy " + String(e).substring(0, 40)); }
+    MIRRORS.forEach(m => {
+        try {
+            const res = newReq().get(m.branch + "version.json?t=" + Date.now());
+            if (res.status_code !== 200) { errs.push(m.name + " " + res.status_code); return; }
+            const v = JSON.parse(res.text);
+            show(m.name + ": versao " + v.version);
+            consider(v, m.name);
+        } catch (e) { errs.push(m.name + " " + String(e).substring(0, 40)); }
+    });
+    remoteLog("info", "fontes", { best: best ? best.info.version + " via " + best.from : null, errs: errs });
+    if (!best) throw new Error("nenhum espelho respondeu: " + errs.join("; "));
+
+    const remote = best.info;
+    const local = readText(APP_DIR + "version.txt");
+    const localVer = local ? local.trim() : "0";
+    if (verNum(remote.version) <= verNum(localVer) && fileSize(APP_DIR + "app.js") > 0) {
+        show("Ja esta na versao " + localVer);
+        return localVer;
+    }
+    show("Atualizando " + localVer + " -> " + remote.version);
+
+    // baixa pelo endereco do commit (nunca fica velho), com a branch como reserva
+    remote.files.forEach(name => {
+        show("Baixando " + name + "...");
+        const got = fetchText(name, remote.commit || "main");
+        if (!got) throw new Error("nao consegui baixar " + name);
+        const content = got.text, from = got.from;
+        // no pendrive do PS2 renomear por cima falha: entao sobrescrevemos o arquivo direto
+        writeText(APP_DIR + name, content);
+        const check = readText(APP_DIR + name) || "";
+        remoteLog("info", "baixado " + name, { from: from, bytes: content.length, gravado: check.length });
+        if (check.length !== content.length) throw new Error("falha ao gravar " + name);
+    });
+    writeText(APP_DIR + "version.txt", remote.version + "\n");
+    return remote.version;
+}
+
+function fatal(e) {
+    const pad = Pads.get();
+    const msg = String(e) + (e && e.stack ? " " + e.stack : "");
+    try { remoteLog("error", "bootstrap quebrou: " + msg); } catch (x) {}
+    const parts = msg.match(/.{1,54}/g) || [msg];
+    while (true) {
+        pad.update();
+        Screen.clear(Color.new(40, 0, 0, 128));
+        font.color = Color.new(255, 120, 120, 128);
+        font.print(20, 20, "PS2 Console - erro (tire foto desta tela)");
+        font.color = Color.new(128, 128, 128, 128);
+        font.print(20, 50, "Pasta: " + APP_DIR);
+        parts.slice(0, 12).forEach((l, n) => font.print(20, 80 + n * 24, l));
+        font.print(20, 410, "X tentar de novo");
+        if (pad.justPressed(Pads.CROSS)) std.reload("main.js");
+        Screen.flip();
+    }
+}
+
+try {
+    try { Screen.setVSync(true); } catch (e) {}
+    show("Pasta: " + APP_DIR);
+    show("Iniciando rede (cabo no roteador)...");
+
+    try {
+        initNetwork();
+        const cfg = Network.getConfig();
+        show("Rede OK - IP " + (cfg ? cfg.ip : "?"));
+    } catch (e) {
+        show("Sem rede: " + e + " (rodando versao local)");
+    }
+
+    const lv = readText(APP_DIR + "version.txt");
+    APP_VERSION = lv ? lv.trim() : "0";
+
+    if (NET_OK) {
+        try {
+            APP_VERSION = update();
+        } catch (e) {
+            show("Nao atualizou: " + e);
+            remoteLog("warn", "update falhou: " + e, { boot: BOOT_VERSION });
+        }
+    }
+
+    remoteLog("info", "boot", { boot: BOOT_VERSION, app: APP_VERSION, ip: NET_OK ? (Network.getConfig() || {}).ip : null });
+
+    try {
+        show("Abrindo versao " + APP_VERSION + "...");
+        std.loadScript(APP_DIR + "app.js");
+    } catch (e) {
+        const msg = String(e) + (e && e.stack ? "\n" + e.stack : "");
+        remoteLog("error", "app.js quebrou: " + msg);
+        show("Erro no app. O log ja foi enviado.");
+        show(String(e));
+        show("Aperte X para tentar de novo.");
+        const pad = Pads.get();
+        while (true) {
+            pad.update();
+            if (pad.justPressed(Pads.CROSS)) std.reload("main.js");
+            Screen.flip();
+        }
+    }
+
+} catch (e) {
+    fatal(e);
+}
