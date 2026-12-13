@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "4.8";
+const VERSION = "4.9";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -34,21 +34,35 @@ log("info", VERSION + ": inicio");
 // =====================================================================
 // utilidades
 // =====================================================================
-function col(r, g, b, a) { return Color.new(r | 0, g | 0, b | 0, a === undefined ? 128 : a | 0); }
+function c8(v) { v = v | 0; return v < 0 ? 0 : (v > 255 ? 255 : v); }
+function col(r, g, b, a) { return Color.new(c8(r), c8(g), c8(b), a === undefined ? 128 : c8(a)); }
 function lerp(a, b, t) { return a + (b - a) * t; }
 function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
 function ease(t) { return 1 - Math.pow(1 - clamp(t, 0, 1), 3); }
 // escala da tela: tudo e desenhado em 640x448 e ampliado para 720p/1080i
 let KX = 1, KY = 1;
 function textW(s, scale) {
-    try { ui.scale = snap(scale) * Math.min(KX, KY); return ui.getTextSize(String(s)).width / KX; } catch (e) { return String(s).length * 9 * scale; }
+    try { ui.scale = snap(Math.max(TXT_MIN, scale)) * Math.min(KX, KY); return ui.getTextSize(String(s)).width / KX; } catch (e) { return String(s).length * 9 * scale; }
 }
 // A fonte guarda uma copia de cada letra para cada tamanho usado. Tamanhos demais enchem a
 // memoria de video e o PS2 congela ao precisar de letras novas (era isso ao trocar de aba).
 // Entao so usamos poucos tamanhos fixos.
-const SIZES = [0.5, 0.6, 0.72, 0.85, 1.0, 1.25];
+const SIZES = [0.62, 0.72, 0.85, 1.0, 1.25];
 function snap(v) { let b = SIZES[0]; for (const z of SIZES) if (Math.abs(z - v) < Math.abs(b - v)) b = z; return b; }
-function print(x, y, s, scale, c) { scale = snap(scale); ui.scale = scale * Math.min(KX, KY); ui.color = c; ui.print(x * KX, y * KY, String(s)); }
+// Texto legivel na TV: tamanho minimo maior, texto claro nunca muito transparente e com
+// sombra escura por baixo (no 480i entrelacado letra fina e apagada "some").
+const TXT_MIN = 0.62;
+const SHADOW = Color.new(0, 0, 0, 90);
+function print(x, y, s, scale, c) {
+    scale = snap(Math.max(TXT_MIN, scale));
+    const r = c & 255, g = (c >>> 8) & 255, b = (c >>> 16) & 255, a = (c >>> 24) & 255;
+    const light = (r + g + b) / 3 >= 70;
+    if (light && a > 6 && a < 100) c = Color.new(r, g, b, Math.min(128, 40 + a));
+    ui.scale = scale * Math.min(KX, KY);
+    try { ui.dropshadow = light && a > 30 ? 2 : 0; ui.dropshadow_color = SHADOW; } catch (e) {}
+    ui.color = c;
+    ui.print(x * KX, y * KY, String(s));
+}
 function printC(cx, y, s, scale, c) { print(cx - textW(s, scale) / 2, y, s, scale, c); }
 function printR(rx, y, s, scale, c) { print(rx - textW(s, scale), y, s, scale, c); }
 function cut(s, n) { s = String(s); return s.length > n ? s.substring(0, n - 3) + "..." : s; }
