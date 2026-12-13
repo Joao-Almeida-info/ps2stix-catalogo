@@ -11,14 +11,16 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "3.7";
+const VERSION = "3.8";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
 
+// O ntfy.sh limita mensagens por dia: o app agora junta tudo num arquivo e manda a sessao
+// anterior numa mensagem so, na abertura seguinte.
 // Depois que a tela comeca, nada de internet: os registros vao para um arquivo no pendrive
 // e sao enviados na proxima abertura (antes da tela). Rede no meio da tela pode derrubar o PS2.
-let logOffline = false;
+let logOffline = true;
 function log(level, msg, data) {
     if (!logOffline) { try { remoteLog(level, msg, data); } catch (e) {} return; }
     try {
@@ -73,9 +75,10 @@ const DIR = cwd();
     let txt = "";
     try { txt = readText(DIR + "pending_logs.txt") || ""; } catch (e) {}
     if (!txt) return;
-    const lines = txt.split("\n").filter(x => x).slice(-25);
-    try { remoteLog("info", "registros da ultima sessao", { linhas: lines.length }); } catch (e) {}
-    lines.forEach(l => { try { const o = JSON.parse(l); remoteLog(o.l, "[antes] " + o.m, o.d); } catch (e) {} });
+    const lines = txt.split("\n").filter(x => x).slice(-60);
+    const items = [];
+    lines.forEach(l => { try { const o = JSON.parse(l); items.push(o.m + (o.d ? " " + JSON.stringify(o.d) : "")); } catch (e) {} });
+    try { remoteLog("info", "ultima sessao (" + items.length + ")", { linhas: items }); } catch (e) {}
     try { const f = std.open(DIR + "pending_logs.txt", "w"); if (f) f.close(); } catch (e) {}
 })();
 function readText(path) {
@@ -845,6 +848,7 @@ function loadMedia() {
 function settingsItems() {
     return [
         { label: "Apelido", desc: "Aparece no topo, ao lado do relogio", value: settings.nick, act: () => openKeyboard("Apelido", settings.nick, v => { settings.nick = v || settings.nick; saveSettings(); }) },
+        { label: "Temperatura", desc: "Painel com a temperatura agora e dos ultimos 4 minutos", value: tempOk ? (tempNow !== null ? tempNow + " C" : "ver") : "indisponivel", act: () => { overlay = { kind: "temp", anim: 0 }; } },
         { label: "Reabrir sozinho apos erro", desc: "Troca o Athena por um que, na tela de erro, reabre o PS2 Console em 8 s (pendrive e memory card)", value: settings.autoRestart ? "Instalado" : "Instalar", act: () => installAutoRestart() },
         { label: "Saida de video (experimental)", desc: "480p/720p/1080i ainda nao funcionam no seu adaptador. Se sumir a imagem, desligue e ligue: volta para 480i", value: VIDEO_NAMES[settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0)] + (settings.video_pending !== undefined ? " (reiniciar)" : ""), act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo((cur + 1) % 4); } },
         { label: "Formato da TV", desc: "16:9 deixa quadrados certinhos em TV widescreen", value: settings.wide ? "16:9 (widescreen)" : "4:3", act: () => { settings.wide = !settings.wide; saveSettings(); } },
@@ -1000,6 +1004,31 @@ function drawOverlay() {
         printR(p.x + 560, p.y + 18, (o.top + 1) + "-" + Math.min(o.lines.length, o.top + vis) + " de " + o.lines.length, 0.42, col(200, 200, 200, 100 * p.e));
         return "Cima/Baixo rolar   L2/R2 pagina   O voltar";
     }
+    if (o.kind === "temp") {
+        const p = drawPanel("Temperatura do PS2", 560, 330, o.anim);
+        const a = 128 * p.e;
+        if (!tempOk) {
+            print(p.x + 24, p.y + 70, "Este PS2 nao informa a temperatura.", 0.6, col(255, 255, 255, a));
+            return "O voltar";
+        }
+        if (tempNow === null) { sampleTemp(); print(p.x + 24, p.y + 70, "Medindo...", 0.6, col(255, 255, 255, a)); return "O voltar"; }
+        const hot = tempNow >= 62, warm = tempNow >= 55;
+        const c = hot ? col(255, 90, 80, a) : (warm ? col(255, 200, 80, a) : col(110, 230, 140, a));
+        print(p.x + 24, p.y + 52, tempNow + " C", 1.25, c);
+        print(p.x + 170, p.y + 60, hot ? "Quente: pause e deixe ventilar" : (warm ? "Morno: tudo bem, mas de olho" : "Normal"), 0.6, col(230, 230, 230, a));
+        print(p.x + 170, p.y + 86, "Maxima nesta sessao: " + tempMax + " C", 0.5, col(200, 200, 200, a * 0.85));
+        // grafico dos ultimos 4 minutos (uma barra a cada 2 s), escala 30-80 C
+        const gx = p.x + 24, gy = p.y + 130, gw = 512, gh = 140;
+        box(gx, gy, gw, gh, col(0, 0, 0, 40 * p.e));
+        [40, 50, 60, 70].forEach(v => { const y = gy + gh - (v - 30) / 50 * gh; box(gx, y, gw, 1, col(255, 255, 255, 18 * p.e)); print(gx + gw - 36, y - 16, v + "", 0.5, col(180, 180, 180, 70 * p.e)); });
+        const bw = gw / 120;
+        temps.forEach((v, i) => {
+            const h = clamp((v - 30) / 50, 0.02, 1) * gh;
+            box(gx + i * bw, gy + gh - h, Math.max(1, bw - 1), h, v >= 62 ? col(255, 90, 80, a) : (v >= 55 ? col(255, 200, 80, a) : col(110, 230, 140, a * 0.8)));
+        });
+        print(gx, gy + gh + 8, "Ultimos 4 minutos. A ventoinha e controlada pela placa do PS2.", 0.5, col(190, 190, 190, a * 0.8));
+        return "O voltar";
+    }
     if (o.kind === "remote_msg") {
         o.left--;
         if (o.left <= 0) { overlay = null; return ""; }
@@ -1024,6 +1053,7 @@ function drawOverlay() {
 }
 function inputOverlay() {
     const o = overlay;
+    if (o.kind === "temp") { if (pad.justPressed(Pads.CIRCLE) || pad.justPressed(Pads.CROSS)) overlay = null; return; }
     if (o.kind === "video") {
         if (pad.justPressed(Pads.CROSS)) videoDecide(true);
         else if (pad.justPressed(Pads.CIRCLE)) videoDecide(false);
@@ -1413,6 +1443,14 @@ try {
 log("info", VERSION + ": entrando no laco");
 logOffline = true;
 let idle = 0, saver = false, tabLogPending = 0;
+const temps = []; let tempOk = true, tempMax = 0, tempNow = null;
+function sampleTemp() {
+    if (!tempOk) return;
+    let v; try { v = System.getTemperature(); } catch (e) { tempOk = false; return; }
+    if (typeof v !== "number" || isNaN(v) || v <= 0) { tempOk = false; log("warn", "temperatura indisponivel", { valor: String(v) }); return; }
+    tempNow = v; tempMax = Math.max(tempMax, v);
+    temps.push(v); if (temps.length > 120) temps.shift();
+}
 function drawSaver() {
     Screen.clear(col(0, 0, 0));
     const k = (t / 600) % 1, x = 120 + Math.sin(t / 400) * 160, y = 170 + Math.cos(t / 530) * 110;
@@ -1481,7 +1519,11 @@ while (true) {
     if (t > 240) ctlTick();
     if (t > 300 && t % 120 === 0 && !coversReported) reportMissingCovers();
     // (sem downloads automaticos: pedidos de rede no meio da tela congelavam o PS2; capas so em Ajustes)
-    if (t % 3600 === 1800) { try { const tt = System.getTemperature(); if (tt !== undefined && tt >= 62) { toastMsg("PS2 quente: " + tt + " C. Deixe ventilar"); log("warn", "temperatura alta", { temp: tt }); } } catch (e) {} }
+    if (t > 120 && t % 120 === 0) {
+        sampleTemp();
+        if (t % 1800 === 0 && tempNow !== null) log("info", "temperatura", { agora: tempNow, max: tempMax });
+        if (tempNow !== null && tempNow >= 62 && t % 3600 === 0) { toastMsg("PS2 quente: " + tempNow + " C. Deixe ventilar"); log("warn", "temperatura alta", { temp: tempNow }); }
+    }
 
     // desenho
     if (t === 1) log("info", "q1: desenhando fundo");
@@ -1514,7 +1556,7 @@ while (true) {
     if (t === 1) log("info", "q1: indo para a tela");
     Screen.flip();
     if (tabLogPending === 2) { tabLogPending = 1; let vram = null; try { vram = Screen.getMemoryStats(Screen.VRAM_USED_TOTAL); } catch (e) {}
-        log("info", "aba " + TABS[tab] + ": 1o quadro ok", { vram: vram, capas: coverCount }); }
+        log("info", "aba " + TABS[tab] + ": 1o quadro ok", { vram: vram, capas: coverCount, temp: tempNow }); }
     if (t === 1 || t === 30) log("info", VERSION + ": quadro " + t + " ok");
 
     if (!healthy && t === 180) {
