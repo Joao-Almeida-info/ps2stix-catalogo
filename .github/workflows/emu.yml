@@ -19,30 +19,23 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb libfuse2 mesa-utils libgl1-mesa-dri x11-apps imagemagick xdotool > /dev/null
-      - name: Baixar o Play!
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Baixar o Play! (nucleo libretro) e o RetroArch
         run: |
           mkdir -p tools/emu/out
-          gh api repos/jpd002/Play-/releases --jq '.[0:3][] | .tag_name + " " + ([.assets[].name] | join(", "))' | tee tools/emu/out/releases.txt
-          URL=$(gh api repos/jpd002/Play-/releases --jq '[.[].assets[] | select(.name | test("AppImage$"; "i"))][0].browser_download_url')
-          echo "url: $URL" | tee -a tools/emu/out/releases.txt
-          if [ -n "$URL" ] && [ "$URL" != "null" ]; then curl -sL -o play.AppImage "$URL"; chmod +x play.AppImage; ls -la play.AppImage; fi
+          sudo apt-get install -y -qq retroarch unzip > /dev/null
+          curl -sL -o play.zip https://buildbot.libretro.com/nightly/linux/x86_64/latest/play_libretro.so.zip
+          unzip -o -q play.zip && ls -la play_libretro.so | tee tools/emu/out/info.txt
+          retroarch --version 2>&1 | head -2 | tee -a tools/emu/out/info.txt
       - name: Rodar o Athena no Play!
         run: |
           set +e
           mkdir -p run && cp tools/athena_bin/athena_pkd_oficial.elf run/athena.elf && cp tools/emu/main.js tools/emu/athena.ini run/
-          cd run
           export LIBGL_ALWAYS_SOFTWARE=1
           Xvfb :99 -screen 0 1280x960x24 & sleep 2
           export DISPLAY=:99
-          if [ -f ../play.AppImage ]; then
-            (../play.AppImage --appimage-extract-and-run --elf "$PWD/athena.elf" > ../tools/emu/out/play_log.txt 2>&1 &)
-            for s in 10 25 45; do sleep $((s - ${prev:-0})); prev=$s; import -window root ../tools/emu/out/tela_${s}s.png; done
-          else
-            echo "sem AppImage" > ../tools/emu/out/play_log.txt
-          fi
-          ls -la ../tools/emu/out
+          (retroarch -v -L ./play_libretro.so "$PWD/run/athena.elf" > tools/emu/out/play_log.txt 2>&1 &)
+          prev=0; for s in 10 25 45 70; do sleep $((s - prev)); prev=$s; import -window root tools/emu/out/tela_${s}s.png; done
+          ls -la tools/emu/out
       - name: Salvar resultado
         run: |
           git config user.name "ps2stix-bot"; git config user.email "ps2stix-bot@users.noreply.github.com"
