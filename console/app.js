@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "4.4";
+const VERSION = "4.5";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -561,7 +561,7 @@ function SX() { return settings.wide ? 0.75 : 1; }
 const RR_CACHE = {};
 function rrInsets(r) {
     if (RR_CACHE[r]) return RR_CACHE[r];
-    const n = Math.max(2, Math.min(5, Math.round(r / 2)));
+    const n = Math.max(2, Math.min(10, r));
     const out = [];
     for (let k = 0; k < n; k++) { const dy = r - (k + 0.5) * r / n; out.push(r - Math.sqrt(Math.max(0, r * r - dy * dy))); }
     return (RR_CACHE[r] = { n: n, ins: out });
@@ -586,6 +586,23 @@ function circle(x, y, r, c) { rrect(x - r, y - r, r * 2, r * 2, r, c); }
 const bokeh = [];
 for (let i = 0; i < 12; i++) bokeh.push({ x: Math.random() * W, y: 40 + Math.random() * 300, r: 18 + Math.random() * 60, vx: (Math.random() - 0.5) * 0.25, vy: (Math.random() - 0.5) * 0.12, a: 5 + Math.random() * 9 });
 
+function bgAt(y) {
+    const bands = 56, bh = Math.ceil(H / bands), i = clamp(Math.floor(y / bh), 0, bands - 1);
+    const k = 0.62 - Math.pow(i / bands, 1.3) * 0.55;
+    return col(bg[0] * k, bg[1] * k, bg[2] * k);
+}
+// apaga os cantos de uma imagem retangular (capa) pintando por cima a cor do que esta atras
+function roundCorners(x, y, w, h, r, colorAt) {
+    const q = rrInsets(r);
+    x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
+    for (let k = 0; k < q.n; k++) {
+        const i = Math.round(q.ins[k]); if (i <= 0) continue;
+        const a = Math.round(k * r / q.n), b = Math.round((k + 1) * r / q.n); if (b <= a) continue;
+        const ct = colorAt(y + a), cb = colorAt(y + h - b);
+        box(x, y + a, i, b - a, ct); box(x + w - i, y + a, i, b - a, ct);
+        box(x, y + h - b, i, b - a, cb); box(x + w - i, y + h - b, i, b - a, cb);
+    }
+}
 function drawBackground() {
     let target = accent();
     if (tab === 0 && games[sel]) { const g = games[sel].rgb; target = [(g[0] * 1.2 + target[0]) / 2, (g[1] * 1.2 + target[1]) / 2, (g[2] * 1.2 + target[2]) / 2]; }
@@ -669,6 +686,8 @@ function drawIcon(g, x, y, w, h, selected) {
     const cov = coverFor(g, true);
     if (cov) {
         try { cov.width = w * KX; cov.height = h * KY; cov.draw(x * KX, y * KY); } catch (e) {}
+        const dark = col(10, 12, 20, 128);
+        roundCorners(x, y, w, h, 9, selected ? (() => dark) : bgAt);
     } else {
         rrect(x, y, w, h, 9, iconColor(g, selected ? 1 : 0.8));
         printC(x + w / 2, y + h * 0.2, g.ini, (selected ? 1.25 : 0.85), col(255, 255, 255, 120));
