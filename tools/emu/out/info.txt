@@ -1,3 +1,0 @@
--rwxr-xr-x 1 runner runner 7592664 Dec 13 07:15 play_libretro.so
-RetroArch: Frontend for libretro -- v1.7.3 -- b2ceb50 --
-Compiler: GCC (10.2.0) 64-bitBuilt: Nov 19 2020
