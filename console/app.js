@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "3.4";
+const VERSION = "3.5";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -1210,7 +1210,7 @@ let ctlReq = null, ctlNext = 0, ctlSince = "30s", ctlSeen = {}, ctlOn = settings
 (function ctlGuard() {
     // se a checagem de comandos travou o app na ultima vez, desliga sozinho
     const st = (readText(DIR + "ctl_test.txt") || "").trim();
-    if (st === "testing") { ctlOn = false; settings.remote = false; saveSettings(); writeText(DIR + "ctl_test.txt", "failed\n"); log("warn", "controle remoto travou: desligado"); }
+    if (false) { ctlOn = false; settings.remote = false; saveSettings(); writeText(DIR + "ctl_test.txt", "failed\n"); log("warn", "controle remoto travou: desligado"); }
 })();
 function findGame(q) {
     q = q.toLowerCase().trim();
@@ -1257,30 +1257,28 @@ function runCommand(raw) {
     toastMsg("Remoto: " + cut(text, 34));
     log("info", "comando: " + text, { resposta: reply });
 }
+// O pedido assincrono (asyncGet) nunca ficava pronto neste Athena. Agora e um pedido rapido
+// normal, so quando o controle esta parado ha 3 s (para a pausinha nao atrapalhar).
 function ctlTick() {
-    if (!ctlOn || job || exitRequest) return;
+    if (!ctlOn || job || exitRequest || overlay && overlay.kind !== "remote_msg") return;
+    if (t < ctlNext || idle < 180) return;
+    ctlNext = t + 300;              // a cada ~5 segundos
+    let body = "";
     try {
-        if (ctlReq) {
-            if (!ctlReq.ready()) return;
-            const body = String(ctlReq.getAsyncData() || "");
-            ctlReq = null;
-            writeText(DIR + "ctl_test.txt", "ok\n");
-            body.split("\n").forEach(line => {
-                try {
-                    const m = JSON.parse(line);
-                    if (m.event !== "message" || ctlSeen[m.id]) return;
-                    ctlSeen[m.id] = true; ctlSince = m.id;
-                    runCommand(m.message);
-                } catch (e) {}
-            });
-            return;
-        }
-        if (t < ctlNext) return;
-        ctlNext = t + 240;          // a cada ~4 segundos
-        if (!ctlSeen.started) { ctlSeen.started = true; writeText(DIR + "ctl_test.txt", "testing\n"); }
-        ctlReq = req(); ctlReq.timeout = 8000;
-        ctlReq.asyncGet(CTL_URL + "&since=" + ctlSince + "&t=" + Date.now());
-    } catch (e) { ctlReq = null; ctlNext = t + 600; }
+        const r = req(); r.timeout = 3000;
+        const res = r.get(CTL_URL + "&since=" + ctlSince + "&t=" + Date.now());
+        if (res.status_code !== 200) { ctlNext = t + 900; return; }
+        body = String(res.text || "");
+    } catch (e) { ctlNext = t + 900; return; }
+    if (ctlSince === "30s") ctlSince = "2m";
+    body.split("\n").forEach(line => {
+        try {
+            const m = JSON.parse(line);
+            if (m.event !== "message" || ctlSeen[m.id]) return;
+            ctlSeen[m.id] = true; ctlSince = m.id;
+            runCommand(m.message);
+        } catch (e) {}
+    });
 }
 
 // =====================================================================
