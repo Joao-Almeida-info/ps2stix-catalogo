@@ -1,7 +1,7 @@
 // Estresse da fila de texturas (o defeito da tela azul): muitas letras diferentes,
 // tamanhos e cores mudando a cada quadro, como trocar de aba no PS2 Console.
-let font = null;
-try { font = new Font("default"); } catch (e) {}
+// sem try: se a fonte falhar, o erro aparece na tela final do emulador
+let font = new Font("default");
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 const ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!?.,:;()[]{}<>+-*/=_";
 let t = 0;
