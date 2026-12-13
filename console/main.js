@@ -2,7 +2,7 @@
 // Liga a rede, baixa a versao mais nova do GitHub, manda logs pro Supabase e roda o app.
 // Este arquivo quase nunca muda: o resto se atualiza sozinho.
 
-const BOOT_VERSION = "2.7";
+const BOOT_VERSION = "2.8";
 
 // A versao nova do Athena nao tem mais System.boot_path: usamos a pasta atual
 function findAppDir() {
@@ -52,6 +52,15 @@ function setVideo(idx) {
     if (idx === 3) { c.mode = Screen.DTV_1080i; c.width = 960; c.height = 1080; c.interlace = Screen.INTERLACED; c.field = Screen.FRAME; c.psm = Screen.CT16; c.zbuffering = false; }
     Screen.setMode(c);
 }
+// se a ultima tentativa de modo HD nao chegou a rodar o app, volta para 480i sozinho
+const VIDEO_TRY = APP_DIR + "video_boot.txt";
+let lastTry = "";
+try { const f = std.open(VIDEO_TRY, "r"); if (f) { lastTry = (f.getline() || "").trim(); f.close(); } } catch (e) {}
+if (VIDEO_PENDING && lastTry === "tentando") {
+    VIDEO_NOW = 0; VIDEO_PENDING = 0; BOOT_SETTINGS.video = 0; delete BOOT_SETTINGS.video_pending;
+    bootWriteJSON(APP_DIR + "settings.json", BOOT_SETTINGS);
+}
+try { const f = std.open(VIDEO_TRY, "w"); if (f) { f.puts(VIDEO_PENDING ? "tentando\n" : "ok\n"); f.close(); } } catch (e) {}
 try { setVideo(VIDEO_NOW); } catch (e) { VIDEO_NOW = 0; }
 globalThis.VIDEO_NOW = VIDEO_NOW;
 
@@ -325,7 +334,7 @@ try {
         font.color = Color.new(128, 180, 255, 128);
         font.print(40 * KX, 170 * KY, "X manter   O voltar   (volta sozinho em " + Math.ceil(i / 60) + "s)");
         Screen.flip();
-        if (pad.justPressed(Pads.CROSS)) { BOOT_SETTINGS.video = VIDEO_PENDING; delete BOOT_SETTINGS.video_pending; bootWriteJSON(APP_DIR + "settings.json", BOOT_SETTINGS); font.scale = 0.8; return; }
+        if (pad.justPressed(Pads.CROSS)) { try { const f = std.open(VIDEO_TRY, "w"); if (f) { f.puts("ok\n"); f.close(); } } catch (e) {} BOOT_SETTINGS.video = VIDEO_PENDING; delete BOOT_SETTINGS.video_pending; bootWriteJSON(APP_DIR + "settings.json", BOOT_SETTINGS); font.scale = 0.8; return; }
         if (pad.justPressed(Pads.CIRCLE)) break;
     }
     // nao confirmou: salva 480i e reinicia o app do zero
