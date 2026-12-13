@@ -32,6 +32,7 @@ after("export_symbols();", "simbolos exportados")
 after("fntInit();", "fontes iniciadas")
 before("int jump_ret = setjmp", "vai rodar o main.js")
 before("athena_error_screen(err_msg, dark_mode);", "script terminou ou deu erro")
+s = s.replace('etapa("script terminou ou deu erro");', 'init_scr(); scr_printf("\\n\\n  FIM DO SCRIPT. erro = %s\\n", err_msg ? err_msg : "(nenhum)"); for (volatile int k = 0; k < 900000000; k++);', 1)
 open(src, "w").write(s)
 print("ok")
 
