@@ -62,3 +62,13 @@ x = open(m).read()
 x = x.replace("err_msg = run_script(default_script, false);", 'err_msg = run_script("' + lit + '", true);', 1)
 open(m, "w").write(x)
 print("script embutido:", len(js), "bytes")
+
+# EMULADOR: o run_script ignorava isBuffer; avalia o texto embutido direto
+ev = os.path.join(sys.argv[1], "src", "js_api", "ath_env.c")
+e = open(ev).read()
+old = "    int s = qjs_handle_file(ctx, script, NULL);"
+assert old in e, "qjs_handle_file nao encontrado"
+e = e.replace(old, '    int s = isBuffer ? qjs_eval_buf(ctx, script, strlen(script), "teste.js", JS_EVAL_TYPE_GLOBAL) : qjs_handle_file(ctx, script, NULL);', 1)
+if "#include <string.h>" not in e: e = "#include <string.h>\n" + e
+open(ev, "w").write(e)
+print("run_script aceita texto embutido")
