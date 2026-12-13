@@ -2,7 +2,7 @@
 // Liga a rede, baixa a versao mais nova do GitHub, manda logs pro Supabase e roda o app.
 // Este arquivo quase nunca muda: o resto se atualiza sozinho.
 
-const BOOT_VERSION = "3.3";
+const BOOT_VERSION = "3.4";
 
 // A versao nova do Athena nao tem mais System.boot_path: usamos a pasta atual
 function findAppDir() {
@@ -55,7 +55,11 @@ function setVideo(idx) {
     // 4 = tela cheia: imagem de 576 de largura. O chip de video amplia 5x em vez de 4x e a imagem
     // ocupa a largura toda da TV (o 704x480 da 3.0 deixava a tela azul, sem nada).
     if (idx === 4) { c.mode = Screen.NTSC; c.width = 576; c.height = 448; c.interlace = Screen.INTERLACED; c.field = Screen.FIELD; }
-    if (idx === 3) { c.mode = Screen.DTV_1080i; c.width = 960; c.height = 1080; c.interlace = Screen.INTERLACED; c.field = Screen.FRAME; c.psm = Screen.CT16; c.zbuffering = false; }
+    // 1080i igual ao OPL: largura cheia (1920, sem ampliar), cor de 16 bits e UM buffer so
+    // (o OPL tambem usa um buffer; dois de 1920 nao cabem na memoria de video)
+    // 5 = 1080i com 960 de largura (letras com proporcao melhor), tambem com um buffer so
+    if (idx === 5) { c.mode = Screen.DTV_1080i; c.width = 960; c.height = 1080; c.interlace = Screen.INTERLACED; c.field = Screen.FRAME; c.psm = Screen.CT16S; c.zbuffering = false; c.double_buffering = false; }
+    if (idx === 3) { c.mode = Screen.DTV_1080i; c.width = 1920; c.height = 1080; c.interlace = Screen.INTERLACED; c.field = Screen.FRAME; c.psm = Screen.CT16S; c.zbuffering = false; c.double_buffering = false; }
     Screen.setMode(c);
 }
 // se a ultima tentativa de modo HD nao chegou a rodar o app, volta para 480i sozinho
@@ -333,7 +337,7 @@ try {
 // ---- confirma o modo de video novo (10 s); se ninguem confirmar, volta para 480i e reabre ----
 (function confirmVideo() {
     if (!VIDEO_PENDING) return;
-    const names = ["480i", "480p", "720p", "1080i", "tela cheia"];
+    const names = ["480i", "480p", "720p", "1080i (igual OPL)", "tela cheia", "1080i (960)"];
     const KX = Screen.getMode().width / 640, KY = Screen.getMode().height / 448;
     const pad = Pads.get();
     for (let i = 600; i > 0; i--) {

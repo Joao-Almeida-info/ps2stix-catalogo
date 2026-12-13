@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "4.1";
+const VERSION = "4.2";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -556,8 +556,32 @@ function openKeyboard(title, value, done) { overlay = { kind: "osk", title: titl
 function SX() { return settings.wide ? 0.75 : 1; }
 // circulo feito com faixas de retangulo (o Draw.circle travou o seu PS2 na 1.4/1.5)
 // formas retas e limpas (circulos feitos de retangulo ficavam serrilhados na TV)
-function circle(x, y, r, c) { box(x - r, y - r, r * 2, r * 2, c); }
-function rrect(x, y, w, h, r, c) { box(x, y, w, h, c); }
+// Cantos arredondados sem Draw.circle (que trava este Athena): o retangulo do meio mais
+// algumas faixas finas em cima e embaixo, cada uma um pouco mais estreita (forma de PS5).
+const RR_CACHE = {};
+function rrInsets(r) {
+    if (RR_CACHE[r]) return RR_CACHE[r];
+    const n = Math.max(2, Math.min(5, Math.round(r / 2)));
+    const out = [];
+    for (let k = 0; k < n; k++) { const dy = r - (k + 0.5) * r / n; out.push(r - Math.sqrt(Math.max(0, r * r - dy * dy))); }
+    return (RR_CACHE[r] = { n: n, ins: out });
+}
+function rrect(x, y, w, h, r, c) {
+    r = Math.min(r | 0, Math.floor(h / 2), Math.floor(w / 2));
+    if (r < 2) { box(x, y, w, h, c); return; }
+    // faixas em linhas inteiras e sem sobrepor (sobreposicao deixava listras no transparente)
+    const q = rrInsets(r);
+    x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
+    box(x, y + r, w, h - 2 * r, c);
+    for (let k = 0; k < q.n; k++) {
+        const i = Math.round(q.ins[k]);
+        const a = Math.round(k * r / q.n), b = Math.round((k + 1) * r / q.n);
+        if (b <= a) continue;
+        box(x + i, y + a, w - 2 * i, b - a, c);
+        box(x + i, y + h - b, w - 2 * i, b - a, c);
+    }
+}
+function circle(x, y, r, c) { rrect(x - r, y - r, r * 2, r * 2, r, c); }
 // particulas de luz (bokeh) estilo PS5
 const bokeh = [];
 for (let i = 0; i < 12; i++) bokeh.push({ x: Math.random() * W, y: 40 + Math.random() * 300, r: 18 + Math.random() * 60, vx: (Math.random() - 0.5) * 0.25, vy: (Math.random() - 0.5) * 0.12, a: 5 + Math.random() * 9 });
@@ -585,7 +609,7 @@ function drawBackground() {
 }
 function drawAvatar(x, y, r) {
     const a = accent();
-    box(x - r, y - r, r * 2, r * 2, col(a[0] * 1.6 + 40, a[1] * 1.6 + 40, a[2] * 1.6 + 40));
+    circle(x, y, r, col(a[0] * 1.6 + 40, a[1] * 1.6 + 40, a[2] * 1.6 + 40));
     printC(x, y - 9, (settings.nick[0] || "?").toUpperCase(), 0.6, col(255, 255, 255, 128));
 }
 let clockOffset = null;   // diferenca entre a hora da internet e o relogio do PS2
@@ -613,7 +637,7 @@ function drawTopBar() {
         const active = i === tab;
         const sc = active ? 0.72 : 0.58;
         print(x, 16, name, sc, active ? col(255, 255, 255, 128) : col(220, 220, 220, 62));
-        if (active) box(x, 39, textW(name, sc) * ease(tabAnim), 2, col(255, 255, 255, 110));
+        if (active) rrect(x, 38, textW(name, sc) * ease(tabAnim), 4, 2, col(255, 255, 255, 110));
         x += textW(name, sc) + 20;
     });
     const clock = clockText();
@@ -629,8 +653,8 @@ function drawHints(text) {
         const a = Math.min(128, toastT * 4);
         const w = textW(toast, 0.56) + 40;
         const y = H - 60 + (1 - ease(Math.min(1, (200 - toastT) / 15))) * 30;
-        box(W - w - 16, y, w, 30, col(10, 12, 20, a * 0.85));
-        box(W - w - 16, y, 3, 30, aLight(a));
+        rrect(W - w - 16, y, w, 30, 15, col(10, 12, 20, a * 0.85));
+        circle(W - w - 2, y + 15, 4, aLight(a));
         print(W - w + 2, y + 7, toast, 0.56, col(255, 255, 255, a));
     }
 }
@@ -646,8 +670,7 @@ function drawIcon(g, x, y, w, h, selected) {
     if (cov) {
         try { cov.width = w * KX; cov.height = h * KY; cov.draw(x * KX, y * KY); } catch (e) {}
     } else {
-        rrect(x, y, w, h, 7, iconColor(g, selected ? 1 : 0.8));
-        box(x, y + h - 4, w, 4, col(0, 0, 0, 50));
+        rrect(x, y, w, h, 9, iconColor(g, selected ? 1 : 0.8));
         printC(x + w / 2, y + h * 0.2, g.ini, (selected ? 1.25 : 0.85), col(255, 255, 255, 120));
     }
     if (gd(g).fav) circle(x + w - 9, y + 9, 5, col(255, 210, 80));
@@ -668,7 +691,8 @@ function drawGameRow(introE) {
         const y = ROW_Y + (BIG - size) / 2;
         if (x + w > -10) {
             if (i === sel) {
-                frame(x, y, w, size, 2, col(255, 255, 255, 110 + Math.sin(t / 12) * 18));
+                rrect(x - 4, y - 4, w + 8, size + 8, 12, col(255, 255, 255, 110 + Math.sin(t / 12) * 18));
+                rrect(x - 1, y - 1, w + 2, size + 2, 9, col(10, 12, 20, 120));
                 drawIcon(games[i], x, y, w, size, true);
                 const ta = 128 * ease(titleFade);
                 print(x + w + 14, y + size / 2 - 12, cut(g.title, 26), 0.62, col(255, 255, 255, ta));
@@ -691,7 +715,7 @@ function drawHero(introE) {
     const by = 262 + yo;
     rrect(ROW_X + 4, by, 150 * SX() + 30, 38, 19, col(255, 255, 255, a));
     printC(ROW_X + 4 + (150 * SX() + 30) / 2, by + 9, "Jogar", 0.72, col(15, 15, 20, a));
-    box(ROW_X + 4 + 150 * SX() + 42, by, 44, 38, col(255, 255, 255, a * 0.22));
+    circle(ROW_X + 4 + 150 * SX() + 64, by + 19, 19, col(255, 255, 255, a * 0.22));
     printC(ROW_X + 4 + 150 * SX() + 64, by + 4, "...", 0.8, col(255, 255, 255, a));
     // cartoes de atividade
     const engine = gameEngineName(g);
@@ -703,7 +727,7 @@ function drawHero(introE) {
     const cw = (W - 2 * ROW_X - 24) / 3, cy = 320 + yo;
     cards.forEach((c, i) => {
         const cx = ROW_X + i * (cw + 12);
-        box(cx, cy, cw, 86, col(0, 0, 0, a * 0.3));
+        rrect(cx, cy, cw, 86, 12, col(0, 0, 0, a * 0.3));
         print(cx + 12, cy + 10, c[0], 0.5, col(190, 200, 230, a * 0.85));
         print(cx + 12, cy + 32, cut(c[1], 18), 0.6, col(255, 255, 255, a));
         print(cx + 12, cy + 60, cut(c[2], 22), 0.5, col(215, 215, 215, a * 0.75));
@@ -848,9 +872,9 @@ function loadMedia() {
 function settingsItems() {
     return [
         { label: "Apelido", desc: "Aparece no topo, ao lado do relogio", value: settings.nick, act: () => openKeyboard("Apelido", settings.nick, v => { settings.nick = v || settings.nick; saveSettings(); }) },
-        { label: "Temperatura", desc: "Painel com a temperatura agora e dos ultimos 4 minutos", value: tempOk ? (tempNow !== null ? tempNow + " C" : "ver") : "indisponivel", act: () => { overlay = { kind: "temp", anim: 0 }; } },
+        { label: "Temperatura", desc: "Painel com a temperatura agora e dos ultimos 4 minutos", value: tempOk ? (tempNow !== null ? tempNow.toFixed(1) + " C" : "ver") : "indisponivel", act: () => { overlay = { kind: "temp", anim: 0 }; } },
         { label: "Athena corrigido (teste)", desc: "Corrige a tela azul upload_texture_handler e reabre sozinho apos erro. Se travar: no celular, volte o athena_orig.elf", value: settings.athenaInstalled === "3594854+reinicio+fila" ? "Instalado" : "Instalar", act: () => installAutoRestart() },
-        { label: "Saida de video (experimental)", desc: "480p/720p/1080i ainda nao funcionam no seu adaptador. Se sumir a imagem, desligue e ligue: volta para 480i", value: VIDEO_NAMES[settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0)] + (settings.video_pending !== undefined ? " (reiniciar)" : ""), act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo((cur + 1) % 4); } },
+        { label: "Saida de video (experimental)", desc: "1080i agora como o OPL (1 buffer, 16 bits). Se sumir a imagem, espere 10 s: volta sozinho para 480i", value: VIDEO_NAMES[settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0)] + (settings.video_pending !== undefined ? " (reiniciar)" : ""), act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo(VIDEO_CYCLE[(VIDEO_CYCLE.indexOf(cur) + 1) % VIDEO_CYCLE.length]); } },
         { label: "Formato da TV", desc: "16:9 deixa quadrados certinhos em TV widescreen", value: settings.wide ? "16:9 (widescreen)" : "4:3", act: () => { settings.wide = !settings.wide; saveSettings(); } },
         { label: "Tema de cor", desc: "Cor de fundo e de destaque", value: THEMES[settings.theme].name, act: () => { settings.theme = (settings.theme + 1) % THEMES.length; saveSettings(); } },
         { label: "Animacoes", desc: "Rapidas ou desligadas deixam tudo mais agil", value: ANIM_NAMES[settings.anim], act: () => { settings.anim = (settings.anim + 1) % ANIM_NAMES.length; saveSettings(); } },
@@ -882,8 +906,8 @@ function drawPanel(title, w, h, anim) {
     const e = ease(anim);
     box(0, 0, W, H, col(0, 0, 0, 70 * e));
     const x = W / 2 - w / 2, y = H / 2 - h / 2 + (1 - e) * 30;
-    box(x, y, w, h, col(18, 22, 34, 120 * e));
-    box(x, y, w, 4, aLight(128 * e));
+    rrect(x, y, w, h, 16, col(18, 22, 34, 120 * e));
+    rrect(x + w / 2 - 30, y + 6, 60, 4, 2, aLight(110 * e));
     print(x + 20, y + 16, title, 0.75, col(255, 255, 255, 128 * e));
     return { x: x, y: y, e: e };
 }
@@ -972,7 +996,7 @@ function drawOverlay() {
         const cw = (W - 48 - (items.length - 1) * 8) / items.length;
         items.forEach((it, i) => {
             const x = 24 + i * (cw + 8), y = py + 42, on = i === o.sel;
-            box(x, y - (on ? 6 : 0), cw, 84, on ? col(255, 255, 255, 120) : col(255, 255, 255, 22));
+            rrect(x, y - (on ? 6 : 0), cw, 84, 12, on ? col(255, 255, 255, 120) : col(255, 255, 255, 22));
             print(x + 8, y + 10 - (on ? 6 : 0), it.t, 0.5, on ? col(15, 15, 20, 128) : col(255, 255, 255, 120));
             print(x + 6, y + 46 - (on ? 6 : 0), cut(it.s, 10), 0.36, on ? col(40, 40, 50, 128) : col(210, 210, 210, 100));
         });
@@ -1014,10 +1038,10 @@ function drawOverlay() {
         }
         if (tempNow === null) { sampleTemp(); print(p.x + 24, p.y + 70, "Medindo...", 0.6, col(255, 255, 255, a)); return "O voltar"; }
         const hot = tempNow >= 62, warm = tempNow >= 55;
-        const c = hot ? col(255, 90, 80, a) : (warm ? col(255, 200, 80, a) : col(110, 230, 140, a));
-        print(p.x + 24, p.y + 52, tempNow + " C", 1.25, c);
+        const c = hot ? col(128, 45, 40, a) : (warm ? col(128, 100, 40, a) : col(55, 115, 70, a));
+        print(p.x + 24, p.y + 52, tempNow.toFixed(1) + " C", 1.25, c);
         print(p.x + 170, p.y + 60, hot ? "Quente: pause e deixe ventilar" : (warm ? "Morno: tudo bem, mas de olho" : "Normal"), 0.6, col(230, 230, 230, a));
-        print(p.x + 170, p.y + 86, "Maxima nesta sessao: " + tempMax + " C", 0.5, col(200, 200, 200, a * 0.85));
+        print(p.x + 170, p.y + 86, "Maxima nesta sessao: " + tempMax.toFixed(1) + " C", 0.5, col(200, 200, 200, a * 0.85));
         // grafico dos ultimos 4 minutos (uma barra a cada 2 s), escala 30-80 C
         const gx = p.x + 24, gy = p.y + 130, gw = 512, gh = 140;
         box(gx, gy, gw, gh, col(0, 0, 0, 40 * p.e));
@@ -1134,7 +1158,8 @@ function drawLaunching(label) {
 // =====================================================================
 // saida de video (HDTV): 480i padrao, 480p progressivo; volta sozinho se a TV nao mostrar
 // =====================================================================
-const VIDEO_NAMES = ["480i (padrao)", "480p progressivo (HDTV)", "720p HD (experimental)", "1080i Full HD (experimental)", "480i tela cheia"];
+const VIDEO_NAMES = ["480i (padrao)", "480p progressivo (HDTV)", "720p HD (experimental)", "1080i igual ao OPL (teste)", "480i tela cheia", "1080i 960 (teste)"];
+const VIDEO_CYCLE = [0, 3, 5, 1, 2];
 // trocar o modo com o app aberto trava o Athena (a fonte se perde). Entao o modo novo
 // fica "pendente" e o iniciador aplica na proxima abertura, antes de criar a fonte.
 function setupScale() {
@@ -1501,6 +1526,7 @@ function sampleTemp() {
     if (!tempOk) return;
     let v; try { v = System.getTemperature(); } catch (e) { tempOk = false; return; }
     if (typeof v !== "number" || isNaN(v) || v <= 0) { tempOk = false; log("warn", "temperatura indisponivel", { valor: String(v) }); return; }
+    v = Math.round(v * 10) / 10;
     tempNow = v; tempMax = Math.max(tempMax, v);
     temps.push(v); if (temps.length > 120) temps.shift();
 }
