@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "2.3";
+const VERSION = "2.4";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -1126,6 +1126,7 @@ function reportMissingCovers() {
     }
 }
 function syncCovers(manual) {
+    log("info", "capas: verificando");
     let index = [];
     try { index = JSON.parse(httpText(RAW + "console/covers/index.json")); } catch (e) { if (manual) toastMsg("Nao consegui ver as capas: " + String(e).substring(0, 30)); return; }
     const todo = games.filter(g => g.id && index.indexOf(g.id) >= 0 && !hasLocalCover(g));
@@ -1142,7 +1143,7 @@ function syncCovers(manual) {
 // canal: ntfy.sh/ps2console-ctl-jp-9q4r7t   ex.: "jogar tekken", "msg oi", "status"
 // =====================================================================
 const CTL_URL = "http://ntfy.sh/ps2console-ctl-jp-9q4r7t/json?poll=1";
-let ctlReq = null, ctlNext = 0, ctlSince = "30s", ctlSeen = {}, ctlOn = settings.remote !== false;
+let ctlReq = null, ctlNext = 0, ctlSince = "30s", ctlSeen = {}, ctlOn = settings.remote === true;
 (function ctlGuard() {
     // se a checagem de comandos travou o app na ultima vez, desliga sozinho
     const st = (readText(DIR + "ctl_test.txt") || "").trim();
@@ -1376,7 +1377,7 @@ while (true) {
     if (t === 2 && globalThis.CLOCK_OFFSET !== undefined) clockOffset = globalThis.CLOCK_OFFSET;
     if (t > 240) ctlTick();
     if (t > 300 && t % 120 === 0 && !coversReported) reportMissingCovers();
-    if (t === 420 && !job && !overlay && games.some(g => g.id && !hasLocalCover(g))) syncCovers(false);
+    // (sem downloads automaticos: pedidos de rede no meio da tela congelavam o PS2; capas so em Ajustes)
     if (t % 3600 === 1800) { try { const tt = System.getTemperature(); if (tt !== undefined && tt >= 62) { toastMsg("PS2 quente: " + tt + " C. Deixe ventilar"); log("warn", "temperatura alta", { temp: tt }); } } catch (e) {} }
 
     // desenho
