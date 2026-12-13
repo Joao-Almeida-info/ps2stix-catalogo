@@ -1,0 +1,2 @@
+Setting $HOME to /home/runner/work/ps2stix-catalogo/ps2stix-catalogo/RetroArch-Linux-x86_64/RetroArch-Linux-x86_64.AppImage.home
+/tmp/appimage_extracted_a1d2bc941435a90b641c4447badd7202/AppRun: error while loading shared libraries: libjack.so.0: cannot open shared object file: No such file or directory
