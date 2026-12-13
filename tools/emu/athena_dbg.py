@@ -27,3 +27,13 @@ before("installExceptionHandlers();", "ini lido")
 before("init_graphics();", "vai iniciar o video (a tela de texto some aqui)")
 open(src, "w").write(s)
 print("ok")
+
+# EMULADOR: no Play! o ReferThreadStatus de uma thread que nao existe nao zera o stack_size,
+# e o laco que lista as threads nunca termina. So para o emulador.
+tm = os.path.join(sys.argv[1], "src", "taskman.c")
+t = open(tm).read()
+old = "    do {\n        \n        ReferThreadStatus(tasks_size, &info);"
+assert old in t, "laco de threads nao encontrado"
+t = t.replace(old, "    do {\n        info.stack_size = 0;\n        if (ReferThreadStatus(tasks_size, &info) < 0) break;", 1)
+open(tm, "w").write(t)
+print("taskman ajustado para o emulador")
