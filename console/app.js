@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "2.4";
+const VERSION = "2.5";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -29,9 +29,14 @@ function ease(t) { return 1 - Math.pow(1 - clamp(t, 0, 1), 3); }
 // escala da tela: tudo e desenhado em 640x448 e ampliado para 720p/1080i
 let KX = 1, KY = 1;
 function textW(s, scale) {
-    try { ui.scale = Math.max(scale, 0.5) * KY; return ui.getTextSize(String(s)).width / KX; } catch (e) { return String(s).length * 9 * scale; }
+    try { ui.scale = snap(scale) * KY; return ui.getTextSize(String(s)).width / KX; } catch (e) { return String(s).length * 9 * scale; }
 }
-function print(x, y, s, scale, c) { scale = Math.max(scale, 0.5); ui.scale = scale * KY; ui.color = c; ui.print(x * KX, y * KY, String(s)); }
+// A fonte guarda uma copia de cada letra para cada tamanho usado. Tamanhos demais enchem a
+// memoria de video e o PS2 congela ao precisar de letras novas (era isso ao trocar de aba).
+// Entao so usamos poucos tamanhos fixos.
+const SIZES = [0.5, 0.6, 0.72, 0.85, 1.0, 1.25];
+function snap(v) { let b = SIZES[0]; for (const z of SIZES) if (Math.abs(z - v) < Math.abs(b - v)) b = z; return b; }
+function print(x, y, s, scale, c) { scale = snap(scale); ui.scale = scale * KY; ui.color = c; ui.print(x * KX, y * KY, String(s)); }
 function printC(cx, y, s, scale, c) { print(cx - textW(s, scale) / 2, y, s, scale, c); }
 function printR(rx, y, s, scale, c) { print(rx - textW(s, scale), y, s, scale, c); }
 function cut(s, n) { s = String(s); return s.length > n ? s.substring(0, n - 3) + "..." : s; }
@@ -1401,8 +1406,7 @@ while (true) {
     if (t < 75 && settings.anim !== 2) {
         const k = t < 45 ? 1 : 1 - (t - 45) / 30;
         box(0, 0, W, H, col(4, 6, 14, 128 * k));
-        const s2 = 1.1 + ease(t / 45) * 0.25;
-        printC(W / 2, 190, "PS2 Console", s2, col(255, 255, 255, 128 * k * ease(t / 25)));
+        printC(W / 2, 190 + (1 - ease(t / 40)) * 12, "PS2 Console", 1.25, col(255, 255, 255, 128 * k * ease(t / 25)));
         printC(W / 2, 238, "v" + VERSION, 0.5, col(200, 200, 200, 100 * k * ease(t / 35)));
     }
     if (job) hints = drawJob();
