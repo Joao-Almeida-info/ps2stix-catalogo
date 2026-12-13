@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "2.6";
+const VERSION = "2.7";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -269,15 +269,16 @@ let coverBroken = false;
         coverBroken = true;
     }
 })();
-// Capas: carrega no maximo uma a cada 8 quadros, guarda ate 10 e libera a memoria (free)
-// da mais antiga. Antes, apagar sem liberar fazia a memoria encher e o PS2 travar.
-const COVER_MAX = 10;
-const coverOrder = [];
+// Capas: carrega uma a cada 8 quadros e guarda para sempre (ate 16).
+// Nunca libera (free) nem otimiza: liberar uma imagem que ja estava na fila da placa de
+// video derrubava o PS2 em upload_texture_handler (2.6).
+const COVER_MAX = 16;
+let coverCount = 0;
 let coverLastLoad = -99;
 function coverFor(g, canLoad) {
     if (!settings.covers || !g || !g.id) return null;
     if (g.id in coverCache) return coverCache[g.id];
-    if (canLoad === false || t - coverLastLoad < 8) return null;
+    if (canLoad === false || t - coverLastLoad < 8 || coverCount >= COVER_MAX) return null;
     coverLastLoad = t;
     let img = null;
     for (const p of [g.root + ":/ART/" + g.id + "_COV.png", g.root + ":/ART/" + g.id + "_COV.jpg"]) {
@@ -285,20 +286,12 @@ function coverFor(g, canLoad) {
         try {
             writeText(DIR + "cover_test.txt", "testing\n");
             img = new Image(p);
-            try { img.optimize(); } catch (e) {}
             writeText(DIR + "cover_test.txt", "ok\n");
             break;
         } catch (e) { img = null; }
     }
     coverCache[g.id] = img;
-    if (img) {
-        coverOrder.push(g.id);
-        while (coverOrder.length > COVER_MAX) {
-            const old = coverOrder.shift();
-            try { if (coverCache[old]) coverCache[old].free(); } catch (e) {}
-            delete coverCache[old];
-        }
-    }
+    if (img) coverCount++;
     return img;
 }
 
