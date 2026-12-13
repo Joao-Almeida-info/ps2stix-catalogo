@@ -29,16 +29,23 @@ jobs:
           curl -sL -o play.zip https://buildbot.libretro.com/nightly/linux/x86_64/latest/play_libretro.so.zip
           unzip -o -q play.zip && ls -la play_libretro.so | tee tools/emu/out/info.txt
           "$RA" --appimage-extract-and-run --version 2>&1 | head -3 | tee -a tools/emu/out/info.txt
-      - name: Rodar o Athena no Play!
+      - name: Teste 1 - a foto funciona? (menu do RetroArch, sem jogo)
         run: |
           set +e
-          mkdir -p run && cp tools/athena_bin/athena_pkd_oficial.elf run/athena.elf && cp tools/emu/main.js tools/emu/athena.ini run/
-          export LIBGL_ALWAYS_SOFTWARE=1
-          Xvfb :99 -screen 0 1280x960x24 & sleep 2
-          export DISPLAY=:99
           printf 'audio_driver = "null"\nlog_verbosity = "true"\nlibretro_log_level = "0"\nvideo_driver = "gl"\nmenu_driver = "rgui"\n' > $PWD/ra.cfg
-          ("$RA" --appimage-extract-and-run -v --config "$PWD/ra.cfg" -L "$PWD/play_libretro.so" "$PWD/run/athena.elf" > tools/emu/out/play_log.txt 2>&1 &)
-          prev=0; for s in 10 25 45 70; do sleep $((s - prev)); prev=$s; import -window root tools/emu/out/tela_${s}s.png; done
+          Xvfb :99 -screen 0 1280x960x24 & sleep 2
+          export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1
+          ("$RA" --appimage-extract-and-run --config "$PWD/ra.cfg" > tools/emu/out/menu_log.txt 2>&1 &)
+          sleep 12; import -window root tools/emu/out/t1_menu.png
+          pkill -f RetroArch; sleep 2
+      - name: Teste 2 - Athena no Play!
+        run: |
+          set +e
+          export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1
+          mkdir -p run && cp tools/athena_bin/athena_pkd_oficial.elf run/athena.elf && cp tools/athena_bin/athena_unpacked.elf run/athena_u.elf && cp tools/emu/main.js tools/emu/athena.ini run/
+          ("$RA" --appimage-extract-and-run -v --config "$PWD/ra.cfg" -L "$PWD/play_libretro.so" "$PWD/run/athena_u.elf" > tools/emu/out/play_log.txt 2>&1 &)
+          prev=0; for s in 15 40 90; do sleep $((s - prev)); prev=$s; import -window root tools/emu/out/t2_${s}s.png; done
+          pkill -f RetroArch; sleep 2
           ls -la tools/emu/out
       - name: Salvar resultado
         run: |
