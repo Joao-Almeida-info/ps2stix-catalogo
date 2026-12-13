@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "3.5";
+const VERSION = "3.6";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -469,7 +469,9 @@ function jobTick() {
     try { job.msg = job.steps[job.i]() || job.msg; job.i++; }
     catch (e) { job.error = String(e).substring(0, 60); job.done = true; log("warn", job.title + " falhou: " + e); }
 }
+// os.stat nao funciona no pendrive deste Athena (dava -1); abre o arquivo e mede
 function fileSize(p) {
+    try { const f = std.open(p, "rb"); if (!f) return -1; f.seek(0, std.SEEK_END); const n = f.tell(); f.close(); return n; } catch (e) {}
     try { const st = os.stat(p); const o = Array.isArray(st) ? st[0] : st; if (o && o.size !== undefined && (!Array.isArray(st) || st[1] === 0)) return o.size; } catch (e) {}
     return -1;
 }
@@ -859,7 +861,7 @@ function settingsItems() {
         { label: hasNeutrino() ? "Reinstalar Neutrino" : "Instalar Neutrino (abre jogos direto)", desc: "Baixa uns 470 KB. Se parar no meio, continua de onde parou", value: hasNeutrino() ? "instalado" : "nao instalado", act: () => installNeutrino() },
         { label: "Iniciar direto no PS2 Console", desc: "Instala no memory card e ajusta o FreeMcBoot (R1 continua abrindo o de sempre)", value: fileSize(MC_DIR + "athena.elf") === 1809076 ? "instalado" : "", act: () => installMcBoot() },
         { label: "Desfazer inicio direto", desc: "Volta a configuracao do FreeMcBoot de antes (backup FREEMCB.PS2)", value: "", act: () => { overlay = { kind: "confirm", title: "Desfazer", text: "Restaurar o FreeMcBoot de antes?", yes: undoMcBoot, anim: 0 }; } },
-        { label: "Controle remoto", desc: "Comandos pelo ntfy.sh/ps2console-ctl-jp-9q4r7t (ex.: jogar tekken)", value: ctlOn ? "Ligado" : "Desligado", act: () => { ctlOn = !ctlOn; settings.remote = ctlOn; saveSettings(); } },
+        { label: "Controle remoto", desc: "Comandos pelo ntfy.sh/ps2console-ctl-jp-9q4r7t (ex.: jogar tekken)", value: ctlOn ? "Ligado" : "Desligado", act: () => { ctlOn = !ctlOn; settings.remote2 = ctlOn; saveSettings(); log("info", "controle remoto " + (ctlOn ? "ligado" : "desligado")); } },
         { label: "Mostrar jogos ocultos", desc: "Jogos escondidos pelo menu do jogo (Triangulo)", value: settings.showHidden ? "Sim" : ("Nao (" + hiddenCount + ")"), act: () => { settings.showHidden = !settings.showHidden; saveSettings(); scanGames(); sel = clamp(sel, 0, Math.max(0, games.length - 1)); pos = sel; } },
         { label: "Recarregar jogos e apps", value: "", act: () => { devCache = null; scanGames(); scanApps(); toastMsg(games.length + " jogos, " + apps.length + " apps"); } },
         { label: "Atualizar agora", desc: "Reabre o PS2 Console na hora para baixar a versao nova (sem desligar o PS2)", value: "v" + VERSION, act: () => { exitRequest = { label: "Procurando atualizacao", run: restartApp }; } },
@@ -1206,7 +1208,7 @@ function syncCovers(manual) {
 // canal: ntfy.sh/ps2console-ctl-jp-9q4r7t   ex.: "jogar tekken", "msg oi", "status"
 // =====================================================================
 const CTL_URL = "http://ntfy.sh/ps2console-ctl-jp-9q4r7t/json?poll=1";
-let ctlReq = null, ctlNext = 0, ctlSince = "30s", ctlSeen = {}, ctlOn = settings.remote === true;
+let ctlReq = null, ctlNext = 0, ctlSince = "30s", ctlSeen = {}, ctlOn = settings.remote2 === true;
 (function ctlGuard() {
     // se a checagem de comandos travou o app na ultima vez, desliga sozinho
     const st = (readText(DIR + "ctl_test.txt") || "").trim();
@@ -1266,7 +1268,9 @@ function ctlTick() {
     let body = "";
     try {
         const r = req(); r.timeout = 3000;
+        log("info", "controle: perguntando");
         const res = r.get(CTL_URL + "&since=" + ctlSince + "&t=" + Date.now());
+        log("info", "controle: resposta " + res.status_code);
         if (res.status_code !== 200) { ctlNext = t + 900; return; }
         body = String(res.text || "");
     } catch (e) { ctlNext = t + 900; return; }
