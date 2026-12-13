@@ -11,7 +11,22 @@ permissions:
   contents: write
 
 jobs:
+  hello:
+    runs-on: ubuntu-latest
+    container: ghcr.io/ps2homebrew/ps2homebrew:main
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar hello.elf
+        run: |
+          cd tools/emu
+          mips64r5900el-ps2-elf-gcc -D_EE -O2 -G0 -I$PS2SDK/ee/include -I$PS2SDK/common/include -L$PS2SDK/ee/lib -T$PS2SDK/ee/startup/linkfile hello.c -o hello.elf -ldebug -lkernel 2>&1 | tail -20
+          ls -la hello.elf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hello
+          path: tools/emu/hello.elf
   emu:
+    needs: hello
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -37,6 +52,18 @@ jobs:
           export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1
           ("$RA" --appimage-extract-and-run --config "$PWD/ra.cfg" > tools/emu/out/menu_log.txt 2>&1 &)
           sleep 12; import -window root tools/emu/out/t1_menu.png
+          pkill -f RetroArch; sleep 2
+      - uses: actions/download-artifact@v4
+        with:
+          name: hello
+          path: hello
+      - name: Teste 1b - programa simples (hello.elf) no Play!
+        run: |
+          set +e
+          export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1
+          ls -la hello
+          ("$RA" --appimage-extract-and-run -v --config "$PWD/ra.cfg" -L "$PWD/play_libretro.so" "$PWD/hello/hello.elf" > tools/emu/out/hello_log.txt 2>&1 &)
+          sleep 25; import -window root tools/emu/out/t1b_hello.png
           pkill -f RetroArch; sleep 2
       - name: Teste 2 - Athena no Play!
         run: |
