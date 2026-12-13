@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "4.0";
+const VERSION = "4.1";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -867,6 +867,7 @@ function settingsItems() {
         { label: "Controle remoto", desc: "Comandos pelo ntfy.sh/ps2console-ctl-jp-9q4r7t (ex.: jogar tekken)", value: ctlOn ? "Ligado" : "Desligado", act: () => { ctlOn = !ctlOn; settings.remote2 = ctlOn; saveSettings(); log("info", "controle remoto " + (ctlOn ? "ligado" : "desligado")); } },
         { label: "Mostrar jogos ocultos", desc: "Jogos escondidos pelo menu do jogo (Triangulo)", value: settings.showHidden ? "Sim" : ("Nao (" + hiddenCount + ")"), act: () => { settings.showHidden = !settings.showHidden; saveSettings(); scanGames(); sel = clamp(sel, 0, Math.max(0, games.length - 1)); pos = sel; } },
         { label: "Recarregar jogos e apps", value: "", act: () => { devCache = null; scanGames(); scanApps(); toastMsg(games.length + " jogos, " + apps.length + " apps"); } },
+        { label: "Reiniciar o PS2 Console", desc: "Reabre do zero sem desligar o PS2 (tambem: SELECT > Reiniciar)", value: "", act: () => { exitRequest = { label: "Reiniciando", run: restartApp }; } },
         { label: "Atualizar agora", desc: "Reabre o PS2 Console na hora para baixar a versao nova (sem desligar o PS2)", value: "v" + VERSION, act: () => { exitRequest = { label: "Procurando atualizacao", run: restartApp }; } },
         { label: "Sobre este console", value: "v" + VERSION, act: () => { overlay = { kind: "about", anim: 0 }; } },
         { label: "Abrir o OPL", value: "", act: () => { exitRequest = { label: "Open PS2 Loader", run: () => openOPL() }; } },
@@ -968,12 +969,12 @@ function drawOverlay() {
         box(0, py, W, 2, aLight(100));
         print(24, py + 12, "Central de controle", 0.55, col(230, 230, 230, 110));
         printR(W - 24, py + 12, clockText() + "   " + cut(settings.nick, 14), 0.5, col(230, 230, 230, 100));
-        const cw = (W - 48 - 6 * 8) / 7;
+        const cw = (W - 48 - (items.length - 1) * 8) / items.length;
         items.forEach((it, i) => {
             const x = 24 + i * (cw + 8), y = py + 42, on = i === o.sel;
             box(x, y - (on ? 6 : 0), cw, 84, on ? col(255, 255, 255, 120) : col(255, 255, 255, 22));
             print(x + 8, y + 10 - (on ? 6 : 0), it.t, 0.5, on ? col(15, 15, 20, 128) : col(255, 255, 255, 120));
-            print(x + 8, y + 46 - (on ? 6 : 0), cut(it.s, 12), 0.36, on ? col(40, 40, 50, 128) : col(210, 210, 210, 100));
+            print(x + 6, y + 46 - (on ? 6 : 0), cut(it.s, 10), 0.36, on ? col(40, 40, 50, 128) : col(210, 210, 210, 100));
         });
         return "Esq/Dir escolher   X abrir   O ou SELECT fechar";
     }
@@ -1196,6 +1197,7 @@ function ccItems() {
         { t: "Atualizar", s: "v" + VERSION, act: () => { overlay = null; exitRequest = { label: "Procurando atualizacao", run: restartApp }; } },
         { t: "Sistema", s: ip + (temp ? "  " + temp : ""), act: () => { overlay = { kind: "about", anim: 0 }; } },
         { t: "Abrir OPL", s: "Open PS2 Loader", act: () => { overlay = null; exitRequest = { label: "Open PS2 Loader", run: () => openOPL() }; } },
+        { t: "Reiniciar", s: "Reabre o PS2 Console", act: () => { overlay = null; exitRequest = { label: "Reiniciando", run: restartApp }; } },
         { t: "Sair", s: "Navegador do PS2", act: () => { overlay = null; exitRequest = { label: "Navegador", run: () => System.exitToBrowser() }; } }
     ];
 }
