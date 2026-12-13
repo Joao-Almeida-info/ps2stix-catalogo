@@ -21,10 +21,21 @@ jobs:
           cd tools/emu
           mips64r5900el-ps2-elf-gcc -D_EE -O2 -G0 -I$PS2SDK/ee/include -I$PS2SDK/common/include -L$PS2SDK/ee/lib -T$PS2SDK/ee/startup/linkfile hello.c -o hello.elf -ldebug -lkernel 2>&1 | tail -20
           ls -la hello.elf
+      - name: Compilar o Athena com etapas na tela
+        run: |
+          git clone -q https://github.com/DanielSant0s/AthenaEnv.git /tmp/athena && cd /tmp/athena && git checkout -q 3594854
+          python3 $GITHUB_WORKSPACE/tools/emu/athena_dbg.py /tmp/athena
+          git config --global --add safe.directory /tmp/athena
+          chmod +x build-exports.sh && make clean all > /tmp/build.log 2>&1; tail -5 /tmp/build.log
+          cp bin/athena.elf $GITHUB_WORKSPACE/tools/emu/athena_dbg.elf && ls -la $GITHUB_WORKSPACE/tools/emu/athena_dbg.elf
+        env:
+          ATHENAENV_SRC: /tmp/athena/src
       - uses: actions/upload-artifact@v4
         with:
           name: hello
-          path: tools/emu/hello.elf
+          path: |
+            tools/emu/hello.elf
+            tools/emu/athena_dbg.elf
   emu:
     needs: hello
     runs-on: ubuntu-22.04
@@ -64,6 +75,14 @@ jobs:
           ls -la hello
           ("$RA" --appimage-extract-and-run -v --config "$PWD/ra.cfg" -L "$PWD/play_libretro.so" "$PWD/hello/hello.elf" > tools/emu/out/hello_log.txt 2>&1 &)
           sleep 25; import -window root tools/emu/out/t1b_hello.png
+          pkill -f RetroArch; sleep 2
+      - name: Teste 3 - Athena com etapas na tela
+        run: |
+          set +e
+          export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1
+          mkdir -p run3 && cp hello/athena_dbg.elf run3/athena.elf && cp tools/emu/main.js tools/emu/athena.ini run3/
+          ("$RA" --appimage-extract-and-run -v --config "$PWD/ra.cfg" -L "$PWD/play_libretro.so" "$PWD/run3/athena.elf" > tools/emu/out/dbg_log.txt 2>&1 &)
+          prev=0; for s in 6 15 40; do sleep $((s - prev)); prev=$s; import -window root tools/emu/out/t3_${s}s.png; done
           pkill -f RetroArch; sleep 2
       - name: Teste 2 - Athena no Play!
         run: |
