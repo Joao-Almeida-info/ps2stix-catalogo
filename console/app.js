@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "1.4";
+const VERSION = "1.5";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -806,6 +806,8 @@ function settingsItems() {
         { label: "Baixar capas agora", desc: "Pega no GitHub as capas dos seus jogos que faltam na pasta ART", value: "", act: () => syncCovers(true) },
         { label: "Capas (experimental)", desc: "Usa as capas da pasta ART. Se travar, desliga sozinho", value: coverBroken ? "travou, desligado" : (settings.covers ? "Ligado" : "Desligado"), act: () => { settings.covers = !settings.covers; coverBroken = false; saveSettings(); toastMsg(settings.covers ? "Capas ligadas: se travar, desligo sozinho" : "Capas desligadas"); } },
         { label: hasNeutrino() ? "Reinstalar Neutrino" : "Instalar Neutrino (abre jogos direto)", desc: "Baixa uns 470 KB. Se parar no meio, continua de onde parou", value: hasNeutrino() ? "instalado" : "nao instalado", act: () => installNeutrino() },
+        { label: "Iniciar direto no PS2 Console", desc: "Instala no memory card e ajusta o FreeMcBoot (R1 continua abrindo o de sempre)", value: fileSize(MC_DIR + "athena.elf") === 1809076 ? "instalado" : "", act: () => installMcBoot() },
+        { label: "Desfazer inicio direto", desc: "Volta a configuracao do FreeMcBoot de antes (backup FREEMCB.PS2)", value: "", act: () => { overlay = { kind: "confirm", title: "Desfazer", text: "Restaurar o FreeMcBoot de antes?", yes: undoMcBoot, anim: 0 }; } },
         { label: "Controle remoto", desc: "Comandos pelo ntfy.sh/ps2console-ctl-jp-9q4r7t (ex.: jogar tekken)", value: ctlOn ? "Ligado" : "Desligado", act: () => { ctlOn = !ctlOn; settings.remote = ctlOn; saveSettings(); } },
         { label: "Mostrar jogos ocultos", desc: "Jogos escondidos pelo menu do jogo (Triangulo)", value: settings.showHidden ? "Sim" : ("Nao (" + hiddenCount + ")"), act: () => { settings.showHidden = !settings.showHidden; saveSettings(); scanGames(); sel = clamp(sel, 0, Math.max(0, games.length - 1)); pos = sel; } },
         { label: "Recarregar jogos e apps", value: "", act: () => { devCache = null; scanGames(); scanApps(); toastMsg(games.length + " jogos, " + apps.length + " apps"); } },
@@ -1241,6 +1243,80 @@ function ctlTick() {
         ctlReq = req(); ctlReq.timeout = 8000;
         ctlReq.asyncGet(CTL_URL + "&since=" + ctlSince + "&t=" + Date.now());
     } catch (e) { ctlReq = null; ctlNext = t + 600; }
+}
+
+// =====================================================================
+// iniciar direto: o proprio PS2 instala o lancador no memory card e ajusta o FreeMcBoot
+// (copiar pelo celular deixava os arquivos com 0 bytes)
+// =====================================================================
+const MC_DIR = "mc0:/PS2CONSOLE/", MC_CNF = "mc0:/SYS-CONF/FREEMCB.CNF", MC_BAK = "mc0:/SYS-CONF/FREEMCB.PS2";
+const MC_ELF = "mc?:/PS2CONSOLE/athena.elf";
+function patchCnf(text) {
+    const lines = text.replace(/\r/g, "").split("\n");
+    const idx = k => lines.findIndex(l => l.split("=")[0].trim() === k);
+    const set = (k, v) => {
+        const i = idx(k);
+        if (i >= 0) lines[i] = k + " = " + v;
+        else { const j = lines.findIndex(l => l.indexOf("LK_") === 0); lines.splice(j >= 0 ? j : lines.length, 0, k + " = " + v); }
+    };
+    set("pad_delay", "1000");
+    set("LK_Auto_E1", MC_ELF);
+    if (idx("LK_Auto_E2") < 0) set("LK_Auto_E2", "mc?:/BOOT/BOOT.ELF");
+    set("LK_R2_E1", MC_ELF);
+    if (!lines.some(l => /^name_OSDSYS_ITEM_\d+\s*=\s*PS2 Console/.test(l))) {
+        let n = 6; while (idx("name_OSDSYS_ITEM_" + n) >= 0) n++;
+        const at = lines.findIndex(l => l.indexOf("name_OSDSYS_ITEM_98") === 0);
+        const add = ["name_OSDSYS_ITEM_" + n + " = PS2 Console", "path1_OSDSYS_ITEM_" + n + " = " + MC_ELF];
+        lines.splice(at >= 0 ? at : lines.length, 0, add[0], add[1]);
+    }
+    while (lines.length && lines[lines.length - 1] === "") lines.pop();
+    return lines.join("\n") + "\n";
+}
+function installMcBoot() {
+    let free = -1;
+    try { const info = System.getMCInfo(0); if (info && info.freemem !== undefined) free = info.freemem; } catch (e) {}
+    if (free >= 0 && free < 1850 && fileSize(MC_DIR + "athena.elf") !== 1809076) { toastMsg("Memory card cheio: precisa de 1,8 MB livres (tem " + free + " KB)"); return; }
+    log("info", "mcboot: instalacao comecou", { livreKB: free });
+    const steps = [];
+    let manifest = null;
+    steps.push(() => {
+        manifest = JSON.parse(httpText(RAW + "console/mc/manifest.json"));
+        mkdirs(MC_DIR);
+        manifest.files.forEach(f => job.steps.splice(job.steps.length - 1, 0, () => {
+            const dest = MC_DIR + f.path;
+            if (fileSize(dest) === f.size) return "ja tinha: " + f.path;
+            httpFile(RAW + "console/mc/" + f.path, dest);
+            const got = fileSize(dest);
+            if (got !== f.size) throw new Error(f.path + " ficou com " + got + " de " + f.size + " bytes");
+            return f.path + " ok";
+        }));
+        return "Lista: " + manifest.files.length + " arquivos";
+    });
+    steps.push(() => {
+        // configuracao: parte da atual; se estiver vazia, usa o backup FREEMCB.OLD ou o modelo do GitHub
+        let cur = readText(MC_CNF) || "";
+        if (cur.length < 200) cur = readText("mc0:/SYS-CONF/FREEMCB.OLD") || "";
+        if (cur.length < 200) cur = httpText(RAW + "console/mc/FREEMCB.CNF");
+        if (cur.indexOf("CNF_version") < 0) throw new Error("configuracao do FreeMcBoot invalida");
+        if (!exists(MC_BAK)) writeText(MC_BAK, cur);
+        const out = patchCnf(cur);
+        writeText(MC_CNF, out);
+        const back = readText(MC_CNF) || "";
+        if (back.length !== out.length) throw new Error("FREEMCB.CNF nao gravou (" + back.length + " de " + out.length + ")");
+        log("info", "mcboot: FREEMCB.CNF gravado", { bytes: out.length });
+        return "FREEMCB.CNF ajustado";
+    });
+    startJob("Iniciar direto no PS2 Console", steps, () => {
+        toastMsg("Pronto! Desligue e ligue o PS2 sem apertar nada");
+        log("info", "mcboot: instalado");
+    });
+}
+function undoMcBoot() {
+    const bak = readText(MC_BAK);
+    if (!bak || bak.length < 200) { toastMsg("Nao achei o backup FREEMCB.PS2"); return; }
+    writeText(MC_CNF, bak);
+    toastMsg("Configuracao do FreeMcBoot restaurada");
+    log("info", "mcboot: desfeito");
 }
 
 // =====================================================================

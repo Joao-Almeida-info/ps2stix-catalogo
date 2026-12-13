@@ -1,0 +1,20 @@
+{
+ "files": [
+  {
+   "path": "athena.elf",
+   "size": 1809076
+  },
+  {
+   "path": "athena.ini",
+   "size": 98
+  },
+  {
+   "path": "main.js",
+   "size": 1888
+  }
+ ],
+ "cnf_template": {
+  "path": "FREEMCB.CNF",
+  "size": 2975
+ }
+}
