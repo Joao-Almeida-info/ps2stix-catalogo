@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "4.5";
+const VERSION = "4.6";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -682,12 +682,12 @@ function drawHints(text) {
 const ICON = 62, BIG = 92, IGAP = 12, ROW_Y = 64, ROW_X = 34;
 let gapAnim = 0;      // espaco animado para o titulo ao lado do icone selecionado
 function iconColor(g, k) { const c = g.rgb; return col(c[0] * 1.7 * k + 20, c[1] * 1.7 * k + 20, c[2] * 1.7 * k + 20); }
-function drawIcon(g, x, y, w, h, selected) {
+function drawIcon(g, x, y, w, h, selected, maskFn) {
     const cov = coverFor(g, true);
     if (cov) {
         try { cov.width = w * KX; cov.height = h * KY; cov.draw(x * KX, y * KY); } catch (e) {}
         const dark = col(10, 12, 20, 128);
-        roundCorners(x, y, w, h, 9, selected ? (() => dark) : bgAt);
+        roundCorners(x, y, w, h, 9, maskFn || (selected ? (() => dark) : bgAt));
     } else {
         rrect(x, y, w, h, 9, iconColor(g, selected ? 1 : 0.8));
         printC(x + w / 2, y + h * 0.2, g.ini, (selected ? 1.25 : 0.85), col(255, 255, 255, 120));
@@ -722,11 +722,26 @@ function drawGameRow(introE) {
         x += w + IGAP + (i === sel ? gapAnim * near : 0);
     }
 }
+function drawHeroArt(g, a) {
+    // "arte" do jogo a direita, como a capa grande no PS5
+    const w = 150, h = 212, x = W - w - 44, y = 170 + (1 - ease(titleFade)) * 10;
+    rrect(x - 5, y - 5, w + 10, h + 10, 18, col(0, 0, 0, a * 0.35));
+    const cov = coverFor(g, true);
+    if (cov) {
+        try { cov.width = w * KX; cov.height = h * KY; cov.draw(x * KX, y * KY); } catch (e) {}
+        roundCorners(x, y, w, h, 14, () => col(0, 0, 0, 128));
+    } else {
+        rrect(x, y, w, h, 14, iconColor(g, 0.9));
+        printC(x + w / 2, y + h / 2 - 28, g.ini, 1.25, col(255, 255, 255, a * 0.9));
+        printC(x + w / 2, y + h - 40, "sem capa", 0.45, col(255, 255, 255, a * 0.6));
+    }
+}
 function drawHero(introE) {
     const g = games[sel], d = gd(g);
     const a = 128 * ease(titleFade) * introE, yo = (1 - ease(titleFade)) * 14;
+    drawHeroArt(g, a);
     // titulo grande (no lugar do "logo" do jogo no PS5)
-    const big = cut(g.title, 24);
+    const big = cut(g.title, 19);
     print(ROW_X + 4, 186 + yo, big, 1.25, col(255, 255, 255, a));
     const meta = [g.id || "codigo ?", g.kind, fmtSize(g.size)].filter(x => x).join("   |   ");
     print(ROW_X + 6, 232 + yo, meta, 0.5, col(230, 230, 230, a * 0.75));
@@ -743,13 +758,14 @@ function drawHero(introE) {
         ["Como abre", "via " + engine, (GSM_NAMES[d.gsm !== undefined ? d.gsm : settings.gsm] || "") + ((d.gc && d.gc.length) ? "  compat " + d.gc.join("") : "")],
         ["Biblioteca", (sel + 1) + " de " + games.length, "Ordem: " + SORT_NAMES[settings.sort] + (d.fav ? "  *fav" : "")]
     ];
-    const cw = (W - 2 * ROW_X - 24) / 3, cy = 320 + yo;
-    cards.forEach((c, i) => {
+    // dois cartoes na esquerda (a direita fica a capa)
+    const cw = 186, cy = 310 + yo;
+    cards.slice(0, 2).forEach((c, i) => {
         const cx = ROW_X + i * (cw + 12);
-        rrect(cx, cy, cw, 86, 12, col(0, 0, 0, a * 0.3));
-        print(cx + 12, cy + 10, c[0], 0.5, col(190, 200, 230, a * 0.85));
-        print(cx + 12, cy + 32, cut(c[1], 18), 0.6, col(255, 255, 255, a));
-        print(cx + 12, cy + 60, cut(c[2], 22), 0.5, col(215, 215, 215, a * 0.75));
+        rrect(cx, cy, cw, 70, 14, col(0, 0, 0, a * 0.32));
+        print(cx + 14, cy + 9, c[0], 0.5, col(95, 100, 118, a));
+        print(cx + 14, cy + 28, cut(c[1], 17), 0.6, col(255, 255, 255, a));
+        print(cx + 14, cy + 49, cut(c[2], 21), 0.45, col(105, 105, 112, a));
     });
 }
 function gameEngineName(g) {
@@ -827,7 +843,7 @@ function gameMenuItems(g) {
 // listas genericas (Apps, Loja, Midia, Ajustes)
 // =====================================================================
 function drawList(state, items, opts) {
-    const top = 62 + (opts.title ? 30 : 0), rowH = 31, visible = opts.title ? 8 : 9;
+    const top = 64 + (opts.title ? 30 : 0), rowH = 32, visible = opts.title ? 8 : 9;
     const introE = ease(tabAnim);
     const ox = (1 - introE) * 50;
     if (opts.title) print(36 + ox, 58, opts.title, 0.82, col(255, 255, 255, 128 * introE));
@@ -838,16 +854,16 @@ function drawList(state, items, opts) {
     state.y = state.y ? lerp(state.y, targetY, animK(0.35)) : targetY;
     const lw = W - 72;
     // painel de fundo
-    box(30 + ox, top - 8, lw + 12, Math.min(items.length, visible) * rowH + 10, col(0, 0, 0, 38 * introE));
+    rrect(28 + ox, top - 10, lw + 16, Math.min(items.length, visible) * rowH + 14, 16, col(0, 0, 0, 40 * introE));
     // linha selecionada: cartao branco (como no PS5)
-    rrect(36 + ox, state.y - 4, lw, rowH - 3, 6, col(255, 255, 255, 124 * introE));
+    rrect(36 + ox, state.y - 4, lw, rowH - 3, 12, col(255, 255, 255, 124 * introE));
     for (let i = first; i < Math.min(items.length, first + visible); i++) {
         const it = items[i];
         const y = top + (i - first) * rowH;
         const on = i === state.sel && Math.abs(state.y - targetY) < 6;
         const a = 128 * clamp(introE * 1.5 - (i - first) * 0.07, 0, 1);
         const tc = on ? col(15, 15, 22, a) : col(255, 255, 255, a * 0.85);
-        if (it.icon) { rrect(46 + ox, y, 18, 18, 4, it.iconCol || aLight(a)); }
+        if (it.icon) { circle(55 + ox, y + 10, 9, it.iconCol || aLight(a)); }
         print((it.icon ? 72 : 50) + ox, y + 1, cut(it.label, it.icon ? 34 : 36), 0.56, tc);
         if (it.value !== undefined && it.value !== "") printR(W - 48 + ox, y + 3, cut(it.value, 24), 0.47, on ? col(50, 50, 60, a) : col(215, 215, 215, a * 0.75));
     }
@@ -1035,8 +1051,9 @@ function drawOverlay() {
             const c = i % cols, r = Math.floor(i / cols) - o.top;
             const x = 30 + c * (tw + gap), y = 60 + r * (th + 30) + (1 - e) * 20;
             const on = i === o.sel;
-            if (on) box(x - 3, y - 3, tw + 6, th + 6, col(255, 255, 255, 60 + Math.sin(t / 12) * 30));
-            drawIcon(games[i], x, y, tw, th, on);
+            const gm = () => col(7, 9, 17, 128);
+            if (on) { rrect(x - 4, y - 4, tw + 8, th + 8, 13, col(255, 255, 255, 100 + Math.sin(t / 12) * 20)); rrect(x - 1, y - 1, tw + 2, th + 2, 10, col(7, 9, 17, 128)); }
+            drawIcon(games[i], x, y, tw, th, on, gm);
             print(x, y + th + 6, cut(games[i].title, Math.floor(tw / 7)), 0.38, col(255, 255, 255, (on ? 128 : 90) * e));
         }
         return "X selecionar   Triang opcoes   O fechar";
