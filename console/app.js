@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "3.8";
+const VERSION = "3.9";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -1432,6 +1432,56 @@ else if (!hasNeutrino()) toastMsg("Dica: Ajustes > Instalar Neutrino abre jogos 
 // =====================================================================
 // laco principal
 // =====================================================================
+// Athena corrigido (fila de texturas + memoria de video + reabre sozinho apos erro).
+// Instala sozinho ANTES da tela, quando a internet ja esta ligada e nada esta sendo desenhado.
+function bootScreen(msg, sub) {
+    try {
+        Screen.clear(col(8, 12, 28));
+        print(60, 170, msg, 0.85, col(255, 255, 255));
+        if (sub) print(60, 210, sub, 0.6, col(170, 190, 230));
+        Screen.flip();
+    } catch (e) {}
+}
+(function autoInstallAthena() {
+    if ((settings.athenaFail | 0) >= 2) return;
+    let info;
+    try { info = JSON.parse(httpText(RAW + "console/athena/info.json")); } catch (e) { return; }
+    if (!info || !info.size || settings.athenaInstalled === info.commit) return;
+    const NEW = DIR + "athena_novo.elf";
+    try {
+        bootScreen("Instalando Athena corrigido (1/3)", "Baixando... pode levar 1 minuto. Nao desligue.");
+        httpFile(RAW + "console/athena/athena.elf", NEW);
+        if (fileSize(NEW) !== info.size) throw new Error("download incompleto: " + fileSize(NEW));
+        bootScreen("Instalando Athena corrigido (2/3)", "Gravando no pendrive...");
+        if (!exists(DIR + "athena_orig.elf") && exists(DIR + "athena.elf")) copyFile(DIR + "athena.elf", DIR + "athena_orig.elf");
+        copyFile(NEW, DIR + "athena.elf");
+        bootScreen("Instalando Athena corrigido (3/3)", "Gravando no memory card...");
+        let mc = "pulado";
+        try {
+            let free = -1;
+            try { const m = System.getMCInfo(0); if (m && m.freemem !== undefined) free = m.freemem; } catch (e) {}
+            const had = fileSize(MC_DIR + "athena.elf");
+            if (free < 0 || free * 1024 + Math.max(0, had) > info.size + 65536) {
+                mkdirs(MC_DIR);
+                const manifest = JSON.parse(httpText(RAW + "console/mc/manifest.json"));
+                manifest.files.filter(f => f.path !== "athena.elf").forEach(f => { if (fileSize(MC_DIR + f.path) !== f.size) httpFile(RAW + "console/mc/" + f.path, MC_DIR + f.path); });
+                copyFile(NEW, MC_DIR + "athena.elf");
+                mc = "ok";
+            } else mc = "sem espaco (" + free + " KB)";
+        } catch (e) { mc = "falhou: " + e; }
+        settings.athenaInstalled = info.commit; settings.autoRestart = true; delete settings.athenaFail; saveSettings();
+        log("info", "Athena corrigido instalado", { bytes: info.size, memoryCard: mc });
+        bootScreen("Athena corrigido instalado!", "Reabrindo...");
+        prepareIOP();
+        for (const p of [DIR + "athena.elf", "mc0:/PS2CONSOLE/athena.elf"]) { try { System.loadELF(p); } catch (e) {} }
+    } catch (e) {
+        settings.athenaFail = (settings.athenaFail | 0) + 1; saveSettings();
+        log("warn", "Athena corrigido falhou", { erro: String(e), tentativa: settings.athenaFail });
+        bootScreen("Nao deu para instalar agora", "Tento de novo na proxima abertura");
+        try { os.sleep(1500); } catch (x) {}
+    }
+})();
+
 // carrega todas as letras na fonte de uma vez, antes da tela: letra nova no meio da navegacao
 // obriga o PS2 a reenviar a fonte para a placa de video
 try {
