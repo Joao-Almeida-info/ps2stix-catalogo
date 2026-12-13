@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "1.3";
+const VERSION = "1.4";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -806,6 +806,7 @@ function settingsItems() {
         { label: "Baixar capas agora", desc: "Pega no GitHub as capas dos seus jogos que faltam na pasta ART", value: "", act: () => syncCovers(true) },
         { label: "Capas (experimental)", desc: "Usa as capas da pasta ART. Se travar, desliga sozinho", value: coverBroken ? "travou, desligado" : (settings.covers ? "Ligado" : "Desligado"), act: () => { settings.covers = !settings.covers; coverBroken = false; saveSettings(); toastMsg(settings.covers ? "Capas ligadas: se travar, desligo sozinho" : "Capas desligadas"); } },
         { label: hasNeutrino() ? "Reinstalar Neutrino" : "Instalar Neutrino (abre jogos direto)", desc: "Baixa uns 470 KB. Se parar no meio, continua de onde parou", value: hasNeutrino() ? "instalado" : "nao instalado", act: () => installNeutrino() },
+        { label: "Controle remoto", desc: "Comandos pelo ntfy.sh/ps2console-ctl-jp-9q4r7t (ex.: jogar tekken)", value: ctlOn ? "Ligado" : "Desligado", act: () => { ctlOn = !ctlOn; settings.remote = ctlOn; saveSettings(); } },
         { label: "Mostrar jogos ocultos", desc: "Jogos escondidos pelo menu do jogo (Triangulo)", value: settings.showHidden ? "Sim" : ("Nao (" + hiddenCount + ")"), act: () => { settings.showHidden = !settings.showHidden; saveSettings(); scanGames(); sel = clamp(sel, 0, Math.max(0, games.length - 1)); pos = sel; } },
         { label: "Recarregar jogos e apps", value: "", act: () => { devCache = null; scanGames(); scanApps(); toastMsg(games.length + " jogos, " + apps.length + " apps"); } },
         { label: "Sobre este console", value: "v" + VERSION, act: () => { overlay = { kind: "about", anim: 0 }; } },
@@ -943,6 +944,14 @@ function drawOverlay() {
         o.lines.slice(o.top, o.top + vis).forEach((l, i) => print(p.x + 20, p.y + 52 + i * 25, cut(l, 62), 0.45, col(235, 235, 235, 128 * p.e)));
         printR(p.x + 560, p.y + 18, (o.top + 1) + "-" + Math.min(o.lines.length, o.top + vis) + " de " + o.lines.length, 0.42, col(200, 200, 200, 100 * p.e));
         return "Cima/Baixo rolar   L2/R2 pagina   O voltar";
+    }
+    if (o.kind === "remote_msg") {
+        o.left--;
+        if (o.left <= 0) { overlay = null; return ""; }
+        const p = drawPanel("Mensagem", 540, 220, o.anim);
+        const lines = o.text.match(/.{1,40}(\s|$)|\S+/g) || [o.text];
+        lines.slice(0, 5).forEach((l, i) => print(p.x + 24, p.y + 56 + i * 32, l.trim(), 0.7, col(255, 255, 255, 128 * p.e)));
+        return "O fechar";
     }
     if (o.kind === "news") {
         const p = drawPanel("Novidades", 520, 200, o.anim);
@@ -1154,6 +1163,87 @@ function syncCovers(manual) {
 }
 
 // =====================================================================
+// controle remoto: comandos chegam pelo ntfy (o Claude ou voce pelo celular)
+// canal: ntfy.sh/ps2console-ctl-jp-9q4r7t   ex.: "jogar tekken", "msg oi", "status"
+// =====================================================================
+const CTL_URL = "http://ntfy.sh/ps2console-ctl-jp-9q4r7t/json?poll=1";
+let ctlReq = null, ctlNext = 0, ctlSince = "30s", ctlSeen = {}, ctlOn = settings.remote !== false;
+(function ctlGuard() {
+    // se a checagem de comandos travou o app na ultima vez, desliga sozinho
+    const st = (readText(DIR + "ctl_test.txt") || "").trim();
+    if (st === "testing") { ctlOn = false; settings.remote = false; saveSettings(); writeText(DIR + "ctl_test.txt", "failed\n"); log("warn", "controle remoto travou: desligado"); }
+})();
+function findGame(q) {
+    q = q.toLowerCase().trim();
+    if (!q) return null;
+    return games.find(g => g.title.toLowerCase() === q) || games.find(g => g.title.toLowerCase().indexOf(q) >= 0) || games.find(g => (g.id || "").toLowerCase() === q);
+}
+function runCommand(raw) {
+    const text = String(raw || "").trim();
+    const sp = text.indexOf(" ");
+    const cmd = (sp < 0 ? text : text.substring(0, sp)).toLowerCase();
+    const arg = sp < 0 ? "" : text.substring(sp + 1).trim();
+    let reply = "ok";
+    if (cmd === "jogar" || cmd === "play") {
+        const g = findGame(arg);
+        if (g) { sel = games.indexOf(g); tab = 0; overlay = null; launchGame(g); reply = "abrindo " + g.title; }
+        else reply = "nao achei jogo com: " + arg;
+    } else if (cmd === "selecionar" || cmd === "ir") {
+        const g = findGame(arg);
+        if (g) { sel = games.indexOf(g); tab = 0; overlay = null; reply = "selecionado " + g.title; } else reply = "nao achei: " + arg;
+    } else if (cmd === "app") {
+        const q = arg.toLowerCase(), a = apps.find(x => x.title.toLowerCase().indexOf(q) >= 0);
+        if (a) { launchApp(a); reply = "abrindo app " + a.title; } else reply = "nao achei app: " + arg;
+    } else if (cmd === "opl") {
+        exitRequest = { label: "Open PS2 Loader", run: () => openOPL() }; reply = "abrindo OPL";
+    } else if (cmd === "msg" || cmd === "mensagem") {
+        overlay = { kind: "remote_msg", text: arg || "(vazio)", left: 900, anim: 0 }; reply = "mensagem na tela";
+    } else if (cmd === "aba") {
+        const i = TABS.findIndex(n => n.toLowerCase().indexOf(arg.toLowerCase()) === 0);
+        if (i >= 0) { tab = i; tabAnim = 0; overlay = null; reply = "aba " + TABS[i]; } else reply = "abas: " + TABS.join(", ");
+    } else if (cmd === "proximo" || cmd === "direita") { sel = Math.min(games.length - 1, sel + 1); reply = games[sel] ? games[sel].title : "";
+    } else if (cmd === "anterior" || cmd === "esquerda") { sel = Math.max(0, sel - 1); reply = games[sel] ? games[sel].title : "";
+    } else if (cmd === "lista" || cmd === "jogos") { reply = games.map(g => g.title).join(" | ").substring(0, 900);
+    } else if (cmd === "capas") { syncCovers(true); reply = "procurando capas";
+    } else if (cmd === "tema") { settings.theme = (settings.theme + 1) % THEMES.length; saveSettings(); reply = "tema " + THEMES[settings.theme].name;
+    } else if (cmd === "sair") { exitRequest = { label: "Navegador", run: () => System.exitToBrowser() }; reply = "saindo para o navegador";
+    } else if (cmd === "status" || cmd === "ping") {
+        let temp = null; try { temp = System.getTemperature(); } catch (e) {}
+        log("info", "status", { versao: VERSION, aba: TABS[tab], jogo: games[sel] ? games[sel].title : null, jogos: games.length, video: VIDEO_NAMES[settings.video || 0], temp: temp, neutrino: hasNeutrino() });
+        return;
+    } else {
+        reply = "comandos: jogar <nome>, selecionar <nome>, app <nome>, opl, msg <texto>, aba <nome>, proximo, anterior, lista, capas, tema, status, sair";
+    }
+    toastMsg("Remoto: " + cut(text, 34));
+    log("info", "comando: " + text, { resposta: reply });
+}
+function ctlTick() {
+    if (!ctlOn || job || exitRequest) return;
+    try {
+        if (ctlReq) {
+            if (!ctlReq.ready()) return;
+            const body = String(ctlReq.getAsyncData() || "");
+            ctlReq = null;
+            writeText(DIR + "ctl_test.txt", "ok\n");
+            body.split("\n").forEach(line => {
+                try {
+                    const m = JSON.parse(line);
+                    if (m.event !== "message" || ctlSeen[m.id]) return;
+                    ctlSeen[m.id] = true; ctlSince = m.id;
+                    runCommand(m.message);
+                } catch (e) {}
+            });
+            return;
+        }
+        if (t < ctlNext) return;
+        ctlNext = t + 240;          // a cada ~4 segundos
+        if (!ctlSeen.started) { ctlSeen.started = true; writeText(DIR + "ctl_test.txt", "testing\n"); }
+        ctlReq = req(); ctlReq.timeout = 8000;
+        ctlReq.asyncGet(CTL_URL + "&since=" + ctlSince + "&t=" + Date.now());
+    } catch (e) { ctlReq = null; ctlNext = t + 600; }
+}
+
+// =====================================================================
 // inicio
 // =====================================================================
 videoAtBoot();
@@ -1233,6 +1323,7 @@ while (true) {
     titleFade = Math.min(1, titleFade + animK(0.08));
     if (t > 60 && t % 4 === 0 && !overlay && !job) idWorker();
     if (t === 200) fetchNews();
+    if (t > 240) ctlTick();
     if (t > 300 && t % 120 === 0 && !coversReported) reportMissingCovers();
     if (t === 420 && !job && !overlay && games.some(g => g.id && !hasLocalCover(g))) syncCovers(false);
     if (t % 3600 === 1800) { try { const tt = System.getTemperature(); if (tt !== undefined && tt >= 62) { toastMsg("PS2 quente: " + tt + " C. Deixe ventilar"); log("warn", "temperatura alta", { temp: tt }); } } catch (e) {} }
