@@ -2,7 +2,7 @@
 // Liga a rede, baixa a versao mais nova do GitHub, manda logs pro Supabase e roda o app.
 // Este arquivo quase nunca muda: o resto se atualiza sozinho.
 
-const BOOT_VERSION = "2.3";
+const BOOT_VERSION = "2.4";
 
 // A versao nova do Athena nao tem mais System.boot_path: usamos a pasta atual
 function findAppDir() {
@@ -173,7 +173,8 @@ function selfUpdate(cmd) {
     writeText(APP_DIR + "main.js", got.text);
     const check = readText(APP_DIR + "main.js") || "";
     remoteLog("info", "iniciador atualizado", { para: cmd.boot, from: got.from, bytes: got.text.length, gravado: check.length });
-    if (check.length === got.text.length) std.reload("main.js");
+    // reiniciar com a rede ligada trava a tela: a versao nova vale na proxima vez que abrir
+    if (check.length === got.text.length) show("Iniciador " + cmd.boot + " instalado (vale na proxima abertura)");
 }
 
 function update() {
