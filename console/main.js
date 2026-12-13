@@ -2,7 +2,7 @@
 // Liga a rede, baixa a versao mais nova do GitHub, manda logs pro Supabase e roda o app.
 // Este arquivo quase nunca muda: o resto se atualiza sozinho.
 
-const BOOT_VERSION = "2.1";
+const BOOT_VERSION = "2.2";
 
 // A versao nova do Athena nao tem mais System.boot_path: usamos a pasta atual
 function findAppDir() {
@@ -19,7 +19,10 @@ const APP_DIR = findAppDir();
 const REPO = "Joao-Almeida-info/ps2stix-catalogo";
 // Canal de comando do Claude (sem cache): diz qual versao/commit baixar.
 // So aponta para commits deste repositorio, entao nao da para injetar codigo de fora.
-const CMD_URL = "http://ntfy.sh/ps2console-cmd-jp-4h8w2x/json?poll=1&since=12h";
+const CMD_URLS = [
+    "http://ntfy.sh/ps2console-cmd-jp-4h8w2x/raw?poll=1&since=12h",
+    "http://ntfy.sh/ps2console-cmd-jp-4h8w2x/json?poll=1&since=12h"
+];
 const MIRRORS = [
     { name: "githack", branch: "http://raw.githack.com/" + REPO + "/main/console/", commit: c => "http://raw.githack.com/" + REPO + "/" + c + "/console/" },
     { name: "gitcdn",  branch: "http://gitcdn.link/cdn/" + REPO + "/main/console/", commit: c => "http://gitcdn.link/cdn/" + REPO + "/" + c + "/console/" }
@@ -177,22 +180,25 @@ function update() {
     const consider = (v, from) => {
         if (v && v.version && (!best || verNum(v.version) > verNum(best.info.version))) best = { info: v, from: from };
     };
-    try {
-        const res = newReq().get(CMD_URL + "&t=" + Date.now());
-        let last = null;
-        String(res.text || "").split("\n").forEach(line => {
-            try {
-                const m = JSON.parse(line);
-                if (m.event !== "message") return;
-                // formato: v0.4-<commit de 40 letras>-boot2.1
-                const k = /^v([\d.]+)-([0-9a-f]{40})(?:-boot([\d.]+))?/.exec(m.message || "");
-                if (k) last = { version: k[1], commit: k[2], boot: k[3], files: ["app.js"] };
-            } catch (e) {}
-        });
-        if (last) { show("comando: versao " + last.version); consider(last, "ntfy"); }
-        else errs.push("ntfy sem comando");
-        if (last && last.boot && verNum(last.boot) > verNum(BOOT_VERSION) && last.commit) selfUpdate(last);
-    } catch (e) { errs.push("ntfy " + String(e).substring(0, 40)); }
+    // le o canal de comando: procura "v0.4-<commit>-boot2.2" em qualquer linha da resposta
+    let last = null;
+    const re = /v([\d.]+)-([0-9a-f]{40})(?:-boot([\d.]+))?/g;
+    for (const u of CMD_URLS) {
+        try {
+            const res = newReq().get(u);
+            const txt = String(res.text || "");
+            let k;
+            while ((k = re.exec(txt)) !== null) last = { version: k[1], commit: k[2], boot: k[3], files: ["app.js"] };
+            re.lastIndex = 0;
+            if (!last) errs.push("ntfy " + res.status_code + " " + txt.length + "b: " + txt.substring(0, 80));
+        } catch (e) { errs.push("ntfy " + String(e).substring(0, 40)); }
+        if (last) break;
+    }
+    if (last) {
+        show("comando: versao " + last.version);
+        consider(last, "ntfy");
+        if (last.boot && verNum(last.boot) > verNum(BOOT_VERSION)) selfUpdate(last);
+    }
     MIRRORS.forEach(m => {
         try {
             const res = newReq().get(m.branch + "version.json?t=" + Date.now());
