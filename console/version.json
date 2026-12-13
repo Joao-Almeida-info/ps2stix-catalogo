@@ -1,1 +1,1 @@
-{ "version": "1.6", "files": ["app.js"] }
+{ "version": "1.7", "boot": "2.6", "files": ["app.js"] }

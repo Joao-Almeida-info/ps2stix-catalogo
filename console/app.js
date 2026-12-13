@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "1.6";
+const VERSION = "1.7";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -803,7 +803,7 @@ function loadMedia() {
 function settingsItems() {
     return [
         { label: "Apelido", desc: "Aparece no topo, ao lado do relogio", value: settings.nick, act: () => openKeyboard("Apelido", settings.nick, v => { settings.nick = v || settings.nick; saveSettings(); }) },
-        { label: "Saida de video", desc: "480p/720p/1080i precisam de cabo componente. Volta sozinho em 10s se sumir a imagem", value: VIDEO_NAMES[settings.video || 0], act: () => tryVideo(((settings.video || 0) + 1) % VIDEO_NAMES.length) },
+        { label: "Saida de video", desc: "Escolha e reinicie. Se a TV nao mostrar, volta sozinho em 10s (ou segure SELECT ao abrir)", value: VIDEO_NAMES[settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0)] + (settings.video_pending !== undefined ? " (reiniciar)" : ""), act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo((cur + 1) % VIDEO_NAMES.length); } },
         { label: "Formato da TV", desc: "16:9 deixa quadrados certinhos em TV widescreen", value: settings.wide ? "16:9 (widescreen)" : "4:3", act: () => { settings.wide = !settings.wide; saveSettings(); } },
         { label: "Tema de cor", desc: "Cor de fundo e de destaque", value: THEMES[settings.theme].name, act: () => { settings.theme = (settings.theme + 1) % THEMES.length; saveSettings(); } },
         { label: "Animacoes", desc: "Rapidas ou desligadas deixam tudo mais agil", value: ANIM_NAMES[settings.anim], act: () => { settings.anim = (settings.anim + 1) % ANIM_NAMES.length; saveSettings(); } },
@@ -1060,49 +1060,29 @@ function drawLaunching(label) {
 // saida de video (HDTV): 480i padrao, 480p progressivo; volta sozinho se a TV nao mostrar
 // =====================================================================
 const VIDEO_NAMES = ["480i (padrao)", "480p progressivo (HDTV)", "720p HD (experimental)", "1080i Full HD (experimental)"];
-let baseMode = null;
-function applyVideo(idx) {
+// trocar o modo com o app aberto trava o Athena (a fonte se perde). Entao o modo novo
+// fica "pendente" e o iniciador aplica na proxima abertura, antes de criar a fonte.
+function setupScale() {
     try {
-        const m = Screen.getMode();
-        if (!baseMode) baseMode = Object.assign({}, m);
-        const c = Object.assign({}, baseMode);
-        if (idx === 1) { c.mode = Screen.DTV_480p; c.interlace = Screen.PROGRESSIVE; c.field = Screen.FRAME; }
-        // HD como o OPL faz: cor de 16 bits para caber nos 4 MB de memoria de video do PS2
-        if (idx === 2) { c.mode = Screen.DTV_720p; c.width = 1280; c.height = 720; c.interlace = Screen.PROGRESSIVE; c.field = Screen.FRAME; c.psm = Screen.CT16; c.zbuffering = false; }
-        if (idx === 3) { c.mode = Screen.DTV_1080i; c.width = 1280; c.height = 1080; c.interlace = Screen.INTERLACED; c.field = Screen.FRAME; c.psm = Screen.CT16; c.zbuffering = false; }
-        Screen.setMode(c);
-        // ajusta a escala para a resolucao que ficou de verdade
-        try { const now = Screen.getMode(); KX = (now.width || 640) / 640; KY = (now.height || 448) / 448; } catch (e) { KX = 1; KY = 1; }
-        if (idx < 2) { KX = 1; KY = 1; }
-        try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
-        return true;
-    } catch (e) { log("warn", "video falhou: " + e); return false; }
+        if ((globalThis.VIDEO_NOW | 0) >= 2) { const m = Screen.getMode(); KX = (m.width || 640) / 640; KY = (m.height || 448) / 448; }
+    } catch (e) { KX = 1; KY = 1; }
+}
+function videoDecide() { overlay = null; }
+function restartApp() {
+    prepareIOP();
+    for (const p of [DIR + "athena.elf", "mc0:/PS2CONSOLE/athena.elf"]) { try { System.loadELF(p); } catch (e) {} }
+    toastMsg("Feche e abra o PS2 Console para aplicar");
 }
 function tryVideo(idx) {
-    const prev = settings.video || 0;
-    if (idx === prev) return;
-    writeText(DIR + "video_test.txt", "testando " + idx + "\n");
-    log("info", "video: testando " + VIDEO_NAMES[idx]);
-    if (!applyVideo(idx)) { toastMsg("Esse modo nao funcionou"); return; }
-    overlay = { kind: "video", idx: idx, prev: prev, left: 600, anim: 0 };
-}
-function videoDecide(keep) {
-    const o = overlay; overlay = null;
-    if (keep) { settings.video = o.idx; saveSettings(); toastMsg("Video: " + VIDEO_NAMES[o.idx]); log("info", "video: mantido " + VIDEO_NAMES[o.idx]); }
-    else { applyVideo(o.prev); toastMsg("Voltei para " + VIDEO_NAMES[o.prev]); }
-    writeText(DIR + "video_test.txt", "ok\n");
+    if (idx === (settings.video || 0)) { delete settings.video_pending; saveSettings(); return; }
+    settings.video_pending = idx; saveSettings();
+    log("info", "video: pendente " + VIDEO_NAMES[idx]);
+    overlay = { kind: "confirm", title: "Saida de video", text: "Reiniciar agora para testar " + VIDEO_NAMES[idx].split(" ")[0] + "?", yes: () => { exitRequest = { label: "Reiniciando em " + VIDEO_NAMES[idx].split(" ")[0], run: restartApp }; }, anim: 0 };
 }
 function videoAtBoot() {
-    const st = (readText(DIR + "video_test.txt") || "").trim();
-    if (st.indexOf("testando") === 0) { settings.video = 0; saveSettings(); writeText(DIR + "video_test.txt", "ok\n"); log("warn", "video: teste anterior travou, voltei para 480i"); return; }
-    if (!settings.video) return;
-    // segurar SELECT ao abrir volta para 480i (caso a TV fique sem imagem)
-    let escape = false;
-    try { pad.update(); escape = pad.pressed(Pads.SELECT); } catch (e) {}
-    if (escape) { settings.video = 0; saveSettings(); toastMsg("Video voltou para 480i"); return; }
-    writeText(DIR + "video_test.txt", "testando " + settings.video + "\n");
-    applyVideo(settings.video);
-    writeText(DIR + "video_test.txt", "ok\n");
+    setupScale();
+    if (globalThis.VIDEO_NOW !== undefined && (globalThis.VIDEO_NOW | 0) !== (settings.video | 0)) { settings.video = globalThis.VIDEO_NOW | 0; }
+    delete settings.video_pending; saveSettings();
 }
 
 // =====================================================================

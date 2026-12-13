@@ -2,7 +2,7 @@
 // Liga a rede, baixa a versao mais nova do GitHub, manda logs pro Supabase e roda o app.
 // Este arquivo quase nunca muda: o resto se atualiza sozinho.
 
-const BOOT_VERSION = "2.5";
+const BOOT_VERSION = "2.6";
 
 // A versao nova do Athena nao tem mais System.boot_path: usamos a pasta atual
 function findAppDir() {
@@ -28,6 +28,30 @@ const MIRRORS = [
     { name: "gitcdn",  branch: "http://gitcdn.link/cdn/" + REPO + "/main/console/", commit: c => "http://gitcdn.link/cdn/" + REPO + "/" + c + "/console/" }
 ];
 const LOG_URL = "http://ntfy.sh/ps2console-jp-7f3k9q2m"; // HTTP puro: o Athena nao faz HTTPS
+
+// ---- modo de video: precisa ser trocado ANTES de criar a fonte (trocar depois trava o Athena) ----
+function bootReadJSON(path) {
+    try { const f = std.open(path, "r"); if (!f) return null; let t = "", l; while ((l = f.getline()) !== null) t += l + "\n"; f.close(); return JSON.parse(t); } catch (e) { return null; }
+}
+function bootWriteJSON(path, obj) { try { const f = std.open(path, "w"); if (f) { f.puts(JSON.stringify(obj)); f.close(); } } catch (e) {} }
+const BOOT_SETTINGS = bootReadJSON(APP_DIR + "settings.json") || {};
+let VIDEO_PENDING = BOOT_SETTINGS.video_pending ? BOOT_SETTINGS.video_pending | 0 : 0;
+let VIDEO_NOW = VIDEO_PENDING || (BOOT_SETTINGS.video | 0);
+try {
+    // segurar SELECT ao abrir volta para 480i
+    const p0 = Pads.get(); p0.update();
+    if (p0.pressed(Pads.SELECT)) { VIDEO_NOW = 0; VIDEO_PENDING = 0; BOOT_SETTINGS.video = 0; delete BOOT_SETTINGS.video_pending; bootWriteJSON(APP_DIR + "settings.json", BOOT_SETTINGS); }
+} catch (e) {}
+function setVideo(idx) {
+    if (!idx) return;
+    const c = Screen.getMode();
+    if (idx === 1) { c.mode = Screen.DTV_480p; c.interlace = Screen.PROGRESSIVE; c.field = Screen.FRAME; }
+    if (idx === 2) { c.mode = Screen.DTV_720p; c.width = 1280; c.height = 720; c.interlace = Screen.PROGRESSIVE; c.field = Screen.FRAME; c.psm = Screen.CT16; c.zbuffering = false; }
+    if (idx === 3) { c.mode = Screen.DTV_1080i; c.width = 1280; c.height = 1080; c.interlace = Screen.INTERLACED; c.field = Screen.FRAME; c.psm = Screen.CT16; c.zbuffering = false; }
+    Screen.setMode(c);
+}
+try { setVideo(VIDEO_NOW); } catch (e) { VIDEO_NOW = 0; }
+globalThis.VIDEO_NOW = VIDEO_NOW;
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {} // sem isso o Athena novo nao mostra desenhos 2D
 let font;
@@ -283,7 +307,30 @@ function fatal(e) {
 }
 
 try {
-    try { Screen.setVSync(true); } catch (e) {}
+    try { Screen.setVSync(true);
+// ---- confirma o modo de video novo (10 s); se ninguem confirmar, volta para 480i e reabre ----
+(function confirmVideo() {
+    if (!VIDEO_PENDING) return;
+    const names = ["480i", "480p", "720p", "1080i"];
+    const KX = Screen.getMode().width / 640, KY = Screen.getMode().height / 448;
+    const pad = Pads.get();
+    for (let i = 600; i > 0; i--) {
+        pad.update();
+        Screen.clear(Color.new(8, 12, 28, 128));
+        font.scale = 0.8 * KY;
+        font.color = Color.new(255, 255, 255, 128);
+        font.print(40 * KX, 120 * KY, "Esta vendo esta tela em " + names[VIDEO_PENDING] + "?");
+        font.color = Color.new(128, 180, 255, 128);
+        font.print(40 * KX, 170 * KY, "X manter   O voltar   (volta sozinho em " + Math.ceil(i / 60) + "s)");
+        Screen.flip();
+        if (pad.justPressed(Pads.CROSS)) { BOOT_SETTINGS.video = VIDEO_PENDING; delete BOOT_SETTINGS.video_pending; bootWriteJSON(APP_DIR + "settings.json", BOOT_SETTINGS); font.scale = 0.8; return; }
+        if (pad.justPressed(Pads.CIRCLE)) break;
+    }
+    // nao confirmou: salva 480i e reinicia o app do zero
+    BOOT_SETTINGS.video = 0; delete BOOT_SETTINGS.video_pending; bootWriteJSON(APP_DIR + "settings.json", BOOT_SETTINGS);
+    for (const p of [APP_DIR + "athena.elf", "mc0:/PS2CONSOLE/athena.elf"]) { try { System.loadELF(p); } catch (e) {} }
+    try { System.exitToBrowser(); } catch (e) {}
+})(); } catch (e) {}
     show("Pasta: " + APP_DIR);
     show("Iniciando rede (cabo no roteador)...");
 
