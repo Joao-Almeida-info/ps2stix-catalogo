@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "5.8";
+const VERSION = "5.9";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -58,10 +58,15 @@ function print(x, y, s, scale, c) {
     const r = c & 255, g = (c >>> 8) & 255, b = (c >>> 16) & 255, a = (c >>> 24) & 255;
     const light = (r + g + b) / 3 >= 70;
     if (light && a > 6 && a < 100) c = Color.new(r, g, b, Math.min(128, 40 + a));
+    const px = Math.round(x * KX), py = Math.round(y * KY), str = String(s);
     ui.scale = scale * Math.min(KX, KY);
-    try { ui.dropshadow = light && a > 30 ? 2 : 0; ui.dropshadow_color = SHADOW; } catch (e) {}
+    try { ui.dropshadow = 0; } catch (e) {}
+    // sombra (texto claro) e letra desenhada 2 vezes, 1 pixel ao lado: tracos finos como "i" e "l"
+    // ficavam com menos de 1 pixel e sumiam na TV ("Atv dade", "B b oteca")
+    if (light && a > 30) { ui.color = SHADOW; ui.print(px + 2, py + 2, str); }
     ui.color = c;
-    ui.print(x * KX, y * KY, String(s));
+    ui.print(px, py, str);
+    ui.print(px + 1, py, str);
 }
 function printC(cx, y, s, scale, c) { print(cx - textW(s, scale) / 2, y, s, scale, c); }
 function printR(rx, y, s, scale, c) { print(rx - textW(s, scale), y, s, scale, c); }
@@ -609,7 +614,7 @@ function SX() { return settings.wide ? 0.75 : 1; }
 const RR_CACHE = {};
 function rrInsets(r) {
     if (RR_CACHE[r]) return RR_CACHE[r];
-    const n = Math.max(2, Math.min(10, r));
+    const n = Math.max(2, Math.min(20, r));
     const out = [];
     for (let k = 0; k < n; k++) { const dy = r - (k + 0.5) * r / n; out.push(r - Math.sqrt(Math.max(0, r * r - dy * dy))); }
     return (RR_CACHE[r] = { n: n, ins: out });
@@ -617,17 +622,22 @@ function rrInsets(r) {
 function rrect(x, y, w, h, r, c) {
     r = Math.min(r | 0, Math.floor(h / 2), Math.floor(w / 2));
     if (r < 2) { box(x, y, w, h, c); return; }
-    // faixas em linhas inteiras e sem sobrepor (sobreposicao deixava listras no transparente)
+    // faixas em linhas inteiras e sem sobrepor (sobreposicao deixava listras no transparente);
+    // faixas seguidas com a mesma largura viram um retangulo so (menos desenhos por quadro)
     const q = rrInsets(r);
     x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
-    box(x, y + r, w, h - 2 * r, c);
+    let top = 0;   // ate onde (de cima) as faixas ainda tem recuo
+    const runs = [];
     for (let k = 0; k < q.n; k++) {
         const i = Math.round(q.ins[k]);
         const a = Math.round(k * r / q.n), b = Math.round((k + 1) * r / q.n);
         if (b <= a) continue;
-        box(x + i, y + a, w - 2 * i, b - a, c);
-        box(x + i, y + h - b, w - 2 * i, b - a, c);
+        if (i <= 0) break;
+        if (runs.length && runs[runs.length - 1].i === i) runs[runs.length - 1].b = b; else runs.push({ i: i, a: a, b: b });
+        top = b;
     }
+    box(x, y + top, w, h - 2 * top, c);
+    runs.forEach(u => { box(x + u.i, y + u.a, w - 2 * u.i, u.b - u.a, c); box(x + u.i, y + h - u.b, w - 2 * u.i, u.b - u.a, c); });
 }
 function circle(x, y, r, c) { rrect(x - r, y - r, r * 2, r * 2, r, c); }
 // particulas de luz (bokeh) estilo PS5
@@ -635,7 +645,7 @@ const bokeh = [];
 for (let i = 0; i < 12; i++) bokeh.push({ x: Math.random() * W, y: 40 + Math.random() * 300, r: 18 + Math.random() * 60, vx: (Math.random() - 0.5) * 0.25, vy: (Math.random() - 0.5) * 0.12, a: 5 + Math.random() * 9 });
 
 function bgAt(y) {
-    const bands = 56, bh = Math.ceil(H / bands), i = clamp(Math.floor(y / bh), 0, bands - 1);
+    const bands = 40, bh = Math.ceil(H / bands), i = clamp(Math.floor(y / bh), 0, bands - 1);
     const k = 0.62 - Math.pow(i / bands, 1.3) * 0.55;
     return col(bg[0] * k, bg[1] * k, bg[2] * k);
 }
@@ -656,7 +666,7 @@ function drawBackground() {
     if (tab === 0 && games[sel]) { const g = games[sel].rgb; target = [(g[0] * 1.2 + target[0]) / 2, (g[1] * 1.2 + target[1]) / 2, (g[2] * 1.2 + target[2]) / 2]; }
     for (let i = 0; i < 3; i++) bg[i] = lerp(bg[i], target[i], animK(0.04));
     // degrade vertical: claro em cima, quase preto embaixo
-    const bands = 56, bh = Math.ceil(H / bands);
+    const bands = 40, bh = Math.ceil(H / bands);
     for (let i = 0; i < bands; i++) {
         const k = 0.62 - Math.pow(i / bands, 1.3) * 0.55;
         box(0, i * bh, W, bh + 1, col(bg[0] * k, bg[1] * k, bg[2] * k));
