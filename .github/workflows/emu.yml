@@ -48,7 +48,7 @@ jobs:
       - name: Baixar o Play! (nucleo libretro) e o RetroArch
         run: |
           mkdir -p tools/emu/out
-          sudo apt-get install -y -qq genisoimage p7zip-full unzip libjack-jackd2-0 libpulse0 libsdl2-2.0-0 libxkbcommon0 > /dev/null
+          sudo apt-get install -y -qq genisoimage mame-tools p7zip-full unzip libjack-jackd2-0 libpulse0 libsdl2-2.0-0 libxkbcommon0 > /dev/null
           curl -sL -o ra.7z https://buildbot.libretro.com/stable/1.19.1/linux/x86_64/RetroArch.7z
           7z x -y -bd ra.7z > /dev/null; ls; find . -maxdepth 3 -iname "*AppImage*" | head
           RA=$(find . -maxdepth 3 -iname "RetroArch*.AppImage" | head -1); chmod +x "$RA"; echo "RA=$RA" >> $GITHUB_ENV
@@ -93,7 +93,8 @@ jobs:
           printf 'BOOT2 = cdrom0:\\ATHENA.ELF;1\r\nVER = 1.00\r\nVMODE = NTSC\r\n' > iso/SYSTEM.CNF
           cat iso/SYSTEM.CNF
           genisoimage -quiet -o athena.iso -V ATHENA -sysid PLAYSTATION iso && ls -la athena.iso
-          ("$RA" --appimage-extract-and-run -v --config "$PWD/ra.cfg" -L "$PWD/play_libretro.so" "$PWD/athena.iso" > tools/emu/out/iso_log.txt 2>&1 &)
+          chdman createdvd -i athena.iso -o athena.chd 2>&1 | tail -2; ls -la athena.chd
+          ("$RA" --appimage-extract-and-run -v --config "$PWD/ra.cfg" -L "$PWD/play_libretro.so" "$PWD/athena.chd" > tools/emu/out/iso_log.txt 2>&1 &)
           prev=0; for s in 5 10 20 35 50; do sleep $((s - prev)); prev=$s; import -window root tools/emu/out/t4_${s}s.png; done
           pkill -f RetroArch; sleep 2
       - name: Teste 2 - Athena no Play!
