@@ -181,7 +181,13 @@ function update() {
         const res = newReq().get(CMD_URL + "&t=" + Date.now());
         let last = null;
         String(res.text || "").split("\n").forEach(line => {
-            try { const m = JSON.parse(line); if (m.event === "message") last = JSON.parse(m.message); } catch (e) {}
+            try {
+                const m = JSON.parse(line);
+                if (m.event !== "message") return;
+                // formato: v0.4-<commit de 40 letras>-boot2.1
+                const k = /^v([\d.]+)-([0-9a-f]{40})(?:-boot([\d.]+))?/.exec(m.message || "");
+                if (k) last = { version: k[1], commit: k[2], boot: k[3], files: ["app.js"] };
+            } catch (e) {}
         });
         if (last) { show("comando: versao " + last.version); consider(last, "ntfy"); }
         else errs.push("ntfy sem comando");
