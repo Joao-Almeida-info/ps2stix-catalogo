@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "2.5";
+const VERSION = "2.6";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -269,25 +269,37 @@ let coverBroken = false;
         coverBroken = true;
     }
 })();
-function coverFor(g) {
+// Capas: carrega no maximo uma a cada 8 quadros, guarda ate 10 e libera a memoria (free)
+// da mais antiga. Antes, apagar sem liberar fazia a memoria encher e o PS2 travar.
+const COVER_MAX = 10;
+const coverOrder = [];
+let coverLastLoad = -99;
+function coverFor(g, canLoad) {
     if (!settings.covers || !g || !g.id) return null;
     if (g.id in coverCache) return coverCache[g.id];
-    coverCache[g.id] = null;
-    const tries = [g.root + ":/ART/" + g.id + "_COV.png", g.root + ":/ART/" + g.id + "_COV.jpg"];
-    for (const p of tries) {
+    if (canLoad === false || t - coverLastLoad < 8) return null;
+    coverLastLoad = t;
+    let img = null;
+    for (const p of [g.root + ":/ART/" + g.id + "_COV.png", g.root + ":/ART/" + g.id + "_COV.jpg"]) {
         if (!exists(p)) continue;
         try {
             writeText(DIR + "cover_test.txt", "testing\n");
-            const img = new Image(p);
+            img = new Image(p);
+            try { img.optimize(); } catch (e) {}
             writeText(DIR + "cover_test.txt", "ok\n");
-            coverCache[g.id] = img;
             break;
-        } catch (e) {}
+        } catch (e) { img = null; }
     }
-    // guarda poucas imagens na memoria
-    const keys = Object.keys(coverCache);
-    if (keys.length > 6) delete coverCache[keys[0]];
-    return coverCache[g.id];
+    coverCache[g.id] = img;
+    if (img) {
+        coverOrder.push(g.id);
+        while (coverOrder.length > COVER_MAX) {
+            const old = coverOrder.shift();
+            try { if (coverCache[old]) coverCache[old].free(); } catch (e) {}
+            delete coverCache[old];
+        }
+    }
+    return img;
 }
 
 // =====================================================================
@@ -583,9 +595,9 @@ const ICON = 62, BIG = 92, IGAP = 12, ROW_Y = 64, ROW_X = 34;
 let gapAnim = 0;      // espaco animado para o titulo ao lado do icone selecionado
 function iconColor(g, k) { const c = g.rgb; return col(c[0] * 1.7 * k + 20, c[1] * 1.7 * k + 20, c[2] * 1.7 * k + 20); }
 function drawIcon(g, x, y, w, h, selected) {
-    const cov = selected ? coverFor(g) : (settings.covers && g.id in coverCache ? coverCache[g.id] : null);
+    const cov = coverFor(g, true);
     if (cov) {
-        try { cov.width = w * KX; cov.height = h * KY; cov.draw(x * KX, y * KY); } catch (e) { coverCache[g.id] = null; }
+        try { cov.width = w * KX; cov.height = h * KY; cov.draw(x * KX, y * KY); } catch (e) {}
     } else {
         rrect(x, y, w, h, 7, iconColor(g, selected ? 1 : 0.8));
         box(x, y + h - 4, w, 4, col(0, 0, 0, 50));
@@ -1138,7 +1150,7 @@ function syncCovers(manual) {
     if (!todo.length) { if (manual) toastMsg("Todas as capas disponiveis ja estao no pendrive"); return; }
     startJob("Baixando capas", todo.map(g => () => {
         httpFile(RAW + "console/covers/" + g.id + "_COV.jpg", g.root + ":/ART/" + g.id + "_COV.jpg");
-        delete coverCache[g.id];
+        if (coverCache[g.id] === null) delete coverCache[g.id];
         return g.title;
     }), () => { toastMsg(todo.length + " capas novas no pendrive"); log("info", "capas baixadas", { qtd: todo.length }); });
 }
