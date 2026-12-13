@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "4.3";
+const VERSION = "4.4";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -1181,8 +1181,8 @@ function tryVideo(idx) {
 }
 function videoAtBoot() {
     setupScale();
-    if (globalThis.VIDEO_NOW !== undefined && (globalThis.VIDEO_NOW | 0) !== (settings.video | 0)) { settings.video = globalThis.VIDEO_NOW | 0; }
-    delete settings.video_pending; saveSettings();
+    // nao confirma o modo por conta propria: quem confirma e o X na tela do iniciador
+    // (antes o app gravava o modo novo e ele nunca mais voltava sozinho para 480i)
 }
 
 // =====================================================================
@@ -1536,9 +1536,20 @@ function drawSaver() {
     printC(x + 80, y, clockText(), 1.6, col(255, 255, 255, 70));
     printC(x + 80, y + 52, "Aperte qualquer botao", 0.45, col(200, 200, 200, 40 + 20 * Math.sin(k * 6.28)));
 }
+let panicT = 0;
 while (true) {
     pad.update();
     t++;
+    // emergencia: segurar SELECT + START por 2 s volta para 480i e reabre (para imagem quebrada)
+    try {
+        if (pad.pressed(Pads.SELECT) && pad.pressed(Pads.START)) panicT++; else panicT = 0;
+        if (panicT === 120) {
+            settings.video = 0; delete settings.video_pending; saveSettings();
+            try { writeText(DIR + "video_boot.txt", "ok\n"); } catch (e) {}
+            log("warn", "SELECT+START: voltando para 480i");
+            restartApp();
+        }
+    } catch (e) {}
     let hints = "";
     // protetor de tela depois de 5 minutos parado (protege a TV)
     let anyBtn = false;
