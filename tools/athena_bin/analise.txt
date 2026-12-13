@@ -1,0 +1,302 @@
+== arquivos
+a5c56a648ed4188d6bc9fd4c9090ad61a5f26c08603a30d94652eacf288fff84  at/AthenaEnv/athena.elf
+1bf5556ab07f9886f08e9923ec710faf9cbb44eec0aff707b54bea4f704eaeac  at/AthenaEnv/athena_pkd.elf
+-rwxr-xr-x    1 root     root       5464308 Aug  1 17:49 at/AthenaEnv/athena.elf
+-rw-r--r--    1 root     root       1809076 Aug  1 17:49 at/AthenaEnv/athena_pkd.elf
+== sha do mc/athena.elf (o do usuario)
+1bf5556ab07f9886f08e9923ec710faf9cbb44eec0aff707b54bea4f704eaeac  repo/console/mc/athena.elf
+== nao compactado: at/AthenaEnv/athena.elf
+ELF Header:
+  Magic:   7f 45 4c 46 01 01 01 00 01 00 00 00 00 00 00 00 
+  Class:                             ELF32
+  Data:                              2's complement, little endian
+  Version:                           1 (current)
+  OS/ABI:                            UNIX - System V
+  ABI Version:                       1
+  Type:                              EXEC (Executable file)
+  Machine:                           MIPS R3000
+  Version:                           0x1
+  Entry point address:               0x107f18
+  Start of program headers:          52 (bytes into file)
+  Start of section headers:          5462668 (bytes into file)
+  Flags:                             0x20920025, noreorder, cpic, abi2, 5900, mips3
+  Size of this header:               52 (bytes)
+  Size of program headers:           32 (bytes)
+  Number of program headers:         2
+  Size of section headers:           40 (bytes)
+  Number of section headers:         41
+  Section header string table index: 40
+
+Program Headers:
+  Type           Offset   VirtAddr   PhysAddr   FileSiz MemSiz  Flg Align
+  ABIFLAGS       0x4e93e0 0x005e9360 0x005e9360 0x00018 0x00018 R   0x8
+  LOAD           0x000080 0x00100000 0x00100000 0x4f3a88 0x5eb4fd RWE 0x80
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .MIPS.abiflags 
+   01     .text .vutext .ctors .dtors .data .rodata .MIPS.abiflags .eh_frame .gcc_except_table._ZN9__gnu_cxx7__mutexD2Ev .gcc_except_table._ZN9__gnu_cxx18__exchange_and_addEPVii .gcc_except_table._ZN12_GLOBAL__N_14poolD2Ev .gcc_except_table._ZN12_GLOBAL__N_14pool4freeEPv.constprop.0 .gcc_except_table._ZN12_GLOBAL__N_14pool8allocateEj.constprop.0 .gcc_except_table._GLOBAL__sub_I__ZN9__gnu_cxx9__freeresEv .gcc_except_table._ZN17__eh_globals_initD2Ev .gcc_except_table.__cxa_get_globals_fast .gcc_except_table.__cxa_get_globals .gcc_except_table.__gxx_personality_v0 .gcc_except_table.__cxa_call_unexpected .gcc_except_table._ZN10__cxxabiv111__terminateEPFvvE .gcc_except_table._ZSt13set_terminatePFvvE .gcc_except_table._ZSt13get_terminatev .gcc_except_table._ZSt14set_unexpectedPFvvE .gcc_except_table._ZSt14get_unexpectedv .gcc_except_table.__cxa_guard_acquire .gcc_except_table.__cxa_guard_abort .gcc_except_table.__cxa_guard_release .gcc_except_table._ZSt15set_new_handlerPFvvE .gcc_except_table._ZSt15get_new_handlerv .gcc_except_table._ZN9__gnu_cxx27__verbose_terminate_handlerEv .gcc_except_table .rel.dyn .sdata .bss 
+
+at/AthenaEnv/athena.elf:     file format elf32-nlittlemips
+
+
+Disassembly of section .text:
+
+00112000 <.text+0x12000>:
+  112000:	24e70010 	addiu	a3,a3,16
+  112004:	8c480590 	lw	a4,1424(v0)
+  112008:	acc7000c 	sw	a3,12(a2)
+  11200c:	8d06000c 	lw	a2,12(a4)
+  112010:	73233b89 	pcpyld	a3,t9,v1
+  112014:	7cc70000 	sq	a3,0(a2)
+  112018:	8d07000c 	lw	a3,12(a4)
+  11201c:	24e70010 	addiu	a3,a3,16
+  112020:	8c460590 	lw	a2,1424(v0)
+  112024:	ad07000c 	sw	a3,12(a4)
+  112028:	8cc8000c 	lw	a4,12(a2)
+  11202c:	706d3b89 	pcpyld	a3,v1,t1
+  112030:	7d070000 	sq	a3,0(a4)
+  112034:	8cc7000c 	lw	a3,12(a2)
+  112038:	24e70010 	addiu	a3,a3,16
+  11203c:	8c5e0590 	lw	s8,1424(v0)
+  112040:	acc7000c 	sw	a3,12(a2)
+  112044:	8fc6000c 	lw	a2,12(s8)
+  112048:	706c3b89 	pcpyld	a3,v1,t0
+  11204c:	7cc70000 	sq	a3,0(a2)
+  112050:	8fc7000c 	lw	a3,12(s8)
+  112054:	0009403c 	dsll32	a4,a5,0x0
+  112058:	24e70010 	addiu	a3,a3,16
+  11205c:	8c460590 	lw	a2,1424(v0)
+  112060:	afc7000c 	sw	a3,12(s8)
+  112064:	010e4025 	or	a4,a4,t2
+  112068:	8cde000c 	lw	s8,12(a2)
+  11206c:	70683b89 	pcpyld	a3,v1,a4
+  112070:	7fc70000 	sq	a3,0(s8)
+  112074:	8cc7000c 	lw	a3,12(a2)
+  112078:	00b8282d 	daddu	a1,a1,t8
+  11207c:	24e70010 	addiu	a3,a3,16
+  112080:	25290400 	addiu	a5,a5,1024
+  112084:	acc7000c 	sw	a3,12(a2)
+  112088:	16c5ffbb 	bne	s6,a1,0x111f78
+  11208c:	00000000 	nop
+  112090:	8fa50008 	lw	a1,8(sp)
+  112094:	66f70001 	daddiu	s7,s7,1
+  112098:	0285a021 	addu	s4,s4,a1
+  11209c:	dfa50000 	ld	a1,0(sp)
+  1120a0:	14b7ffb1 	bne	a1,s7,0x111f68
+  1120a4:	00000000 	nop
+  1120a8:	dfbe0058 	ld	s8,88(sp)
+  1120ac:	dfb70050 	ld	s7,80(sp)
+  1120b0:	dfb60048 	ld	s6,72(sp)
+  1120b4:	dfb50040 	ld	s5,64(sp)
+  1120b8:	dfb40038 	ld	s4,56(sp)
+  1120bc:	dfb30030 	ld	s3,48(sp)
+  1120c0:	dfb20028 	ld	s2,40(sp)
+  1120c4:	dfb10020 	ld	s1,32(sp)
+  1120c8:	dfb00018 	ld	s0,24(sp)
+  1120cc:	03e00008 	jr	ra
+  1120d0:	27bd0060 	addiu	sp,sp,96
+  1120d4:	03e00008 	jr	ra
+  1120d8:	00000000 	nop
+  1120dc:	00001025 	move	v0,zero
+  1120e0:	64430001 	daddiu	v1,v0,1
+  1120e4:	dfa40000 	ld	a0,0(sp)
+  1120e8:	1083ffef 	beq	a0,v1,0x1120a8
+  1120ec:	64420002 	daddiu	v0,v0,2
+  1120f0:	1482fffb 	bne	a0,v0,0x1120e0
+  1120f4:	00000000 	nop
+  1120f8:	1000ffeb 	b	0x1120a8
+  1120fc:	00000000 	nop
+  112100:	27bdffe0 	addiu	sp,sp,-32
+  112104:	afa40000 	sw	a0,0(sp)
+  112108:	ffbf0018 	sd	ra,24(sp)
+  11210c:	0c12820a 	jal	0x4a0828
+  112110:	00000000 	nop
+  112114:	24020005 	li	v0,5
+  112118:	8fa40000 	lw	a0,0(sp)
+  11211c:	10820008 	beq	a0,v0,0x112140
+  112120:	00000000 	nop
+  112124:	0000000f 	sync
+  112128:	42000038 	ei
+  11212c:	dfbf0018 	ld	ra,24(sp)
+  112130:	00001025 	move	v0,zero
+  112134:	03e00008 	jr	ra
+  112138:	27bd0020 	addiu	sp,sp,32
+  11213c:	00000000 	nop
+  112140:	3c02004b 	lui	v0,0x4b
+  112144:	3c030069 	lui	v1,0x69
+  112148:	8c44e4a4 	lw	a0,-7004(v0)
+  11214c:	24630598 	addiu	v1,v1,1432
+  112150:	8c820000 	lw	v0,0(a0)
+  112154:	3405ffff 	li	a1,0xffff
+  112158:	00021080 	sll	v0,v0,0x2
+  11215c:	ac850000 	sw	a1,0(a0)
+  112160:	00431021 	addu	v0,v0,v1
+  112164:	8c430000 	lw	v1,0(v0)
+  112168:	10600027 	beqz	v1,0x112208
+  11216c:	00000000 	nop
+  112170:	8c67001c 	lw	a3,28(v1)
+  112174:	04e0002e 	bltz	a3,0x112230
+  112178:	ac400000 	sw	zero,0(v0)
+  11217c:	8c620018 	lw	v0,24(v1)
+  112180:	0440003f 	bltz	v0,0x112280
+  112184:	00000000 	nop
+  112188:	3c030069 	lui	v1,0x69
+  11218c:	3c047000 	lui	a0,0x7000
+  112190:	8c620590 	lw	v0,1424(v1)
+  112194:	00003025 	move	a2,zero
+  112198:	8c45000c 	lw	a1,12(v0)
+  11219c:	64840002 	daddiu	a0,a0,2
+  1121a0:	70c43b89 	pcpyld	a3,a2,a0
+  1121a4:	7ca70000 	sq	a3,0(a1)
+  1121a8:	8c45000c 	lw	a1,12(v0)
+  1121ac:	2408000e 	li	a4,14
+  1121b0:	24a50010 	addiu	a1,a1,16
+  1121b4:	8c640590 	lw	a0,1424(v1)
+  1121b8:	ac45000c 	sw	a1,12(v0)
+  1121bc:	24020001 	li	v0,1
+  1121c0:	0002173c 	dsll32	v0,v0,0x1c
+  1121c4:	8c85000c 	lw	a1,12(a0)
+  1121c8:	34428001 	ori	v0,v0,0x8001
+  1121cc:	71023b89 	pcpyld	a3,a4,v0
+  1121d0:	7ca70000 	sq	a3,0(a1)
+  1121d4:	8c85000c 	lw	a1,12(a0)
+  1121d8:	24a50010 	addiu	a1,a1,16
+  1121dc:	8c620590 	lw	v0,1424(v1)
+  1121e0:	ac85000c 	sw	a1,12(a0)
+  1121e4:	2405003f 	li	a1,63
+  1121e8:	8c44000c 	lw	a0,12(v0)
+  1121ec:	70a63b89 	pcpyld	a3,a1,a2
+  1121f0:	7c870000 	sq	a3,0(a0)
+  1121f4:	8c45000c 	lw	a1,12(v0)
+  1121f8:	24a50010 	addiu	a1,a1,16
+  1121fc:	8c640590 	lw	a0,1424(v1)
+  112200:	0c044c8c 	jal	0x113230
+  112204:	ac45000c 	sw	a1,12(v0)
+  112208:	3c031000 	lui	v1,0x1000
+  11220c:	90623c10 	lbu	v0,15376(v1)
+  112210:	34420008 	ori	v0,v0,0x8
+  112214:	a0623c10 	sb	v0,15376(v1)
+  112218:	0000000f 	sync
+  11221c:	42000038 	ei
+  112220:	dfbf0018 	ld	ra,24(sp)
+  112224:	00001025 	move	v0,zero
+  112228:	03e00008 	jr	ra
+  11222c:	27bd0020 	addiu	sp,sp,32
+  112230:	3c027fff 	lui	v0,0x7fff
+  112234:	90640008 	lbu	a0,8(v1)
+  112238:	3442ffff 	ori	v0,v0,0xffff
+  11223c:	24050013 	li	a1,19
+  112240:	00e23824 	and	a3,a3,v0
+  112244:	10850028 	beq	a0,a1,0x1122e8
+  112248:	ac67001c 	sw	a3,28(v1)
+  11224c:	24020014 	li	v0,20
+  112250:	1482ffca 	bne	a0,v0,0x11217c
+  112254:	00000000 	nop
+  112258:	240a0001 	li	a6,1
+  11225c:	24090001 	li	a5,1
+  112260:	90680009 	lbu	a4,9(v1)
+  112264:	24060002 	li	a2,2
+  112268:	24050008 	li	a1,8
+  11226c:	8c640014 	lw	a0,20(v1)
+  112270:	0c0446f8 	jal	0x111be0
+  112274:	afa30000 	sw	v1,0(sp)
+  112278:	1000ffc0 	b	0x11217c
+  11227c:	8fa30000 	lw	v1,0(sp)
+  112280:	3c057fff 	lui	a1,0x7fff
+  112284:	00602025 	move	a0,v1
+  112288:	34a5ffff 	ori	a1,a1,0xffff
+  11228c:	afa30000 	sw	v1,0(sp)
+  112290:	00451024 	and	v0,v0,a1
+  112294:	0c046300 	jal	0x118c00
+  112298:	ac620018 	sw	v0,24(v1)
+  11229c:	8fa30000 	lw	v1,0(sp)
+  1122a0:	90620027 	lbu	v0,39(v1)
+  1122a4:	8c640010 	lw	a0,16(v1)
+  1122a8:	8c650000 	lw	a1,0(v1)
+  1122ac:	8c660004 	lw	a2,4(v1)
+  1122b0:	8c670018 	lw	a3,24(v1)
+  1122b4:	90680008 	lbu	a4,8(v1)
+  1122b8:	14400007 	bnez	v0,0x1122d8
+  1122bc:	8c69000c 	lw	a5,12(v1)
+  1122c0:	8c6a0014 	lw	a6,20(v1)
+  1122c4:	000a502b 	sltu	a6,zero,a6
+  1122c8:	0c0446f8 	jal	0x111be0
+  1122cc:	000a5040 	sll	a6,a6,0x1
+  1122d0:	1000ffad 	b	0x112188
+  1122d4:	00000000 	nop
+  1122d8:	0c0447aa 	jal	0x111ea8
+  1122dc:	00000000 	nop
+  1122e0:	1000ffa9 	b	0x112188
+  1122e4:	00000000 	nop
+  1122e8:	240a0001 	li	a6,1
+  1122ec:	24090001 	li	a5,1
+  1122f0:	90680009 	lbu	a4,9(v1)
+  1122f4:	24060010 	li	a2,16
+  1122f8:	1000ffdc 	b	0x11226c
+  1122fc:	24050010 	li	a1,16
+  112300:	27bdffe0 	addiu	sp,sp,-32
+  112304:	ffbf0018 	sd	ra,24(sp)
+  112308:	0c12820a 	jal	0x4a0828
+  11230c:	afa40000 	sw	a0,0(sp)
+  112310:	8fa50000 	lw	a1,0(sp)
+  112314:	2406ffff 	li	a2,-1
+  112318:	0c1273d0 	jal	0x49cf40
+  11231c:	24040005 	li	a0,5
+  112320:	3c031000 	lui	v1,0x1000
+  112324:	24050002 	li	a1,2
+  112328:	3c06004b 	lui	a2,0x4b
+  11232c:	acc2e4a0 	sw	v0,-7008(a2)
+  112330:	24040005 	li	a0,5
+  112334:	ac653820 	sw	a1,14368(v1)
+  112338:	0c128220 	jal	0x4a0880
+  11233c:	ac653c20 	sw	a1,15392(v1)
+  112340:	dfbf0018 	ld	ra,24(sp)
+  112344:	0812821a 	j	0x4a0868
+  112348:	27bd0020 	addiu	sp,sp,32
+  11234c:	00000000 	nop
+  112350:	27bdfff0 	addiu	sp,sp,-16
+  112354:	ffbf0008 	sd	ra,8(sp)
+  112358:	0c12820a 	jal	0x4a0828
+  11235c:	00000000 	nop
+  112360:	0c12823e 	jal	0x4a08f8
+  112364:	24040005 	li	a0,5
+  112368:	3c02004b 	lui	v0,0x4b
+  11236c:	8c45e4a0 	lw	a1,-7008(v0)
+  112370:	0c1273d8 	jal	0x49cf60
+  112374:	24040005 	li	a0,5
+  112378:	dfbf0008 	ld	ra,8(sp)
+  11237c:	0812821a 	j	0x4a0868
+  112380:	27bd0010 	addiu	sp,sp,16
+  112384:	00000000 	nop
+  112388:	08046300 	j	0x118c00
+  11238c:	00a02025 	move	a0,a1
+  112390:	27bdffe0 	addiu	sp,sp,-32
+  112394:	ffb10010 	sd	s1,16(sp)
+  112398:	3c110069 	lui	s1,0x69
+  11239c:	8e22259c 	lw	v0,9628(s1)
+  1123a0:	ffbf0018 	sd	ra,24(sp)
+  1123a4:	10400015 	beqz	v0,0x1123fc
+  1123a8:	ffb00008 	sd	s0,8(sp)
+  1123ac:	8c43001c 	lw	v1,28(v0)
+  1123b0:	00402025 	move	a0,v0
+  1123b4:	8c500018 	lw	s0,24(v0)
+  1123b8:	10600002 	beqz	v1,0x1123c4
+  1123bc:	00000000 	nop
+  1123c0:	ac700018 	sw	s0,24(v1)
+  1123c4:	1200000b 	beqz	s0,0x1123f4
+  1123c8:	00000000 	nop
+  1123cc:	0c044e08 	jal	0x113820
+  1123d0:	ae03001c 	sw	v1,28(s0)
+  1123d4:	02001025 	move	v0,s0
+  1123d8:	8c43001c 	lw	v1,28(v0)
+  1123dc:	00402025 	move	a0,v0
+  1123e0:	8c500018 	lw	s0,24(v0)
+  1123e4:	1460fff6 	bnez	v1,0x1123c0
+  1123e8:	00000000 	nop
+  1123ec:	1600fff7 	bnez	s0,0x1123cc
+  1123f0:	00000000 	nop
+  1123f4:	0c044e08 	jal	0x113820
+  1123f8:	00402025 	move	a0,v0
+  1123fc:	24040020 	li	a0,32
+== procura 0xffff perto
