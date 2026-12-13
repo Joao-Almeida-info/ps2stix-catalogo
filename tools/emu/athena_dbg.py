@@ -3,7 +3,7 @@
 import sys, os, re
 src = os.path.join(sys.argv[1], "src", "main.c")
 s = open(src).read()
-s = '#include <debug.h>\n#include <unistd.h>\nstatic void etapa(const char *m) { scr_printf("  ATHENA: %s\\n", m); }\n' + s
+s = '#include <debug.h>\n#include <unistd.h>\nstatic void etapa(const char *m) { scr_printf("  ATHENA: %s\\n", m); for (volatile int k = 0; k < 30000000; k++); }\n' + s
 def after(anchor, msg, count=1):
     global s
     assert anchor in s, anchor
