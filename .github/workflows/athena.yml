@@ -1,0 +1,51 @@
+name: AthenaEnv com reinicio automatico
+
+on:
+  push:
+    paths:
+      - tools/athena_patch.py
+      - .github/workflows/athena.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: ghcr.io/ps2homebrew/ps2homebrew:main
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+      - name: Ferramentas
+        run: command -v python3 || apk add --no-cache python3 git || (apt-get update && apt-get install -y python3 git)
+      - name: Baixar AthenaEnv (mesma versao do PS2)
+        run: |
+          git clone https://github.com/DanielSant0s/AthenaEnv.git athena
+          cd athena && git checkout 3594854 && git log --oneline -1
+      - name: Aplicar patch
+        run: python3 repo/tools/athena_patch.py athena
+      - name: Compilar
+        run: |
+          cd athena
+          git config --global --add safe.directory "$PWD"
+          chmod +x build-exports.sh
+          make clean all
+          ls -la bin
+        env:
+          ATHENAENV_SRC: ${{ github.workspace }}/athena/src
+      - name: Salvar athena.elf
+        run: |
+          mkdir -p repo/console/athena
+          cp athena/bin/athena.elf repo/console/athena/athena.elf
+          ls -la repo/console/athena
+          cd repo
+          git config --global --add safe.directory "$PWD"
+          git config user.name "ps2stix-bot"
+          git config user.email "ps2stix-bot@users.noreply.github.com"
+          git add console/athena
+          if git diff --cached --quiet; then echo "nada novo"; exit 0; fi
+          git commit -m "athena.elf com reinicio automatico (compilado pelo GitHub)"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push
