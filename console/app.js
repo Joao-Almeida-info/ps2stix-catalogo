@@ -1,7 +1,8 @@
-// PS2 Console - app (versao 0.1: teste da conexao)
+// PS2 Console - app (versao 0.2: teste da conexao)
 // Este arquivo e atualizado pelo Claude no GitHub; o PS2 baixa sozinho ao abrir.
 
 const pad = Pads.get();
+try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {} // sem isso o Athena novo nao mostra desenhos 2D
 let font;
 try { font = new Font("default"); } catch (e) { font = new Font("fonts/Karla-Regular.ttf"); }
 
@@ -10,7 +11,7 @@ const info = {
     ip: (Network.getConfig() || {}).ip || null
 };
 try { info.temp = System.getTemperature(); } catch (e) {}
-remoteLog("info", "app 0.1 aberto", info);
+remoteLog("info", "app 0.2 aberto", info);
 
 let presses = 0;
 while (true) {
