@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "5.5";
+const VERSION = "5.6";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -956,7 +956,7 @@ function settingsItems() {
     return [
         { label: "Apelido", desc: "Aparece no topo, ao lado do relogio", value: settings.nick, act: () => openKeyboard("Apelido", settings.nick, v => { settings.nick = v || settings.nick; saveSettings(); }) },
         { label: "Temperatura", desc: "Painel com a temperatura agora e dos ultimos 4 minutos", value: tempOk ? (tempNow !== null ? tempNow.toFixed(1) + " C" : "ver") : "indisponivel", act: () => { overlay = { kind: "temp", anim: 0 }; } },
-        { label: "Athena corrigido (teste)", desc: "Seu Athena oficial com a trava da tela azul (2 instrucoes). Se travar: no celular, volte o athena_orig.elf", value: settings.athenaInstalled === "oficial-0801+fila-partes" ? "Instalado" : "Instalar", act: () => deferNet("athena") },
+        { label: "Athena corrigido (teste)", desc: "Seu Athena oficial com a trava da tela azul (2 instrucoes). Se travar: no celular, volte o athena_orig.elf", value: settings.athenaInstalled === "oficial-0801+fila-partes" ? "Instalado" : "Instalar", act: () => toastMsg("Athena corrigido pausado: estou ajustando") },
         { label: "Saida de video (experimental)", desc: "1080i agora como o OPL (1 buffer, 16 bits). Se sumir a imagem, espere 10 s: volta sozinho para 480i", value: VIDEO_NAMES[settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0)] + (settings.video_pending !== undefined ? " (reiniciar)" : ""), act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo(VIDEO_CYCLE[(VIDEO_CYCLE.indexOf(cur) + 1) % VIDEO_CYCLE.length]); } },
         { label: "Formato da TV", desc: "16:9 deixa quadrados certinhos em TV widescreen", value: settings.wide ? "16:9 (widescreen)" : "4:3", act: () => { settings.wide = !settings.wide; saveSettings(); } },
         { label: "Tema de cor", desc: "Cor de fundo e de destaque", value: THEMES[settings.theme].name, act: () => { settings.theme = (settings.theme + 1) % THEMES.length; saveSettings(); } },
@@ -1554,6 +1554,7 @@ function bootScreen(msg, sub) {
 const ATHENA_BASE = "http://raw.githack.com/" + REPO + "/cdc4263b93986190f2ff002d4dd70f49680527f5/";
 const ATHENA_INFO = { size: 5464308, commit: "oficial-0801+fila-partes" };
 (function autoInstallAthena() {
+    return; // desligado: o Athena com a trava parece congelar logo ao abrir
     const info = ATHENA_INFO;
     if (!info || !info.size || settings.athenaInstalled === info.commit) return;
     if (settings.athenaFailFor !== info.commit) { settings.athenaFailFor = info.commit; settings.athenaFail = 0; }
