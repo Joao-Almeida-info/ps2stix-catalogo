@@ -2,7 +2,7 @@
 // Liga a rede, baixa a versao mais nova do GitHub, manda logs pro Supabase e roda o app.
 // Este arquivo quase nunca muda: o resto se atualiza sozinho.
 
-const BOOT_VERSION = "3.5";
+const BOOT_VERSION = "3.6";
 
 // A versao nova do Athena nao tem mais System.boot_path: usamos a pasta atual
 function findAppDir() {
@@ -381,7 +381,7 @@ try {
             APP_VERSION = update();
             // versao nova baixada: reabre do zero em vez de rodar logo apos tanta internet
             // (rodar na mesma abertura costumava travar)
-            if (APP_VERSION !== before && readText(APP_DIR + "fresh.txt") !== APP_VERSION + "\n") {
+            if (false) { // reabrir sozinho depois de atualizar travava neste PS2: desligado
                 writeText(APP_DIR + "fresh.txt", APP_VERSION + "\n");
                 show("Atualizado para " + APP_VERSION + "! Reabrindo...");
                 try { Network.deinit(); } catch (x) {}
