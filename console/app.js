@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "5.0";
+const VERSION = "5.1";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -1513,6 +1513,7 @@ function bootScreen(msg, sub) {
     } catch (e) {}
 }
 (function autoInstallAthena() {
+    return; // pausado: baixar 5,4 MB de uma vez estourou a memoria do PS2
     let info;
     try { info = JSON.parse(httpText(RAW + "console/athena/info.json")); } catch (e) { return; }
     if (!info || !info.size || settings.athenaInstalled === info.commit) return;
