@@ -11,12 +11,22 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "2.7";
+const VERSION = "2.8";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
 
-function log(level, msg, data) { try { remoteLog(level, msg, data); } catch (e) {} }
+// Depois que a tela comeca, nada de internet: os registros vao para um arquivo no pendrive
+// e sao enviados na proxima abertura (antes da tela). Rede no meio da tela pode derrubar o PS2.
+let logOffline = false;
+function log(level, msg, data) {
+    if (!logOffline) { try { remoteLog(level, msg, data); } catch (e) {} return; }
+    try {
+        const f = std.open(DIR + "pending_logs.txt", "a");
+        if (f) { f.puts(JSON.stringify({ l: level, m: msg, d: data === undefined ? null : data, t: Date.now() }) + "\n"); f.close(); }
+    } catch (e) {}
+}
+
 log("info", VERSION + ": inicio");
 
 // =====================================================================
@@ -59,6 +69,15 @@ function cwd() {
     return "mass0:/APPS/PS2Console/";
 }
 const DIR = cwd();
+(function flushPendingLogs() {
+    let txt = "";
+    try { txt = readText(DIR + "pending_logs.txt") || ""; } catch (e) {}
+    if (!txt) return;
+    const lines = txt.split("\n").filter(x => x).slice(-25);
+    try { remoteLog("info", "registros da ultima sessao", { linhas: lines.length }); } catch (e) {}
+    lines.forEach(l => { try { const o = JSON.parse(l); remoteLog(o.l, "[antes] " + o.m, o.d); } catch (e) {} });
+    try { const f = std.open(DIR + "pending_logs.txt", "w"); if (f) f.close(); } catch (e) {}
+})();
 function readText(path) {
     let f = null;
     try { f = std.open(path, "r"); } catch (e) { return null; }
@@ -1319,6 +1338,7 @@ else if (!hasNeutrino()) toastMsg("Dica: Ajustes > Instalar Neutrino abre jogos 
 // laco principal
 // =====================================================================
 log("info", VERSION + ": entrando no laco");
+logOffline = true;
 let idle = 0, saver = false, tabLogPending = 0;
 function drawSaver() {
     Screen.clear(col(0, 0, 0));
