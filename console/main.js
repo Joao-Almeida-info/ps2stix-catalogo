@@ -2,7 +2,7 @@
 // Liga a rede, baixa a versao mais nova do GitHub, manda logs pro Supabase e roda o app.
 // Este arquivo quase nunca muda: o resto se atualiza sozinho.
 
-const BOOT_VERSION = "2.4";
+const BOOT_VERSION = "2.5";
 
 // A versao nova do Athena nao tem mais System.boot_path: usamos a pasta atual
 function findAppDir() {
@@ -177,10 +177,31 @@ function selfUpdate(cmd) {
     if (check.length === got.text.length) show("Iniciador " + cmd.boot + " instalado (vale na proxima abertura)");
 }
 
+// ---- protecao contra travamento: se uma versao travar, volta para a anterior sozinho ----
+const STATE = APP_DIR + "state.txt", BAD = APP_DIR + "bad.txt";
+function badList() { return (readText(BAD) || "").split("\n").map(x => x.trim()).filter(x => x); }
+function isBad(v) { return badList().indexOf(String(v)) >= 0; }
+function checkLastRun() {
+    const st = (readText(STATE) || "").trim();
+    if (st.indexOf("starting:") !== 0) return;
+    const ver = st.substring(9);
+    if (!isBad(ver)) writeText(BAD, (readText(BAD) || "") + ver + "\n");
+    const prev = readText(APP_DIR + "app_prev.js");
+    const prevVer = (readText(APP_DIR + "prev_version.txt") || "").trim();
+    remoteLog("warn", "versao " + ver + " travou na ultima vez; voltando para " + (prevVer || "?"), { temBackup: !!prev });
+    show("A versao " + ver + " travou. Voltando para " + (prevVer || "a anterior") + ".");
+    if (prev && prevVer && prevVer !== ver) {
+        writeText(APP_DIR + "app.js", prev);
+        writeText(APP_DIR + "version.txt", prevVer + "\n");
+    }
+    writeText(STATE, "ok:fallback\n");
+}
+
 function update() {
     // 1) canal de comando (ntfy, sem cache)  2) espelhos do GitHub. Fica com a versao mais nova.
     let best = null, errs = [];
     const consider = (v, from) => {
+        if (v && v.version && isBad(v.version)) { errs.push("versao " + v.version + " marcada como problema"); return; }
         if (v && v.version && (!best || verNum(v.version) > verNum(best.info.version))) best = { info: v, from: from };
     };
     // le o canal de comando: procura "v0.4-<commit>-boot2.2" em qualquer linha da resposta
@@ -222,6 +243,9 @@ function update() {
         return localVer;
     }
     show("Atualizando " + localVer + " -> " + remote.version);
+    // guarda a versao atual como reserva (caso a nova trave)
+    const cur = readText(APP_DIR + "app.js");
+    if (cur) { writeText(APP_DIR + "app_prev.js", cur); writeText(APP_DIR + "prev_version.txt", localVer + "\n"); }
 
     // baixa pelo endereco do commit (nunca fica velho), com a branch como reserva
     remote.files.forEach(name => {
@@ -271,6 +295,8 @@ try {
         show("Sem rede: " + e + " (rodando versao local)");
     }
 
+    try { checkLastRun(); } catch (e) { remoteLog("warn", "checkLastRun: " + e); }
+
     const lv = readText(APP_DIR + "version.txt");
     APP_VERSION = lv ? lv.trim() : "0";
 
@@ -287,6 +313,9 @@ try {
 
     try {
         show("Abrindo versao " + APP_VERSION + "...");
+        writeText(STATE, "starting:" + APP_VERSION + "\n");
+        // o app chama isto depois de alguns segundos rodando bem
+        globalThis.markHealthy = function () { writeText(STATE, "ok:" + APP_VERSION + "\n"); };
         std.loadScript(APP_DIR + "app.js");
     } catch (e) {
         const msg = String(e) + (e && e.stack ? "\n" + e.stack : "");
