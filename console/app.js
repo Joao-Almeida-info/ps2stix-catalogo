@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "1.8";
+const VERSION = "1.9";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -29,9 +29,9 @@ function ease(t) { return 1 - Math.pow(1 - clamp(t, 0, 1), 3); }
 // escala da tela: tudo e desenhado em 640x448 e ampliado para 720p/1080i
 let KX = 1, KY = 1;
 function textW(s, scale) {
-    try { ui.scale = scale * KY; return ui.getTextSize(String(s)).width / KX; } catch (e) { return String(s).length * 9 * scale; }
+    try { ui.scale = Math.max(scale, 0.5) * KY; return ui.getTextSize(String(s)).width / KX; } catch (e) { return String(s).length * 9 * scale; }
 }
-function print(x, y, s, scale, c) { ui.scale = scale * KY; ui.color = c; ui.print(x * KX, y * KY, String(s)); }
+function print(x, y, s, scale, c) { scale = Math.max(scale, 0.5); ui.scale = scale * KY; ui.color = c; ui.print(x * KX, y * KY, String(s)); }
 function printC(cx, y, s, scale, c) { print(cx - textW(s, scale) / 2, y, s, scale, c); }
 function printR(rx, y, s, scale, c) { print(rx - textW(s, scale), y, s, scale, c); }
 function cut(s, n) { s = String(s); return s.length > n ? s.substring(0, n - 3) + "..." : s; }
@@ -491,25 +491,9 @@ function openKeyboard(title, value, done) { overlay = { kind: "osk", title: titl
 // formato da TV: em 16:9 a TV estica a imagem, entao encolhemos as formas na horizontal
 function SX() { return settings.wide ? 0.75 : 1; }
 // circulo feito com faixas de retangulo (o Draw.circle travou o seu PS2 na 1.4/1.5)
-function circle(x, y, r, c) {
-    const n = r > 12 ? 7 : 4;
-    for (let i = 0; i < n; i++) {
-        const y0 = -r + (2 * r) * i / n, y1 = -r + (2 * r) * (i + 1) / n;
-        const ym = Math.abs((y0 + y1) / 2);
-        const hw = Math.sqrt(Math.max(0, r * r - ym * ym));
-        box(x - hw, y + y0, hw * 2, y1 - y0 + 0.5, c);
-    }
-}
-// retangulo arredondado (so para cores opacas: sobreposicao escurece as transparentes)
-function rrect(x, y, w, h, r, c) {
-    r = Math.min(r, w / 2, h / 2);
-    if (r < 2) { box(x, y, w, h, c); return; }
-    box(x + r, y, w - 2 * r, h, c);
-    box(x, y + r, r, h - 2 * r, c);
-    box(x + w - r, y + r, r, h - 2 * r, c);
-    circle(x + r, y + r, r, c); circle(x + w - r, y + r, r, c);
-    circle(x + r, y + h - r, r, c); circle(x + w - r, y + h - r, r, c);
-}
+// formas retas e limpas (circulos feitos de retangulo ficavam serrilhados na TV)
+function circle(x, y, r, c) { box(x - r, y - r, r * 2, r * 2, c); }
+function rrect(x, y, w, h, r, c) { box(x, y, w, h, c); }
 // particulas de luz (bokeh) estilo PS5
 const bokeh = [];
 for (let i = 0; i < 12; i++) bokeh.push({ x: Math.random() * W, y: 40 + Math.random() * 300, r: 18 + Math.random() * 60, vx: (Math.random() - 0.5) * 0.25, vy: (Math.random() - 0.5) * 0.12, a: 5 + Math.random() * 9 });
@@ -519,12 +503,12 @@ function drawBackground() {
     if (tab === 0 && games[sel]) { const g = games[sel].rgb; target = [(g[0] * 1.2 + target[0]) / 2, (g[1] * 1.2 + target[1]) / 2, (g[2] * 1.2 + target[2]) / 2]; }
     for (let i = 0; i < 3; i++) bg[i] = lerp(bg[i], target[i], animK(0.04));
     // degrade vertical: claro em cima, quase preto embaixo
-    const bands = 20, bh = Math.ceil(H / bands);
+    const bands = 56, bh = Math.ceil(H / bands);
     for (let i = 0; i < bands; i++) {
-        const k = 0.75 - (i / bands) * 0.62;
+        const k = 0.62 - Math.pow(i / bands, 1.3) * 0.55;
         box(0, i * bh, W, bh + 1, col(bg[0] * k, bg[1] * k, bg[2] * k));
     }
-    if (settings.anim !== 2) {
+    if (false) {
         bokeh.forEach(b => {
             b.x += b.vx; b.y += b.vy;
             if (b.x < -80) b.x = W + 60; if (b.x > W + 80) b.x = -60;
@@ -536,10 +520,9 @@ function drawBackground() {
     box(0, 0, W, 2, col(255, 255, 255, 25));
 }
 function drawAvatar(x, y, r) {
-    circle(x, y, r + 2, col(255, 255, 255, 110));
     const a = accent();
-    circle(x, y, r, col(a[0] * 1.6 + 30, a[1] * 1.6 + 30, a[2] * 1.6 + 30));
-    printC(x, y - 8, (settings.nick[0] || "?").toUpperCase(), 0.62, col(255, 255, 255, 128));
+    box(x - r, y - r, r * 2, r * 2, col(a[0] * 1.6 + 40, a[1] * 1.6 + 40, a[2] * 1.6 + 40));
+    printC(x, y - 9, (settings.nick[0] || "?").toUpperCase(), 0.6, col(255, 255, 255, 128));
 }
 let clockOffset = null;   // diferenca entre a hora da internet e o relogio do PS2
 function nowDate() {
@@ -581,7 +564,7 @@ function drawHints(text) {
         toastT--;
         const a = Math.min(128, toastT * 4);
         const w = textW(toast, 0.56) + 40;
-        const y = 54 - (1 - ease(Math.min(1, (200 - toastT) / 15))) * 30;
+        const y = H - 60 + (1 - ease(Math.min(1, (200 - toastT) / 15))) * 30;
         box(W - w - 16, y, w, 30, col(10, 12, 20, a * 0.85));
         box(W - w - 16, y, 3, 30, aLight(a));
         print(W - w + 2, y + 7, toast, 0.56, col(255, 255, 255, a));
@@ -600,9 +583,8 @@ function drawIcon(g, x, y, w, h, selected) {
         try { cov.width = w * KX; cov.height = h * KY; cov.draw(x * KX, y * KY); } catch (e) { coverCache[g.id] = null; }
     } else {
         rrect(x, y, w, h, 7, iconColor(g, selected ? 1 : 0.8));
-        box(x + 4, y + h * 0.66, w - 8, h * 0.3, col(0, 0, 0, 40));
+        box(x, y + h - 4, w, 4, col(0, 0, 0, 50));
         printC(x + w / 2, y + h * 0.2, g.ini, (selected ? 1.25 : 0.85), col(255, 255, 255, 120));
-        print(x + 6, y + h - 16, g.kind, selected ? 0.4 : 0.32, col(255, 255, 255, 85));
     }
     if (gd(g).fav) circle(x + w - 9, y + 9, 5, col(255, 210, 80));
 }
@@ -619,10 +601,10 @@ function drawGameRow(introE) {
         const near = clamp(1 - Math.abs(i - pos), 0, 1);
         const size = ICON + (BIG - ICON) * near;
         const w = size * sx;
-        const y = ROW_Y + (BIG - size) / 2 * 0.2;
+        const y = ROW_Y + (BIG - size) / 2;
         if (x + w > -10) {
             if (i === sel) {
-                box(x - 3, y - 3, w + 6, size + 6, col(255, 255, 255, 40 + Math.sin(t / 12) * 25));
+                frame(x, y, w, size, 2, col(255, 255, 255, 110 + Math.sin(t / 12) * 18));
                 drawIcon(games[i], x, y, w, size, true);
                 const ta = 128 * ease(titleFade);
                 print(x + w + 14, y + size / 2 - 12, cut(g.title, 26), 0.62, col(255, 255, 255, ta));
@@ -645,8 +627,8 @@ function drawHero(introE) {
     const by = 262 + yo;
     rrect(ROW_X + 4, by, 150 * SX() + 30, 38, 19, col(255, 255, 255, a));
     printC(ROW_X + 4 + (150 * SX() + 30) / 2, by + 9, "Jogar", 0.72, col(15, 15, 20, a));
-    circle(ROW_X + 4 + 150 * SX() + 30 + 30, by + 19, 19, col(255, 255, 255, a * 0.3));
-    printC(ROW_X + 4 + 150 * SX() + 30 + 30, by + 4, "...", 0.8, col(255, 255, 255, a));
+    box(ROW_X + 4 + 150 * SX() + 42, by, 44, 38, col(255, 255, 255, a * 0.22));
+    printC(ROW_X + 4 + 150 * SX() + 64, by + 4, "...", 0.8, col(255, 255, 255, a));
     // cartoes de atividade
     const engine = gameEngineName(g);
     const cards = [
@@ -657,11 +639,10 @@ function drawHero(introE) {
     const cw = (W - 2 * ROW_X - 24) / 3, cy = 320 + yo;
     cards.forEach((c, i) => {
         const cx = ROW_X + i * (cw + 12);
-        box(cx, cy, cw, 86, col(0, 0, 0, a * 0.35));
-        box(cx, cy, cw, 2, col(255, 255, 255, a * 0.25));
-        print(cx + 12, cy + 10, c[0], 0.42, col(200, 200, 200, a * 0.8));
+        box(cx, cy, cw, 86, col(0, 0, 0, a * 0.3));
+        print(cx + 12, cy + 10, c[0], 0.5, col(190, 200, 230, a * 0.85));
         print(cx + 12, cy + 32, cut(c[1], 18), 0.6, col(255, 255, 255, a));
-        print(cx + 12, cy + 60, cut(c[2], 26), 0.4, col(215, 215, 215, a * 0.8));
+        print(cx + 12, cy + 60, cut(c[2], 22), 0.5, col(215, 215, 215, a * 0.75));
     });
 }
 function gameEngineName(g) {
@@ -1088,7 +1069,7 @@ function videoAtBoot() {
 // =====================================================================
 // novidades (mensagens que o Claude publica no ntfy)
 // =====================================================================
-const NEWS_URL = "http://ntfy.sh/ps2console-news-jp-4h8w2x/raw?poll=1&since=30d";
+const NEWS_URL = "http://ntfy.sh/ps2console-news-jp-4h8w2x/raw?poll=1&since=all";
 let news = "";
 function fetchNews() {
     try {
@@ -1099,7 +1080,7 @@ function fetchNews() {
             const dm = /date:\s*([^\r\n]+)/i.exec(String(res.headers || ""));
             if (dm) { const ms = Date.parse(dm[1]); if (!isNaN(ms)) clockOffset = ms - Date.now(); }
         } catch (e) {}
-        const lines = String(res.text || "").split("\n").map(x => x.trim()).filter(x => x && x !== "triggered");
+        const lines = String(res.text || "").split("\n").map(x => x.trim()).filter(x => x && x !== "triggered" && x[0] !== "{");
         if (lines.length) {
             news = lines[lines.length - 1];
             if (settings.lastNews !== news) { settings.lastNews = news; saveSettings(); toastMsg("Novidade: " + cut(news, 40)); }
@@ -1398,7 +1379,7 @@ while (true) {
     drawBackground();
     drawTopBar();
     const slide = (1 - ease(tabAnim)) * 30;
-    if (tab === 0) { drawGames(); hints = "X Jogar  Triang Opcoes  Cima Biblioteca  Quadr. Fav  START Ordem  SELECT Central"; }
+    if (tab === 0) { drawGames(); hints = "X Jogar   Triang Opcoes   Cima Biblioteca   SELECT Central"; }
     else if (tab === 1) { drawList(lists.apps, appItems(), { title: "Apps", empty: "Nenhum app em APPS/" }); hints = "X Abrir  L1/R1 Abas  SELECT Central"; }
     else if (tab === 2) {
         if (store.loaded) drawList(lists.store, storeItems(), { title: "Loja PS2Stix", footer: "Catalogo PS2Stix do seu GitHub" });
