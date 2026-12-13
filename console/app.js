@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "6.0";
+const VERSION = "6.1";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -968,6 +968,7 @@ function loadMedia() {
 function settingsItems() {
     return [
         { label: "Apelido", desc: "Aparece no topo, ao lado do relogio", value: settings.nick, act: () => openKeyboard("Apelido", settings.nick, v => { settings.nick = v || settings.nick; saveSettings(); }) },
+        { label: "Teste de hardware", desc: "Mede processador, memorias, pendrive, memory cards, rede e temperatura", value: "", act: () => { overlay = { kind: "hw", anim: 0, res: runHardwareTest() }; } },
         { label: "Temperatura", desc: "Painel com a temperatura agora e dos ultimos 4 minutos", value: tempOk ? (tempNow !== null ? tempNow.toFixed(1) + " C" : "ver") : "indisponivel", act: () => { overlay = { kind: "temp", anim: 0 }; } },
         { label: "Athena corrigido v2 (teste)", desc: "Pula a interrupcao que da a tela azul. Instala na proxima abertura. Se travar: volte o athena_orig.elf", value: settings.athenaInstalled === ATHENA_INFO.commit ? "Instalado" : "Instalar", act: () => deferNet("athena") },
         { label: "Saida de video (experimental)", desc: "1080i agora como o OPL (1 buffer, 16 bits). Se sumir a imagem, espere 10 s: volta sozinho para 480i", value: VIDEO_NAMES[settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0)] + (settings.video_pending !== undefined ? " (reiniciar)" : ""), act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo(VIDEO_CYCLE[(VIDEO_CYCLE.indexOf(cur) + 1) % VIDEO_CYCLE.length]); } },
@@ -1007,6 +1008,46 @@ function drawPanel(title, w, h, anim) {
     rrect(x + w / 2 - 30, y + 6, 60, 4, 2, aLight(110 * e));
     print(x + 20, y + 16, title, 0.75, col(255, 255, 255, 128 * e));
     return { x: x, y: y, e: e };
+}
+// ---------- teste de hardware (sem internet: so medicoes locais) ----------
+function runHardwareTest() {
+    const R = [];   // [nome, valor, ok(true/false/null)]
+    const add = (n, v, ok) => R.push([n, String(v), ok]);
+    try { const c = System.getCPUInfo(); add("Processador (EE)", "rev " + c.revision + "  cache " + c.ICacheSize + "/" + c.DCacheSize + " KB", true); } catch (e) { add("Processador (EE)", "nao informou", null); }
+    try {
+        const t0 = Date.now(); let n = 0, x = 0;
+        while (Date.now() - t0 < 150) { for (let i = 0; i < 1000; i++) x = (x + i * 7) % 1000003; n += 1000; }
+        const ops = Math.round(n / 150);
+        add("Velocidade do JS", ops + " mil op/s", ops > 300);
+    } catch (e) { add("Velocidade do JS", "erro", false); }
+    try { const m = System.getMemoryStats(); const used = (m.used || 0) / 1048576; add("Memoria principal", used.toFixed(1) + " MB usados de 32 MB", used < 24); } catch (e) { add("Memoria principal", "nao informou", null); }
+    try { const g = System.getGPUInfo(); add("Placa de video (GS)", "id " + g.id + "  rev " + g.revision, true); } catch (e) {}
+    try { const v = Screen.getMemoryStats(Screen.VRAM_USED_TOTAL) / 1048576; add("Memoria de video", v.toFixed(2) + " MB usados de 4 MB", v < 3.5); } catch (e) { add("Memoria de video", "nao informou", null); }
+    try { const avg = frameMs.reduce((a, b) => a + b, 0) / Math.max(1, frameMs.length); const fps = avg > 0 ? 1000 / avg : 0; add("Quadros por segundo", fps.toFixed(0) + " (meta " + (fps30() ? 30 : 60) + ")", fps >= (fps30() ? 25 : 50)); } catch (e) {}
+    try { const tt = System.getTemperature(); add("Temperatura", (Math.round(tt * 10) / 10) + " C", tt < 60); } catch (e) { add("Temperatura", "nao informou", null); }
+    // pendrive: leitura e gravacao
+    try {
+        const src = [DIR + "athena.elf", DIR + "app.js"].find(p => fileSize(p) > 0);
+        const f = std.open(src, "rb"); const buf = new ArrayBuffer(256 * 1024); let rd = 0; const t0 = Date.now();
+        for (let i = 0; i < 4; i++) { const r = f.read(buf, 0, buf.byteLength); if (!r) break; rd += r; }
+        f.close(); const ms = Math.max(1, Date.now() - t0); const mbs = rd / 1048576 / (ms / 1000);
+        add("Pendrive (leitura)", mbs.toFixed(2) + " MB/s", mbs > 0.8);
+    } catch (e) { add("Pendrive (leitura)", "erro: " + e, false); }
+    try {
+        const tmp = DIR + "teste_hw.tmp", buf = new ArrayBuffer(256 * 1024); const t0 = Date.now();
+        const f = std.open(tmp, "wb"); f.write(buf, 0, buf.byteLength); f.close();
+        const ms = Math.max(1, Date.now() - t0); const ok = fileSize(tmp) === buf.byteLength; try { os.remove(tmp); } catch (e) {}
+        const mbs = 0.25 / (ms / 1000);
+        add("Pendrive (gravacao)", ok ? mbs.toFixed(2) + " MB/s" : "falhou", ok && mbs > 0.3);
+    } catch (e) { add("Pendrive (gravacao)", "erro: " + e, false); }
+    for (const port of [0, 1]) {
+        try { const mc = System.getMCInfo(port); if (mc && mc.type) add("Memory card " + (port + 1), Math.round((mc.freemem || 0)) + " KB livres" + (mc.format ? "" : " (sem formatar)"), (mc.freemem || 0) > 500); else add("Memory card " + (port + 1), "vazio", null); } catch (e) { add("Memory card " + (port + 1), "nao leu", null); }
+    }
+    try { const ip = (Network.getConfig() || {}).ip; add("Rede (cabo)", ip ? "IP " + ip : "sem IP", !!ip); } catch (e) { add("Rede (cabo)", "desligada", null); }
+    add("Controle", "respondendo", true);
+    try { writeText(DIR + "diagnostico.txt", R.map(r => (r[2] === false ? "[!] " : "[ok] ") + r[0] + ": " + r[1]).join("\n") + "\n"); } catch (e) {}
+    log("info", "teste de hardware", { itens: R.map(r => r[0] + ": " + r[1]) });
+    return R;
 }
 function fmtDate(ms) {
     try { const d = new Date(ms); return ("0" + d.getDate()).slice(-2) + "/" + ("0" + (d.getMonth() + 1)).slice(-2) + " " + ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); } catch (e) { return "?"; }
@@ -1127,6 +1168,18 @@ function drawOverlay() {
         printR(p.x + 560, p.y + 18, (o.top + 1) + "-" + Math.min(o.lines.length, o.top + vis) + " de " + o.lines.length, 0.42, col(200, 200, 200, 100 * p.e));
         return "Cima/Baixo rolar   L2/R2 pagina   O voltar";
     }
+    if (o.kind === "hw") {
+        const p = drawPanel("Teste de hardware", 580, 400, o.anim);
+        const a = 128 * p.e;
+        o.res.forEach((r, i) => {
+            const y = p.y + 48 + i * 26;
+            circle(p.x + 30, y + 10, 6, r[2] === false ? col(255, 90, 80, a) : (r[2] === true ? col(110, 230, 140, a) : col(150, 150, 160, a)));
+            print(p.x + 46, y, r[0], 0.62, col(220, 220, 230, a));
+            printR(p.x + 560, y, cut(r[1], 30), 0.62, col(255, 255, 255, a));
+        });
+        print(p.x + 24, p.y + 372, "Verde ok, vermelho atencao. Salvo em diagnostico.txt", 0.62, col(150, 160, 190, a * 0.9));
+        return "O voltar   X refazer";
+    }
     if (o.kind === "temp") {
         const p = drawPanel("Temperatura do PS2", 560, 330, o.anim);
         const a = 128 * p.e;
@@ -1177,6 +1230,7 @@ function drawOverlay() {
 function inputOverlay() {
     const o = overlay;
     if (o.kind === "temp") { if (pad.justPressed(Pads.CIRCLE) || pad.justPressed(Pads.CROSS)) overlay = null; return; }
+    if (o.kind === "hw") { if (pad.justPressed(Pads.CIRCLE)) overlay = null; else if (pad.justPressed(Pads.CROSS)) o.res = runHardwareTest(); return; }
     if (o.kind === "video") {
         if (pad.justPressed(Pads.CROSS)) videoDecide(true);
         else if (pad.justPressed(Pads.CIRCLE)) videoDecide(false);
@@ -1684,10 +1738,11 @@ function drawSaver() {
     printC(x + 80, y, clockText(), 1.6, col(255, 255, 255, 70));
     printC(x + 80, y + 52, "Aperte qualquer botao", 0.45, col(200, 200, 200, 40 + 20 * Math.sin(k * 6.28)));
 }
-let panicT = 0;
+let panicT = 0, lastFrameMs = Date.now(), frameMs = [];
 while (true) {
     pad.update();
     t++;
+    { const now = Date.now(); frameMs.push(now - lastFrameMs); lastFrameMs = now; if (frameMs.length > 60) frameMs.shift(); }
     // emergencia: segurar SELECT + START por 2 s volta para 480i e reabre (para imagem quebrada)
     try {
         if (pad.pressed(Pads.SELECT) && pad.pressed(Pads.START)) panicT++; else panicT = 0;
