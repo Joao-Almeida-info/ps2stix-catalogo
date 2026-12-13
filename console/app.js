@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "2.0";
+const VERSION = "2.1";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -1307,7 +1307,7 @@ else if (!hasNeutrino()) toastMsg("Dica: Ajustes > Instalar Neutrino abre jogos 
 // laco principal
 // =====================================================================
 log("info", VERSION + ": entrando no laco");
-let idle = 0, saver = false;
+let idle = 0, saver = false, tabLogPending = 0;
 function drawSaver() {
     Screen.clear(col(0, 0, 0));
     const k = (t / 600) % 1, x = 120 + Math.sin(t / 400) * 160, y = 170 + Math.cos(t / 530) * 110;
@@ -1341,8 +1341,8 @@ while (true) {
     } else if (overlay) {
         inputOverlay();
     } else {
-        if (pad.justPressed(Pads.R1)) { tabFrom = tab; tab = (tab + 1) % TABS.length; tabAnim = 0; }
-        if (pad.justPressed(Pads.L1)) { tabFrom = tab; tab = (tab + TABS.length - 1) % TABS.length; tabAnim = 0; }
+        if (pad.justPressed(Pads.R1)) { tabFrom = tab; tab = (tab + 1) % TABS.length; tabAnim = 0; tabLogPending = 2; }
+        if (pad.justPressed(Pads.L1)) { tabFrom = tab; tab = (tab + TABS.length - 1) % TABS.length; tabAnim = 0; tabLogPending = 2; }
         if (pad.justPressed(Pads.SELECT)) overlay = { kind: "cc", sel: 0, anim: 0 };
         else if (tab === 0) inputGames();
         else if (tab === 1) { const it = inputList(lists.apps, appItems()); if (it) launchApp(it.a); }
@@ -1406,6 +1406,7 @@ while (true) {
     if (job) hints = drawJob();
     drawHints(hints);
     Screen.flip();
+    if (tabLogPending === 2) { tabLogPending = 1; log("info", "aba " + TABS[tab] + ": 1o quadro ok", { itens: tab === 1 ? apps.map(a => a.title + " | " + a.path) : null }); }
     if (t === 1 || t === 30) log("info", VERSION + ": quadro " + t + " ok");
 
     if (!healthy && t === 180) {
