@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "1.9";
+const VERSION = "2.0";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -801,6 +801,7 @@ function settingsItems() {
         { label: "Controle remoto", desc: "Comandos pelo ntfy.sh/ps2console-ctl-jp-9q4r7t (ex.: jogar tekken)", value: ctlOn ? "Ligado" : "Desligado", act: () => { ctlOn = !ctlOn; settings.remote = ctlOn; saveSettings(); } },
         { label: "Mostrar jogos ocultos", desc: "Jogos escondidos pelo menu do jogo (Triangulo)", value: settings.showHidden ? "Sim" : ("Nao (" + hiddenCount + ")"), act: () => { settings.showHidden = !settings.showHidden; saveSettings(); scanGames(); sel = clamp(sel, 0, Math.max(0, games.length - 1)); pos = sel; } },
         { label: "Recarregar jogos e apps", value: "", act: () => { devCache = null; scanGames(); scanApps(); toastMsg(games.length + " jogos, " + apps.length + " apps"); } },
+        { label: "Atualizar agora", desc: "Reabre o PS2 Console na hora para baixar a versao nova (sem desligar o PS2)", value: "v" + VERSION, act: () => { exitRequest = { label: "Procurando atualizacao", run: restartApp }; } },
         { label: "Sobre este console", value: "v" + VERSION, act: () => { overlay = { kind: "about", anim: 0 }; } },
         { label: "Abrir o OPL", value: "", act: () => { exitRequest = { label: "Open PS2 Loader", run: () => openOPL() }; } },
         { label: "Sair para o navegador do PS2", value: "", act: () => { exitRequest = { label: "Navegador", run: () => System.exitToBrowser() }; } }
@@ -901,7 +902,7 @@ function drawOverlay() {
         box(0, py, W, 2, aLight(100));
         print(24, py + 12, "Central de controle", 0.55, col(230, 230, 230, 110));
         printR(W - 24, py + 12, clockText() + "   " + cut(settings.nick, 14), 0.5, col(230, 230, 230, 100));
-        const cw = (W - 48 - 5 * 8) / 6;
+        const cw = (W - 48 - 6 * 8) / 7;
         items.forEach((it, i) => {
             const x = 24 + i * (cw + 8), y = py + 42, on = i === o.sel;
             box(x, y - (on ? 6 : 0), cw, 84, on ? col(255, 255, 255, 120) : col(255, 255, 255, 22));
@@ -1100,6 +1101,7 @@ function ccItems() {
         { t: "Inicio", s: "Jogos", act: () => { overlay = null; tab = 0; tabAnim = 0; } },
         { t: "Ajustes", s: "Video, tema...", act: () => { overlay = null; tab = 4; tabAnim = 0; } },
         { t: "Novidades", s: news ? cut(news, 16) : "nenhuma", act: () => { overlay = { kind: "news", anim: 0 }; } },
+        { t: "Atualizar", s: "v" + VERSION, act: () => { overlay = null; exitRequest = { label: "Procurando atualizacao", run: restartApp }; } },
         { t: "Sistema", s: ip + (temp ? "  " + temp : ""), act: () => { overlay = { kind: "about", anim: 0 }; } },
         { t: "Abrir OPL", s: "Open PS2 Loader", act: () => { overlay = null; exitRequest = { label: "Open PS2 Loader", run: () => openOPL() }; } },
         { t: "Sair", s: "Navegador do PS2", act: () => { overlay = null; exitRequest = { label: "Navegador", run: () => System.exitToBrowser() }; } }
@@ -1178,13 +1180,14 @@ function runCommand(raw) {
     } else if (cmd === "lista" || cmd === "jogos") { reply = games.map(g => g.title).join(" | ").substring(0, 900);
     } else if (cmd === "capas") { syncCovers(true); reply = "procurando capas";
     } else if (cmd === "tema") { settings.theme = (settings.theme + 1) % THEMES.length; saveSettings(); reply = "tema " + THEMES[settings.theme].name;
+    } else if (cmd === "atualizar" || cmd === "update") { exitRequest = { label: "Procurando atualizacao", run: restartApp }; reply = "reabrindo para atualizar";
     } else if (cmd === "sair") { exitRequest = { label: "Navegador", run: () => System.exitToBrowser() }; reply = "saindo para o navegador";
     } else if (cmd === "status" || cmd === "ping") {
         let temp = null; try { temp = System.getTemperature(); } catch (e) {}
         log("info", "status", { versao: VERSION, aba: TABS[tab], jogo: games[sel] ? games[sel].title : null, jogos: games.length, video: VIDEO_NAMES[settings.video || 0], temp: temp, neutrino: hasNeutrino() });
         return;
     } else {
-        reply = "comandos: jogar <nome>, selecionar <nome>, app <nome>, opl, msg <texto>, aba <nome>, proximo, anterior, lista, capas, tema, status, sair";
+        reply = "comandos: jogar <nome>, selecionar <nome>, app <nome>, opl, msg <texto>, aba <nome>, proximo, anterior, lista, capas, tema, status, atualizar, sair";
     }
     toastMsg("Remoto: " + cut(text, 34));
     log("info", "comando: " + text, { resposta: reply });
