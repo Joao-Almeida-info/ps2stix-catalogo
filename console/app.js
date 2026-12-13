@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "2.1";
+const VERSION = "2.2";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -1070,7 +1070,7 @@ function videoAtBoot() {
 // =====================================================================
 // novidades (mensagens que o Claude publica no ntfy)
 // =====================================================================
-const NEWS_URL = "http://ntfy.sh/ps2console-news-jp-4h8w2x/raw?poll=1&since=all";
+const NEWS_URL = "http://ntfy.sh/ps2console-news-jp-4h8w2x/raw?poll=1&since=12h";
 let news = "";
 function fetchNews() {
     try {
@@ -1100,7 +1100,7 @@ function ccItems() {
     return [
         { t: "Inicio", s: "Jogos", act: () => { overlay = null; tab = 0; tabAnim = 0; } },
         { t: "Ajustes", s: "Video, tema...", act: () => { overlay = null; tab = 4; tabAnim = 0; } },
-        { t: "Novidades", s: news ? cut(news, 16) : "nenhuma", act: () => { overlay = { kind: "news", anim: 0 }; } },
+        { t: "Novidades", s: news ? cut(news, 16) : "ver", act: () => { fetchNews(); overlay = { kind: "news", anim: 0 }; } },
         { t: "Atualizar", s: "v" + VERSION, act: () => { overlay = null; exitRequest = { label: "Procurando atualizacao", run: restartApp }; } },
         { t: "Sistema", s: ip + (temp ? "  " + temp : ""), act: () => { overlay = { kind: "about", anim: 0 }; } },
         { t: "Abrir OPL", s: "Open PS2 Loader", act: () => { overlay = null; exitRequest = { label: "Open PS2 Loader", run: () => openOPL() }; } },
@@ -1372,7 +1372,7 @@ while (true) {
     if (sel !== lastSel) { titleFade = 0; lastSel = sel; }
     titleFade = Math.min(1, titleFade + animK(0.08));
     if (t > 60 && t % 4 === 0 && !overlay && !job) idWorker();
-    if (t === 200) fetchNews();
+    if (t === 2 && globalThis.CLOCK_OFFSET !== undefined) clockOffset = globalThis.CLOCK_OFFSET;
     if (t > 240) ctlTick();
     if (t > 300 && t % 120 === 0 && !coversReported) reportMissingCovers();
     if (t === 420 && !job && !overlay && games.some(g => g.id && !hasLocalCover(g))) syncCovers(false);

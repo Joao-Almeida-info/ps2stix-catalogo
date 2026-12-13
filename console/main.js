@@ -2,7 +2,7 @@
 // Liga a rede, baixa a versao mais nova do GitHub, manda logs pro Supabase e roda o app.
 // Este arquivo quase nunca muda: o resto se atualiza sozinho.
 
-const BOOT_VERSION = "2.8";
+const BOOT_VERSION = "2.9";
 
 // A versao nova do Athena nao tem mais System.boot_path: usamos a pasta atual
 function findAppDir() {
@@ -246,6 +246,11 @@ function update() {
         try {
             const res = newReq().get(u);
             const txt = String(res.text || "");
+            // hora certa da internet (o relogio do PS2 perde a hora com a bateria fraca)
+            try {
+                const dm = /date:\s*([^\r\n]+)/i.exec(String(res.headers || ""));
+                if (dm && globalThis.CLOCK_OFFSET === undefined) { const ms = Date.parse(dm[1]); if (!isNaN(ms)) globalThis.CLOCK_OFFSET = ms - Date.now(); }
+            } catch (e) {}
             let k;
             while ((k = re.exec(txt)) !== null) last = { version: k[1], commit: k[2], boot: k[3], files: ["app.js"] };
             re.lastIndex = 0;
