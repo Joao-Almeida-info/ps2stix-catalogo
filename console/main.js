@@ -2,7 +2,7 @@
 // Liga a rede, baixa a versao mais nova do GitHub, manda logs pro Supabase e roda o app.
 // Este arquivo quase nunca muda: o resto se atualiza sozinho.
 
-const BOOT_VERSION = "3.6";
+const BOOT_VERSION = "3.7";
 
 // A versao nova do Athena nao tem mais System.boot_path: usamos a pasta atual
 function findAppDir() {
@@ -229,14 +229,26 @@ const STATE = APP_DIR + "state.txt", BAD = APP_DIR + "bad.txt";
 function badList() { return (readText(BAD) || "").split("\n").map(x => x.trim()).filter(x => x); }
 function isBad(v) { return badList().indexOf(String(v)) >= 0; }
 function checkLastRun() {
+    // a lista de "versoes com problema" de hoje foi enchida pelas quedas do Athena (nao das versoes): zera uma vez
+    if (readText(APP_DIR + "bad_reset.txt") !== "3.7\n") { writeText(BAD, ""); writeText(APP_DIR + "bad_reset.txt", "3.7\n"); }
     const st = (readText(STATE) || "").trim();
     if (st.indexOf("starting:") !== 0) return;
     const ver = st.substring(9);
+    // o Athena original cai sozinho de vez em quando: so desiste da versao depois de 3 quedas seguidas na abertura
+    const sk = (readText(APP_DIR + "strikes.txt") || "").trim().split(":");
+    const n = (sk[0] === ver ? (parseInt(sk[1], 10) || 0) : 0) + 1;
+    writeText(APP_DIR + "strikes.txt", ver + ":" + n + "\n");
+    if (n < 3) {
+        show("A versao " + ver + " caiu na abertura (" + n + "/3). Tentando de novo.");
+        writeText(STATE, "ok:retry\n");
+        return;
+    }
+    writeText(APP_DIR + "strikes.txt", "");
     if (!isBad(ver)) writeText(BAD, (readText(BAD) || "") + ver + "\n");
     const prev = readText(APP_DIR + "app_prev.js");
     const prevVer = (readText(APP_DIR + "prev_version.txt") || "").trim();
-    remoteLog("warn", "versao " + ver + " travou na ultima vez; voltando para " + (prevVer || "?"), { temBackup: !!prev });
-    show("A versao " + ver + " travou. Voltando para " + (prevVer || "a anterior") + ".");
+    remoteLog("warn", "versao " + ver + " caiu 3 vezes; voltando para " + (prevVer || "?"), { temBackup: !!prev });
+    show("A versao " + ver + " caiu 3 vezes. Voltando para " + (prevVer || "a anterior") + ".");
     if (prev && prevVer && prevVer !== ver) {
         writeText(APP_DIR + "app.js", prev);
         writeText(APP_DIR + "version.txt", prevVer + "\n");
@@ -402,7 +414,7 @@ try {
         show("Abrindo versao " + APP_VERSION + "...");
         writeText(STATE, "starting:" + APP_VERSION + "\n");
         // o app chama isto depois de alguns segundos rodando bem
-        globalThis.markHealthy = function () { writeText(STATE, "ok:" + APP_VERSION + "\n"); };
+        globalThis.markHealthy = function () { writeText(STATE, "ok:" + APP_VERSION + "\n"); writeText(APP_DIR + "strikes.txt", ""); };
         std.loadScript(APP_DIR + "app.js");
     } catch (e) {
         const msg = String(e) + (e && e.stack ? "\n" + e.stack : "");
