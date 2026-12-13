@@ -1,0 +1,6 @@
+athena_fixed.elf = athena.elf OFICIAL (release latest de 01/08, o mesmo do PS2 do usuario)
+com 2 instrucoes trocadas em upload_texture_handler:
+  0x112154: li a1,0xffff      -> andi v0,v0,0x7ff   (numero da fila fica sempre dentro da fila de 2048)
+  0x11215c: sw a1,0(a0)       -> sw zero,0(a0)      ("fila limpa" passa a ser 0 em vez de 0xFFFF)
+Antes: uma interrupcao com a fila "limpa" (0xFFFF) lia queue[65535], fora da memoria -> tela azul
+(BadVAddr 99BC7D1A, a1=FFFF, upload_texture_handler+0x70). Agora le uma posicao valida da fila.

@@ -1,0 +1,36 @@
+name: Athena oficial corrigido - compactar
+
+on:
+  push:
+    paths:
+      - tools/athena_bin/athena_fixed.elf
+      - .github/workflows/athena_pack.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    container: ghcr.io/ps2homebrew/ps2homebrew:main
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+      - name: Ferramentas
+        run: command -v python3 || apk add --no-cache python3 git || (apt-get update && apt-get install -y python3 git)
+      - name: Compactar (mesmo ps2-packer da versao oficial)
+        run: |
+          cd repo
+          ps2-packer tools/athena_bin/athena_unpacked.elf /tmp/teste_oficial.elf > /dev/null
+          echo "oficial recompactado: $(sha256sum /tmp/teste_oficial.elf)"; echo "oficial original:     $(sha256sum tools/athena_bin/athena_pkd_oficial.elf)"
+          ps2-packer tools/athena_bin/athena_fixed.elf console/athena/athena.elf > /dev/null
+          ls -la console/athena
+          python3 -c "import os,json;p='console/athena/athena.elf';json.dump({'size':os.path.getsize(p),'commit':'oficial-0801+fila'},open('console/athena/info.json','w'))"
+          python3 tools/b64.py
+          git config --global --add safe.directory "$PWD"
+          git config user.name "ps2stix-bot"; git config user.email "ps2stix-bot@users.noreply.github.com"
+          git add console/athena bin64
+          git commit -m "Athena OFICIAL com a trava da fila (patch binario, compactado)" || exit 0
+          git pull --rebase origin "${GITHUB_REF_NAME}"; git push
