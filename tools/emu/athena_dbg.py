@@ -55,20 +55,15 @@ open(m, "w").write(x)
 print("sem reset do IOP (emulador)")
 
 
-# EMULADOR: o Play! nao acha arquivos; o script de teste vai embutido no proprio ELF
+# EMULADOR: o Play! nao acha arquivos. O script de teste vai embutido no ELF e, quando o
+# fopen do main.js falha, o Athena le o texto embutido como se fosse o arquivo (fmemopen).
 js = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "stress.js")).read()
 lit = "".join("\\x%02x" % b for b in js.encode())
-x = open(m).read()
-x = x.replace("err_msg = run_script(default_script, false);", 'err_msg = run_script("' + lit + '", true);', 1)
-open(m, "w").write(x)
-print("script embutido:", len(js), "bytes")
-
-# EMULADOR: o run_script ignorava isBuffer; avalia o texto embutido direto
 ev = os.path.join(sys.argv[1], "src", "js_api", "ath_env.c")
 e = open(ev).read()
-old = "    int s = qjs_handle_file(ctx, script, NULL);"
-assert old in e, "qjs_handle_file nao encontrado"
-e = e.replace(old, '    int s = isBuffer ? qjs_eval_buf(ctx, script, strlen(script), "teste.js", JS_EVAL_TYPE_GLOBAL) : qjs_handle_file(ctx, script, NULL);', 1)
-if "#include <string.h>" not in e: e = "#include <string.h>\n" + e
+old = '\tf = fopen(filename, "r");\n\tif (!f) {'
+assert old in e, "fopen do script nao encontrado"
+e = e.replace(old, '\tf = fopen(filename, "r");\n\tif (!f) f = fmemopen((void *)EMU_SCRIPT, sizeof(EMU_SCRIPT) - 1, "r");\n\tif (!f) {', 1)
+e = '#include <stdio.h>\nstatic const char EMU_SCRIPT[] = "' + lit + '";\n' + e
 open(ev, "w").write(e)
-print("run_script aceita texto embutido")
+print("script embutido via fmemopen:", len(js), "bytes")
