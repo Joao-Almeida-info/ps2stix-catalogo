@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "5.4";
+const VERSION = "5.5";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -480,7 +480,9 @@ let store = { loaded: false, loading: false, apps: [], error: "" };
 function loadStore() {
     store.loading = true;
     try {
-        const cat = JSON.parse(httpText(RAW + "catalog.json"));
+        let txt = null;
+        try { txt = httpText(RAW + "catalog.json"); writeText(DIR + "catalog_cache.json", txt); } catch (e) { txt = readText(DIR + "catalog_cache.json"); if (!txt) throw e; }
+        const cat = JSON.parse(txt);
         store.apps = (cat.apps || []).map(a => Object.assign({}, a, { http: toHttp(a.url), dest: a.dest.replace(/^mass:/, "mass0:") }));
         store.loaded = true; store.error = "";
         log("info", "loja carregada", { itens: store.apps.length });
@@ -495,6 +497,22 @@ function loadStore() {
 // tarefas longas com barra de progresso (desenha entre cada passo)
 // =====================================================================
 let job = null;   // {title, steps:[fn], i, msg, done, error}
+// Internet no meio da tela congela o PS2 (aconteceu na Loja, no controle remoto...). Entao tudo que
+// usa a internet vai para uma fila e e feito na PROXIMA ABERTURA, antes da tela, onde nunca travou.
+const NET_TASKS = {
+    store: a => installStoreItem(a),
+    covers: () => syncCovers(true),
+    neutrino: () => installNeutrino(),
+    athena: () => installAutoRestart(),
+    mcboot: () => installMcBoot()
+};
+const NET_NAMES = { store: "instalar da loja", covers: "baixar capas", neutrino: "instalar o Neutrino", athena: "instalar o Athena corrigido", mcboot: "instalar o inicio direto" };
+function deferNet(kind, arg) {
+    const q = settings.netQueue || [];
+    if (!q.some(x => x.k === kind && JSON.stringify(x.a) === JSON.stringify(arg || null))) q.push({ k: kind, a: arg || null });
+    settings.netQueue = q; saveSettings();
+    toastMsg("Vou " + NET_NAMES[kind] + " na proxima abertura (SELECT > Reiniciar)");
+}
 function startJob(title, steps, onDone) { job = { title: title, steps: steps, i: 0, msg: "", done: false, error: "", onDone: onDone }; }
 function jobTick() {
     if (!job || job.done) return;
@@ -938,7 +956,7 @@ function settingsItems() {
     return [
         { label: "Apelido", desc: "Aparece no topo, ao lado do relogio", value: settings.nick, act: () => openKeyboard("Apelido", settings.nick, v => { settings.nick = v || settings.nick; saveSettings(); }) },
         { label: "Temperatura", desc: "Painel com a temperatura agora e dos ultimos 4 minutos", value: tempOk ? (tempNow !== null ? tempNow.toFixed(1) + " C" : "ver") : "indisponivel", act: () => { overlay = { kind: "temp", anim: 0 }; } },
-        { label: "Athena corrigido (teste)", desc: "Seu Athena oficial com a trava da tela azul (2 instrucoes). Se travar: no celular, volte o athena_orig.elf", value: settings.athenaInstalled === "oficial-0801+fila-partes" ? "Instalado" : "Instalar", act: () => installAutoRestart() },
+        { label: "Athena corrigido (teste)", desc: "Seu Athena oficial com a trava da tela azul (2 instrucoes). Se travar: no celular, volte o athena_orig.elf", value: settings.athenaInstalled === "oficial-0801+fila-partes" ? "Instalado" : "Instalar", act: () => deferNet("athena") },
         { label: "Saida de video (experimental)", desc: "1080i agora como o OPL (1 buffer, 16 bits). Se sumir a imagem, espere 10 s: volta sozinho para 480i", value: VIDEO_NAMES[settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0)] + (settings.video_pending !== undefined ? " (reiniciar)" : ""), act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo(VIDEO_CYCLE[(VIDEO_CYCLE.indexOf(cur) + 1) % VIDEO_CYCLE.length]); } },
         { label: "Formato da TV", desc: "16:9 deixa quadrados certinhos em TV widescreen", value: settings.wide ? "16:9 (widescreen)" : "4:3", act: () => { settings.wide = !settings.wide; saveSettings(); } },
         { label: "Tema de cor", desc: "Cor de fundo e de destaque", value: THEMES[settings.theme].name, act: () => { settings.theme = (settings.theme + 1) % THEMES.length; saveSettings(); } },
@@ -948,10 +966,10 @@ function settingsItems() {
         { label: "Motor padrao", desc: "Neutrino abre o jogo direto; OPL abre o Open PS2 Loader", value: settings.engine === "neutrino" ? "Neutrino" : "OPL", act: () => { settings.engine = settings.engine === "neutrino" ? "opl" : "neutrino"; saveSettings(); } },
         { label: "Video padrao (Neutrino)", desc: "Modo de video forcado dentro dos jogos (480p precisa de componente)", value: GSM_NAMES[settings.gsm], act: () => { settings.gsm = (settings.gsm + 1) % GSM_MODES.length; saveSettings(); } },
         { label: "Logo do PS2 ao abrir jogo", value: settings.logo ? "Sim" : "Nao", act: () => { settings.logo = !settings.logo; saveSettings(); } },
-        { label: "Baixar capas agora", desc: "Pega no GitHub as capas dos seus jogos que faltam na pasta ART", value: "", act: () => syncCovers(true) },
+        { label: "Baixar capas agora", desc: "Pega no GitHub as capas dos seus jogos que faltam na pasta ART", value: "", act: () => deferNet("covers") },
         { label: "Capas (experimental)", desc: "Usa as capas da pasta ART. Se travar, desliga sozinho", value: coverBroken ? "travou, desligado" : (settings.covers ? "Ligado" : "Desligado"), act: () => { settings.covers = !settings.covers; coverBroken = false; saveSettings(); toastMsg(settings.covers ? "Capas ligadas: se travar, desligo sozinho" : "Capas desligadas"); } },
-        { label: hasNeutrino() ? "Reinstalar Neutrino" : "Instalar Neutrino (abre jogos direto)", desc: "Baixa uns 470 KB. Se parar no meio, continua de onde parou", value: hasNeutrino() ? "instalado" : "nao instalado", act: () => installNeutrino() },
-        { label: "Iniciar direto no PS2 Console", desc: "Instala no memory card e ajusta o FreeMcBoot (R1 continua abrindo o de sempre)", value: fileSize(MC_DIR + "athena.elf") === 1809076 ? "instalado" : "", act: () => installMcBoot() },
+        { label: hasNeutrino() ? "Reinstalar Neutrino" : "Instalar Neutrino (abre jogos direto)", desc: "Baixa uns 470 KB. Se parar no meio, continua de onde parou", value: hasNeutrino() ? "instalado" : "nao instalado", act: () => deferNet("neutrino") },
+        { label: "Iniciar direto no PS2 Console", desc: "Instala no memory card e ajusta o FreeMcBoot (R1 continua abrindo o de sempre)", value: fileSize(MC_DIR + "athena.elf") === 1809076 ? "instalado" : "", act: () => deferNet("mcboot") },
         { label: "Desfazer inicio direto", desc: "Volta a configuracao do FreeMcBoot de antes (backup FREEMCB.PS2)", value: "", act: () => { overlay = { kind: "confirm", title: "Desfazer", text: "Restaurar o FreeMcBoot de antes?", yes: undoMcBoot, anim: 0 }; } },
         { label: "Controle remoto", desc: "Comandos pelo ntfy.sh/ps2console-ctl-jp-9q4r7t (ex.: jogar tekken)", value: ctlOn ? "Ligado" : "Desligado", act: () => { ctlOn = !ctlOn; settings.remote2 = ctlOn; saveSettings(); log("info", "controle remoto " + (ctlOn ? "ligado" : "desligado")); } },
         { label: "Mostrar jogos ocultos", desc: "Jogos escondidos pelo menu do jogo (Triangulo)", value: settings.showHidden ? "Sim" : ("Nao (" + hiddenCount + ")"), act: () => { settings.showHidden = !settings.showHidden; saveSettings(); scanGames(); sel = clamp(sel, 0, Math.max(0, games.length - 1)); pos = sel; } },
@@ -1367,7 +1385,7 @@ function runCommand(raw) {
     } else if (cmd === "proximo" || cmd === "direita") { sel = Math.min(games.length - 1, sel + 1); reply = games[sel] ? games[sel].title : "";
     } else if (cmd === "anterior" || cmd === "esquerda") { sel = Math.max(0, sel - 1); reply = games[sel] ? games[sel].title : "";
     } else if (cmd === "lista" || cmd === "jogos") { reply = games.map(g => g.title).join(" | ").substring(0, 900);
-    } else if (cmd === "capas") { syncCovers(true); reply = "procurando capas";
+    } else if (cmd === "capas") { deferNet("covers"); reply = "capas na proxima abertura";
     } else if (cmd === "tema") { settings.theme = (settings.theme + 1) % THEMES.length; saveSettings(); reply = "tema " + THEMES[settings.theme].name;
     } else if (cmd === "atualizar" || cmd === "update") { exitRequest = { label: "Procurando atualizacao", run: restartApp }; reply = "reabrindo para atualizar";
     } else if (cmd === "sair") { exitRequest = { label: "Navegador", run: () => System.exitToBrowser() }; reply = "saindo para o navegador";
@@ -1384,6 +1402,7 @@ function runCommand(raw) {
 // O pedido assincrono (asyncGet) nunca ficava pronto neste Athena. Agora e um pedido rapido
 // normal, so quando o controle esta parado ha 3 s (para a pausinha nao atrapalhar).
 function ctlTick() {
+    return; // desligado no meio da tela: congelava o PS2
     if (!ctlOn || job || exitRequest || overlay && overlay.kind !== "remote_msg") return;
     if (t < ctlNext || idle < 180) return;
     ctlNext = t + 300;              // a cada ~5 segundos
@@ -1563,6 +1582,31 @@ const ATHENA_INFO = { size: 5464308, commit: "oficial-0801+fila-partes" };
     }
 })();
 
+// fila de internet: roda aqui, antes da tela
+(function runNetQueue() {
+    try { loadStore(); refreshInstalled(); } catch (e) {}
+    const q = settings.netQueue || [];
+    if (!q.length) return;
+    settings.netQueue = []; saveSettings();   // tira da fila antes: se travar, nao repete para sempre
+    q.forEach((it, n) => {
+        const fn = NET_TASKS[it.k]; if (!fn) return;
+        job = null;
+        try { fn(it.a); } catch (e) { log("warn", "fila " + it.k + ": " + e); }
+        let guard = 0;
+        while (job && !job.done && guard++ < 400) {
+            bootScreen((n + 1) + "/" + q.length + "  " + job.title, cut(job.msg || "Comecando...", 50) + "   (nao desligue)");
+            jobTick();
+        }
+        if (job && job.done) {
+            bootScreen(job.title + (job.error ? ": erro" : ": pronto"), job.error ? cut(job.error, 50) : "");
+            try { os.sleep(job.error ? 2500 : 1200); } catch (e) {}
+            if (!job.error && job.onDone) { /* onDone ja chamado pelo jobTick */ }
+        }
+        job = null;
+    });
+    try { refreshInstalled(); } catch (e) {}
+})();
+
 // faxina: apaga sobras de atualizacoes passadas (pendrive e memory card)
 (function cleanup() {
     const freed = [];
@@ -1661,9 +1705,8 @@ while (true) {
         else if (tab === 0) inputGames();
         else if (tab === 1) { const it = inputList(lists.apps, appItems()); if (it) launchApp(it.a); }
         else if (tab === 2) {
-            if (!store.loaded) { if (!store.loading && pad.justPressed(Pads.CROSS)) { loadStore(); refreshInstalled(); } }
-            else { const it = inputList(lists.store, storeItems()); if (it) installStoreItem(it.a); }
-            if (pad.justPressed(Pads.START)) { loadStore(); refreshInstalled(); }
+            if (!store.loaded) { if (pad.justPressed(Pads.CROSS)) toastMsg("A loja carrega na abertura (SELECT > Reiniciar)"); }
+            else { const it = inputList(lists.store, storeItems()); if (it) deferNet("store", it.a); }
         }
         else if (tab === 3) {
             if (!mediaItems) loadMedia();
@@ -1708,9 +1751,9 @@ while (true) {
         if (store.loaded) drawList(lists.store, storeItems(), { title: "Loja PS2Stix", footer: "Catalogo PS2Stix do seu GitHub" });
         else {
             print(54 + slide, 130, "Loja PS2Stix", 0.95, col(255, 255, 255, 128));
-            print(54 + slide, 170, store.loading ? "Carregando..." : (store.error ? "Erro: " + store.error : "Aperte X para carregar o catalogo"), 0.6, col(225, 225, 225, 110));
+            print(54 + slide, 170, store.error ? "Sem internet na abertura: " + store.error : "O catalogo carrega quando o PS2 Console abre", 0.6, col(225, 225, 225, 110));
         }
-        hints = "X Instalar  START Atualizar lista  L1/R1 Abas";
+        hints = "X Instalar (na proxima abertura)  L1/R1 Abas";
     }
     else if (tab === 3) { drawList(lists.media, mediaItems || [], { title: "Midia", footer: cut(mediaPath, 60), empty: "Pasta vazia" }); hints = "X Entrar  O Voltar  L1/R1 Abas"; }
     else if (tab === 4) { drawList(lists.settings, settingsItems(), { title: "Ajustes" }); hints = "X Mudar  L1/R1 Abas  SELECT Central"; }
