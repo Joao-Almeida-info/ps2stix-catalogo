@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "1.0";
+const VERSION = "1.1";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -113,7 +113,8 @@ const THEMES = [
 ];
 const settings = Object.assign({
     nick: "jotape.void", theme: 0, anim: 0, clock24: true,
-    gsm: 0, logo: false, engine: "neutrino", covers: false, sort: 0
+    gsm: 0, logo: false, engine: "neutrino", covers: false, sort: 0,
+    video: 0, wide: false
 }, readJSON("settings.json", {}));
 function saveSettings() { writeJSON("settings.json", settings); }
 const ANIM_SPEEDS = [1.0, 1.8, 99];             // normal, rapida, sem animacao
@@ -125,7 +126,15 @@ function animK(k) { return Math.min(1, k * ANIM_SPEEDS[settings.anim]); }
 
 // dados por jogo: favorito, vezes jogadas, ultima vez, motor, video, compatibilidade...
 const gameData = readJSON("games.json", {});
-function gd(g) { const k = g.id || g.fname; if (!gameData[k]) gameData[k] = {}; return gameData[k]; }
+// chave fixa por arquivo (o codigo do jogo pode ser descoberto depois); migra dados antigos
+function gd(g) {
+    const k = g.key || g.fname;
+    if (!gameData[k]) {
+        const old = (g.id && gameData[g.id]) || gameData[g.fname];
+        gameData[k] = old ? Object.assign({}, old) : {};
+    }
+    return gameData[k];
+}
 function saveGames() { writeJSON("games.json", gameData); }
 
 // =====================================================================
@@ -164,8 +173,10 @@ function devices() {
 
 const idCache = readJSON("ids.json", {});
 let games = [];
+let hiddenCount = 0;
 function scanGames() {
     const list = [];
+    hiddenCount = 0;
     devices().forEach(d => {
         [["DVD", "DVD"], ["CD", "CD"], ["PS2/DVD", "DVD"], ["PS2/CD", "CD"]].forEach(([folder, kind]) => {
             const path = d.root + ":/" + folder + "/";
@@ -181,7 +192,10 @@ function scanGames() {
                     file: path + e.name, size: e.size || 0, kind: kind, key: key,
                     idTried: !!m || key in idCache
                 };
+                const custom = gameData[key] || gameData[g.id] || gameData[g.fname];
+                if (custom && custom.title) g.title = custom.title;
                 g.rgb = hueOf(g.title); g.ini = initials(g.title);
+                if (custom && custom.hidden && !settings.showHidden) { hiddenCount++; return; }
                 list.push(g);
             });
         });
@@ -356,7 +370,7 @@ function toHttp(url) {
     const m = /^https?:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/.exec(url);
     return m ? "http://raw.githack.com/" + m[1] + "/" + m[2] + "/" + m[3] + "/" + m[4] : url.replace(/^https:/, "http:");
 }
-function req() { const r = new Request(); r.verifyTLS = false; r.followRedirects = true; r.timeout = 60000; return r; }
+function req() { const r = new Request(); r.verifyTLS = false; r.followRedirects = true; r.timeout = 30000; r.keepalive = false; return r; }
 function httpText(url) {
     const res = req().get(url + (url.indexOf("?") < 0 ? "?" : "&") + "t=" + Date.now());
     if (res.status_code !== 200) throw new Error("HTTP " + res.status_code);
@@ -394,20 +408,45 @@ function jobTick() {
     try { job.msg = job.steps[job.i]() || job.msg; job.i++; }
     catch (e) { job.error = String(e).substring(0, 60); job.done = true; log("warn", job.title + " falhou: " + e); }
 }
+function fileSize(p) {
+    try { const st = os.stat(p); const o = Array.isArray(st) ? st[0] : st; if (o && o.size !== undefined && (!Array.isArray(st) || st[1] === 0)) return o.size; } catch (e) {}
+    return -1;
+}
+// baixa arquivo por arquivo; se travar, a proxima tentativa continua de onde parou
 function installNeutrino() {
+    writeText(DIR + "install.txt", "inicio\n");
+    log("info", "neutrino: instalacao comecou");
+    let count = 0, skipped = 0;
     const steps = [() => {
         const manifest = JSON.parse(httpText(RAW + "console/neutrino/manifest.json"));
         manifest.files.forEach(f => job.steps.push(() => {
-            httpFile(RAW + "console/neutrino/" + f.path, NEUTRINO_DIR + f.path);
+            const dest = NEUTRINO_DIR + f.path;
+            if (fileSize(dest) === f.size) { skipped++; return "ja tinha: " + f.path; }
+            writeText(DIR + "install.txt", "baixando " + f.path + "\n");
+            httpFile(RAW + "console/neutrino/" + f.path, dest);
+            const got = fileSize(dest);
+            if (got !== -1 && got !== f.size) throw new Error(f.path + " veio com " + got + " de " + f.size + " bytes");
+            count++;
+            if (count % 10 === 0) log("info", "neutrino: " + count + " arquivos baixados", { ultimo: f.path });
             return f.path;
         }));
         return "Lista de arquivos: " + manifest.files.length;
     }];
     startJob("Instalando Neutrino", steps, () => {
         neutrinoCache = null;
-        log("info", "neutrino instalado", { ok: hasNeutrino() });
+        writeText(DIR + "install.txt", "pronto\n");
+        log("info", "neutrino: instalado", { ok: hasNeutrino(), baixados: count, jaTinha: skipped });
         toastMsg(hasNeutrino() ? "Neutrino instalado!" : "Falhou: neutrino.elf nao apareceu");
     });
+}
+function checkInstall() {
+    const st = (readText(DIR + "install.txt") || "").trim();
+    if (st.indexOf("baixando ") === 0 || st === "inicio") {
+        const where = st.replace("baixando ", "");
+        log("warn", "neutrino: instalacao parou em " + where);
+        toastMsg("Instalacao parou em " + cut(where, 22) + ". Tente de novo: continua de onde parou");
+        writeText(DIR + "install.txt", "interrompida em " + where + "\n");
+    }
 }
 function installStoreItem(a) {
     startJob("Baixando " + cut(a.name, 26), [() => {
@@ -445,114 +484,206 @@ const OSK_ROWS = ["ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ0123", "456789._- "];
 function openKeyboard(title, value, done) { overlay = { kind: "osk", title: title, value: value, r: 0, c: 0, done: done, anim: 0, lower: true }; }
 
 // =====================================================================
-// desenho: fundo, topo, rodape
+// desenho: formas, fundo, topo, rodape
 // =====================================================================
+// formato da TV: em 16:9 a TV estica a imagem, entao encolhemos as formas na horizontal
+function SX() { return settings.wide ? 0.75 : 1; }
+function circle(x, y, r, c) { try { Draw.circle(x, y, r, c, true); } catch (e) { box(x - r, y - r, r * 2, r * 2, c); } }
+// retangulo arredondado (so para cores opacas: sobreposicao escurece as transparentes)
+function rrect(x, y, w, h, r, c) {
+    r = Math.min(r, w / 2, h / 2);
+    if (r < 2) { box(x, y, w, h, c); return; }
+    box(x + r, y, w - 2 * r, h, c);
+    box(x, y + r, r, h - 2 * r, c);
+    box(x + w - r, y + r, r, h - 2 * r, c);
+    circle(x + r, y + r, r, c); circle(x + w - r, y + r, r, c);
+    circle(x + r, y + h - r, r, c); circle(x + w - r, y + h - r, r, c);
+}
+// particulas de luz (bokeh) estilo PS5
+const bokeh = [];
+for (let i = 0; i < 12; i++) bokeh.push({ x: Math.random() * W, y: 40 + Math.random() * 300, r: 18 + Math.random() * 60, vx: (Math.random() - 0.5) * 0.25, vy: (Math.random() - 0.5) * 0.12, a: 5 + Math.random() * 9 });
+
 function drawBackground() {
     let target = accent();
-    if (tab === 0 && games[sel]) { const g = games[sel].rgb; target = [(g[0] + target[0]) / 2, (g[1] + target[1]) / 2, (g[2] + target[2]) / 2]; }
-    for (let i = 0; i < 3; i++) bg[i] = lerp(bg[i], target[i] * 0.6, animK(0.05));
-    Screen.clear(col(bg[0], bg[1], bg[2]));
-    const drift = settings.anim === 2 ? 0 : Math.sin(t / 140) * 18;
-    box(0, 290 + drift * 0.4, W, H, col(0, 0, 0, 35));
-    box(0, 330 + drift * 0.7, W, H, col(0, 0, 0, 35));
-    box(0, 0, W, 62, col(0, 0, 0, 30));
+    if (tab === 0 && games[sel]) { const g = games[sel].rgb; target = [(g[0] * 1.2 + target[0]) / 2, (g[1] * 1.2 + target[1]) / 2, (g[2] * 1.2 + target[2]) / 2]; }
+    for (let i = 0; i < 3; i++) bg[i] = lerp(bg[i], target[i], animK(0.04));
+    // degrade vertical: claro em cima, quase preto embaixo
+    const bands = 20, bh = Math.ceil(H / bands);
+    for (let i = 0; i < bands; i++) {
+        const k = 0.75 - (i / bands) * 0.62;
+        box(0, i * bh, W, bh + 1, col(bg[0] * k, bg[1] * k, bg[2] * k));
+    }
+    if (settings.anim !== 2) {
+        bokeh.forEach(b => {
+            b.x += b.vx; b.y += b.vy;
+            if (b.x < -80) b.x = W + 60; if (b.x > W + 80) b.x = -60;
+            if (b.y < 0 || b.y > 360) b.vy = -b.vy;
+            circle(b.x, b.y, b.r, col(255, 255, 255, b.a));
+        });
+    }
+    // brilho do topo (luz vindo de cima, como no PS5)
+    box(0, 0, W, 2, col(255, 255, 255, 25));
+}
+function drawAvatar(x, y, r) {
+    circle(x, y, r + 2, col(255, 255, 255, 110));
+    const a = accent();
+    circle(x, y, r, col(a[0] * 1.6 + 30, a[1] * 1.6 + 30, a[2] * 1.6 + 30));
+    printC(x, y - 8, (settings.nick[0] || "?").toUpperCase(), 0.62, col(255, 255, 255, 128));
+}
+let clockOffset = null;   // diferenca entre a hora da internet e o relogio do PS2
+function nowDate() {
+    if (clockOffset === null) return new Date();
+    // hora UTC da internet + fuso (Bahia: UTC-3), lida com getUTC*
+    return new Date(Date.now() + clockOffset + (settings.tz !== undefined ? settings.tz : -3) * 3600000);
+}
+function clockText() {
+    try {
+        const d = nowDate();
+        if (clockOffset !== null) {
+            let h = d.getUTCHours(); const m = ("0" + d.getUTCMinutes()).slice(-2);
+            if (!settings.clock24) { const ap = h >= 12 ? "pm" : "am"; h = h % 12 || 12; return h + ":" + m + ap; }
+            return ("0" + h).slice(-2) + ":" + m;
+        }
+        let h = d.getHours(); const m = ("0" + d.getMinutes()).slice(-2);
+        if (!settings.clock24) { const ap = h >= 12 ? "pm" : "am"; h = h % 12 || 12; return h + ":" + m + ap; }
+        return ("0" + h).slice(-2) + ":" + m;
+    } catch (e) { return ""; }
 }
 function drawTopBar() {
-    let x = 26;
+    let x = 30;
     TABS.forEach((name, i) => {
         const active = i === tab;
-        const sc = active ? 0.78 : 0.62;
-        print(x, 22, name, sc, active ? col(255, 255, 255, 128) : col(210, 210, 210, 70));
-        if (active) box(x, 47, textW(name, sc) * ease(tabAnim), 3, aLight(120));
-        x += textW(name, sc) + 22;
+        const sc = active ? 0.72 : 0.58;
+        print(x, 16, name, sc, active ? col(255, 255, 255, 128) : col(220, 220, 220, 62));
+        if (active) box(x, 39, textW(name, sc) * ease(tabAnim), 2, col(255, 255, 255, 110));
+        x += textW(name, sc) + 20;
     });
-    let clock = "";
-    try {
-        const d = new Date();
-        let h = d.getHours(); const m = ("0" + d.getMinutes()).slice(-2);
-        if (!settings.clock24) { const ap = h >= 12 ? "pm" : "am"; h = h % 12 || 12; clock = h + ":" + m + ap; }
-        else clock = ("0" + h).slice(-2) + ":" + m;
-    } catch (e) {}
-    printR(W - 22, 22, clock, 0.7, col(255, 255, 255, 128));
-    printR(W - 22 - textW(clock, 0.7) - 16, 24, cut(settings.nick, 14), 0.55, col(230, 230, 230, 95));
+    const clock = clockText();
+    printR(W - 24, 17, clock, 0.64, col(255, 255, 255, 128));
+    const cx = W - 24 - textW(clock, 0.64) - 26;
+    drawAvatar(cx, 27, 11);
 }
 function drawHints(text) {
-    box(0, H - 28, W, 28, col(0, 0, 0, 60));
-    print(22, H - 22, text, 0.47, col(230, 230, 230, 100));
+    box(0, H - 26, W, 26, col(0, 0, 0, 55));
+    print(24, H - 21, text, 0.44, col(230, 230, 230, 95));
     if (toastT > 0) {
         toastT--;
         const a = Math.min(128, toastT * 4);
-        const w = textW(toast, 0.6) + 34;
-        box(W / 2 - w / 2, H - 76, w, 32, col(0, 0, 0, a * 0.75));
-        box(W / 2 - w / 2, H - 76, 4, 32, aLight(a));
-        printC(W / 2, H - 69, toast, 0.6, col(255, 255, 255, a));
+        const w = textW(toast, 0.56) + 40;
+        const y = 54 - (1 - ease(Math.min(1, (200 - toastT) / 15))) * 30;
+        box(W - w - 16, y, w, 30, col(10, 12, 20, a * 0.85));
+        box(W - w - 16, y, 3, 30, aLight(a));
+        print(W - w + 2, y + 7, toast, 0.56, col(255, 255, 255, a));
     }
 }
 
 // =====================================================================
-// aba Jogos (fileira estilo PS5)
+// aba Jogos: fileira de icones (titulo ao lado do selecionado), destaque e cartoes
 // =====================================================================
-const TILE = 88, GAP = 16, ROW_Y = 128, BASE_X = 54;
-function drawTile(i, introE) {
-    const g = games[i];
-    const d = i - pos;
-    const near = clamp(1 - Math.abs(d), 0, 1);
-    const scale = 1 + 0.4 * near;
-    const size = TILE * scale;
-    let x = BASE_X + d * (TILE + GAP) + (d > 0 ? 0.4 * TILE : 0) + (1 - introE) * 420;
-    if (d > 0 && d < 1) x -= (1 - d) * 0.4 * TILE;
-    const y = ROW_Y - (size - TILE) / 2 - near * 8;
-    if (x > W || x + size < 0) return;
-    box(x + 4, y + 6, size, size, col(0, 0, 0, 50));
-    const cov = i === sel ? coverFor(g) : (settings.covers && g.id in coverCache ? coverCache[g.id] : null);
+const ICON = 62, BIG = 92, IGAP = 12, ROW_Y = 64, ROW_X = 34;
+let gapAnim = 0;      // espaco animado para o titulo ao lado do icone selecionado
+function iconColor(g, k) { const c = g.rgb; return col(c[0] * 1.7 * k + 20, c[1] * 1.7 * k + 20, c[2] * 1.7 * k + 20); }
+function drawIcon(g, x, y, w, h, selected) {
+    const cov = selected ? coverFor(g) : (settings.covers && g.id in coverCache ? coverCache[g.id] : null);
     if (cov) {
-        try { cov.width = size; cov.height = size; cov.draw(x, y); } catch (e) { coverCache[g.id] = null; }
+        try { cov.width = w; cov.height = h; cov.draw(x, y); } catch (e) { coverCache[g.id] = null; }
     } else {
-        const c = g.rgb;
-        box(x, y, size, size, col(c[0] * 1.6, c[1] * 1.6, c[2] * 1.6));
-        box(x, y + size * 0.62, size, size * 0.38, col(0, 0, 0, 45));
-        printC(x + size / 2, y + size * 0.2, g.ini, 1.25 * scale, col(255, 255, 255, 120));
-        print(x + 6, y + size - 19, g.kind, 0.42 * scale, col(255, 255, 255, 90));
+        rrect(x, y, w, h, 7, iconColor(g, selected ? 1 : 0.8));
+        box(x + 4, y + h * 0.66, w - 8, h * 0.3, col(0, 0, 0, 40));
+        printC(x + w / 2, y + h * 0.2, g.ini, (selected ? 1.25 : 0.85), col(255, 255, 255, 120));
+        print(x + 6, y + h - 16, g.kind, selected ? 0.4 : 0.32, col(255, 255, 255, 85));
     }
-    if (gd(g).fav) print(x + size - 18, y + 4, "*", 0.9 * scale, col(255, 220, 90, 128));
-    if (i === sel) frame(x, y, size, size, 3, col(255, 255, 255, 60 + Math.sin(t / 10) * 40));
+    if (gd(g).fav) circle(x + w - 9, y + 9, 5, col(255, 210, 80));
+}
+function drawGameRow(introE) {
+    const sx = SX();
+    const g = games[sel];
+    const titleW = textW(cut(g.title, 26), 0.62) + 28;
+    gapAnim = lerp(gapAnim, titleW, animK(0.2));
+    let x = ROW_X + (1 - introE) * 300;
+    // icones antes do selecionado saem pela esquerda (como no PS5 o selecionado fica no inicio)
+    const start = Math.max(0, Math.floor(pos) - 1);
+    x -= (pos - start) * (ICON * sx + IGAP);
+    for (let i = start; i < games.length && x < W; i++) {
+        const near = clamp(1 - Math.abs(i - pos), 0, 1);
+        const size = ICON + (BIG - ICON) * near;
+        const w = size * sx;
+        const y = ROW_Y + (BIG - size) / 2 * 0.2;
+        if (x + w > -10) {
+            if (i === sel) {
+                box(x - 3, y - 3, w + 6, size + 6, col(255, 255, 255, 40 + Math.sin(t / 12) * 25));
+                drawIcon(games[i], x, y, w, size, true);
+                const ta = 128 * ease(titleFade);
+                print(x + w + 14, y + size / 2 - 12, cut(g.title, 26), 0.62, col(255, 255, 255, ta));
+            } else {
+                drawIcon(games[i], x, y, w, size, false);
+            }
+        }
+        x += w + IGAP + (i === sel ? gapAnim * near : 0);
+    }
+}
+function drawHero(introE) {
+    const g = games[sel], d = gd(g);
+    const a = 128 * ease(titleFade) * introE, yo = (1 - ease(titleFade)) * 14;
+    // titulo grande (no lugar do "logo" do jogo no PS5)
+    const big = cut(g.title, 24);
+    print(ROW_X + 4, 186 + yo, big, 1.25, col(255, 255, 255, a));
+    const meta = [g.id || "codigo ?", g.kind, fmtSize(g.size)].filter(x => x).join("   |   ");
+    print(ROW_X + 6, 232 + yo, meta, 0.5, col(230, 230, 230, a * 0.75));
+    // botoes: Jogar (pilula branca) e "..." (circulo)
+    const by = 262 + yo;
+    rrect(ROW_X + 4, by, 150 * SX() + 30, 38, 19, col(255, 255, 255, a));
+    printC(ROW_X + 4 + (150 * SX() + 30) / 2, by + 9, "Jogar", 0.72, col(15, 15, 20, a));
+    circle(ROW_X + 4 + 150 * SX() + 30 + 30, by + 19, 19, col(255, 255, 255, a * 0.3));
+    printC(ROW_X + 4 + 150 * SX() + 30 + 30, by + 4, "...", 0.8, col(255, 255, 255, a));
+    // cartoes de atividade
+    const engine = gameEngineName(g);
+    const cards = [
+        ["Atividade", d.plays ? "Jogado " + d.plays + "x" : "Nunca jogado", d.last ? "Ultima: " + fmtDate(d.last) : "Aperte X para jogar"],
+        ["Como abre", "via " + engine, (GSM_NAMES[d.gsm !== undefined ? d.gsm : settings.gsm] || "") + ((d.gc && d.gc.length) ? "  compat " + d.gc.join("") : "")],
+        ["Biblioteca", (sel + 1) + " de " + games.length, "Ordem: " + SORT_NAMES[settings.sort] + (d.fav ? "  *fav" : "")]
+    ];
+    const cw = (W - 2 * ROW_X - 24) / 3, cy = 320 + yo;
+    cards.forEach((c, i) => {
+        const cx = ROW_X + i * (cw + 12);
+        box(cx, cy, cw, 86, col(0, 0, 0, a * 0.35));
+        box(cx, cy, cw, 2, col(255, 255, 255, a * 0.25));
+        print(cx + 12, cy + 10, c[0], 0.42, col(200, 200, 200, a * 0.8));
+        print(cx + 12, cy + 32, cut(c[1], 18), 0.6, col(255, 255, 255, a));
+        print(cx + 12, cy + 60, cut(c[2], 26), 0.4, col(215, 215, 215, a * 0.8));
+    });
+}
+function gameEngineName(g) {
+    const d = gd(g);
+    return (d.engine || settings.engine) === "neutrino" && hasNeutrino() && /\.iso$/i.test(g.fname) ? "Neutrino" : "OPL";
 }
 function drawGames() {
     const introE = ease(intro);
     if (!games.length) {
-        print(54, 140, "Nenhum jogo encontrado", 0.95, col(255, 255, 255, 128));
-        print(54, 180, "Coloque os .iso/.zso em DVD/ ou CD/ no pendrive.", 0.58, col(220, 220, 220, 100));
-        print(54, 205, "Depois aperte START para recarregar a lista.", 0.58, col(220, 220, 220, 100));
+        print(40, 140, "Nenhum jogo encontrado", 0.95, col(255, 255, 255, 128));
+        print(40, 180, "Coloque os .iso/.zso em DVD/ ou CD/ no pendrive.", 0.58, col(220, 220, 220, 100));
+        print(40, 205, "Depois aperte START para recarregar a lista.", 0.58, col(220, 220, 220, 100));
         return;
     }
-    for (let i = Math.max(0, sel - 3); i < Math.min(games.length, sel + 7); i++) if (i !== sel) drawTile(i, introE);
-    drawTile(sel, introE);
-
-    const g = games[sel], d = gd(g);
-    const a = 128 * ease(titleFade), yo = (1 - ease(titleFade)) * 12;
-    print(BASE_X, 268 + yo, cut(g.title, 34), 0.98, col(255, 255, 255, a));
-    const meta = [g.id || "codigo ?", g.kind, fmtSize(g.size), d.plays ? "jogado " + d.plays + "x" : "nunca jogado"].filter(x => x).join("   ");
-    print(BASE_X, 302 + yo, meta, 0.5, col(225, 225, 225, a * 0.8));
-    const engine = (d.engine || settings.engine) === "neutrino" && hasNeutrino() && /\.iso$/i.test(g.fname) ? "Neutrino" : "OPL";
-    box(BASE_X, 334 + yo, 124, 34, col(255, 255, 255, a));
-    printC(BASE_X + 62, 341 + yo, "Jogar", 0.74, col(20, 20, 20, a));
-    box(BASE_X + 136, 334 + yo, 40, 34, col(255, 255, 255, a * 0.25));
-    printC(BASE_X + 156, 339 + yo, "...", 0.8, col(255, 255, 255, a));
-    print(BASE_X + 190, 344 + yo, "via " + engine + "   " + (sel + 1) + "/" + games.length + "   ordem: " + SORT_NAMES[settings.sort], 0.46, col(230, 230, 230, a * 0.7));
+    drawGameRow(introE);
+    drawHero(introE);
 }
 function inputGames() {
     if (pad.justPressed(Pads.START) && !games.length) { scanGames(); toastMsg(games.length + " jogos"); return; }
     if (!games.length) return;
     if (pad.justPressed(Pads.RIGHT)) sel = Math.min(games.length - 1, sel + 1);
     if (pad.justPressed(Pads.LEFT)) sel = Math.max(0, sel - 1);
-    if (pad.justPressed(Pads.R2)) sel = Math.min(games.length - 1, sel + 5);
-    if (pad.justPressed(Pads.L2)) sel = Math.max(0, sel - 5);
+    // L2/R2: pula para a letra anterior/proxima
+    const letter = i => (games[i].title[0] || "").toUpperCase();
+    if (pad.justPressed(Pads.R2)) { const L = letter(sel); let i = sel; while (i < games.length - 1 && letter(i) === L) i++; sel = i; toastMsg("Letra " + letter(sel)); }
+    if (pad.justPressed(Pads.L2)) { let i = sel; if (i > 0) i--; const L = letter(i); while (i > 0 && letter(i - 1) === L) i--; sel = i; toastMsg("Letra " + letter(sel)); }
     if (pad.justPressed(Pads.CROSS)) launchGame(games[sel]);
     if (pad.justPressed(Pads.SQUARE)) {
         const d = gd(games[sel]); d.fav = !d.fav; saveGames();
         toastMsg(d.fav ? "Adicionado aos favoritos" : "Removido dos favoritos");
     }
     if (pad.justPressed(Pads.TRIANGLE)) openGameMenu(games[sel]);
+    if (pad.justPressed(Pads.UP)) overlay = { kind: "grid", sel: sel, top: 0, anim: 0 };
     if (pad.justPressed(Pads.START)) {
         settings.sort = (settings.sort + 1) % SORT_NAMES.length; saveSettings();
         const key = games[sel].key; sortGames(); sel = Math.max(0, games.findIndex(x => x.key === key)); pos = sel;
@@ -582,6 +713,13 @@ function gameMenuItems(g) {
             d.gc.sort(); saveGames();
         } });
     });
+    items.push({ label: "Renomear", value: d.title ? "personalizado" : "", act: () => openKeyboard("Nome do jogo", g.title.substring(0, 16), v => {
+        if (v) { d.title = v; saveGames(); const key = g.key; scanGames(); sel = Math.max(0, games.findIndex(x => x.key === key)); pos = sel; toastMsg("Renomeado"); }
+    }) });
+    items.push({ label: d.hidden ? "Mostrar na lista" : "Esconder da lista", value: "", act: () => {
+        d.hidden = !d.hidden; saveGames(); overlay = null; scanGames(); sel = clamp(sel, 0, Math.max(0, games.length - 1)); pos = sel;
+        toastMsg(d.hidden ? "Escondido (Ajustes > Mostrar ocultos)" : "Visivel de novo");
+    } });
     items.push({ label: "Informacoes", value: "", act: () => { overlay = { kind: "info", g: g, anim: 0 }; } });
     return items;
 }
@@ -590,25 +728,37 @@ function gameMenuItems(g) {
 // listas genericas (Apps, Loja, Midia, Ajustes)
 // =====================================================================
 function drawList(state, items, opts) {
-    const top = 84, rowH = 30, visible = 9;
-    if (!items.length) { print(54, 140, opts.empty || "Nada aqui", 0.7, col(230, 230, 230, 110)); return; }
+    const top = 62 + (opts.title ? 30 : 0), rowH = 31, visible = opts.title ? 8 : 9;
+    const introE = ease(tabAnim);
+    const ox = (1 - introE) * 50;
+    if (opts.title) print(36 + ox, 58, opts.title, 0.82, col(255, 255, 255, 128 * introE));
+    if (!items.length) { print(40 + ox, top + 40, opts.empty || "Nada aqui", 0.66, col(230, 230, 230, 110)); return; }
     state.sel = clamp(state.sel, 0, items.length - 1);
     const first = clamp(state.sel - 4, 0, Math.max(0, items.length - visible));
     const targetY = top + (state.sel - first) * rowH;
-    state.y = state.y ? lerp(state.y, targetY, animK(0.3)) : targetY;
-    const introE = ease(tabAnim);
-    const ox = (1 - introE) * 40;
-    box(40 + ox, state.y - 4, W - 80, rowH - 2, col(255, 255, 255, 30));
-    box(40 + ox, state.y - 4, 4, rowH - 2, aLight(128));
+    state.y = state.y ? lerp(state.y, targetY, animK(0.35)) : targetY;
+    const lw = W - 72;
+    // painel de fundo
+    box(30 + ox, top - 8, lw + 12, Math.min(items.length, visible) * rowH + 10, col(0, 0, 0, 38 * introE));
+    // linha selecionada: cartao branco (como no PS5)
+    rrect(36 + ox, state.y - 4, lw, rowH - 3, 6, col(255, 255, 255, 124 * introE));
     for (let i = first; i < Math.min(items.length, first + visible); i++) {
         const it = items[i];
         const y = top + (i - first) * rowH;
-        const a = 128 * clamp(introE * 1.4 - (i - first) * 0.06, 0, 1);
-        print(56 + ox, y, cut(it.label, 38), 0.6, col(255, 255, 255, a * (i === state.sel ? 1 : 0.75)));
-        if (it.value !== undefined && it.value !== "") printR(W - 54, y + 2, cut(it.value, 24), 0.5, col(220, 220, 220, a * 0.8));
+        const on = i === state.sel && Math.abs(state.y - targetY) < 6;
+        const a = 128 * clamp(introE * 1.5 - (i - first) * 0.07, 0, 1);
+        const tc = on ? col(15, 15, 22, a) : col(255, 255, 255, a * 0.85);
+        if (it.icon) { rrect(46 + ox, y, 18, 18, 4, it.iconCol || aLight(a)); }
+        print((it.icon ? 72 : 50) + ox, y + 1, cut(it.label, it.icon ? 34 : 36), 0.56, tc);
+        if (it.value !== undefined && it.value !== "") printR(W - 48 + ox, y + 3, cut(it.value, 24), 0.47, on ? col(50, 50, 60, a) : col(215, 215, 215, a * 0.75));
     }
-    if (items.length > visible) printR(W - 30, top - 26, (state.sel + 1) + "/" + items.length, 0.45, col(220, 220, 220, 90));
-    if (opts.footer) print(56, top + visible * rowH + 6, opts.footer, 0.47, col(220, 220, 220, 90));
+    if (items.length > visible) printR(W - 36, top - 30, (state.sel + 1) + "/" + items.length, 0.44, col(220, 220, 220, 90));
+    const cur = items[state.sel];
+    const desc = (cur && cur.desc) || opts.footer;
+    if (desc) {
+        const dy = top + Math.min(items.length, visible) * rowH + 12;
+        print(40 + ox, dy, cut(desc, 70), 0.45, col(225, 225, 225, 100 * introE));
+    }
 }
 function inputList(state, items) {
     if (!items.length) return null;
@@ -621,12 +771,13 @@ function inputList(state, items) {
 }
 
 // ---------- Apps ----------
-function appItems() { return apps.map(a => ({ label: a.title, value: a.special ? "memory card" : (a.path.split("/").slice(-2, -1)[0] || ""), a: a })); }
+function iconColorFor(name) { const c = hueOf(name); return col(c[0] * 1.8 + 20, c[1] * 1.8 + 20, c[2] * 1.8 + 20); }
+function appItems() { return apps.map(a => ({ icon: true, iconCol: iconColorFor(a.title), desc: a.path, label: a.title, value: a.special ? "memory card" : (a.path.split("/").slice(-2, -1)[0] || ""), a: a })); }
 
 // ---------- Loja ----------
 let storeInstalled = {};
 function refreshInstalled() { storeInstalled = {}; store.apps.forEach(a => { storeInstalled[a.dest] = exists(a.dest); }); }
-function storeItems() { return store.apps.map(a => ({ label: a.name, value: (storeInstalled[a.dest] ? "instalado  " : "") + fmtSize(a.size), a: a })); }
+function storeItems() { return store.apps.map(a => ({ icon: true, iconCol: iconColorFor(a.name), desc: a.desc || a.dest, label: a.name, value: (storeInstalled[a.dest] ? "instalado  " : "") + fmtSize(a.size), a: a })); }
 
 // ---------- Midia (explorador do pendrive, so leitura) ----------
 function loadMedia() {
@@ -640,16 +791,19 @@ function loadMedia() {
 // ---------- Ajustes ----------
 function settingsItems() {
     return [
-        { label: "Apelido", value: settings.nick, act: () => openKeyboard("Apelido", settings.nick, v => { settings.nick = v || settings.nick; saveSettings(); }) },
-        { label: "Tema de cor", value: THEMES[settings.theme].name, act: () => { settings.theme = (settings.theme + 1) % THEMES.length; saveSettings(); } },
-        { label: "Animacoes", value: ANIM_NAMES[settings.anim], act: () => { settings.anim = (settings.anim + 1) % ANIM_NAMES.length; saveSettings(); } },
+        { label: "Apelido", desc: "Aparece no topo, ao lado do relogio", value: settings.nick, act: () => openKeyboard("Apelido", settings.nick, v => { settings.nick = v || settings.nick; saveSettings(); }) },
+        { label: "Saida de video", desc: "480p precisa de cabo componente (verde/azul/vermelho). Volta sozinho em 10s", value: VIDEO_NAMES[settings.video || 0], act: () => tryVideo(((settings.video || 0) + 1) % VIDEO_NAMES.length) },
+        { label: "Formato da TV", desc: "16:9 deixa quadrados certinhos em TV widescreen", value: settings.wide ? "16:9 (widescreen)" : "4:3", act: () => { settings.wide = !settings.wide; saveSettings(); } },
+        { label: "Tema de cor", desc: "Cor de fundo e de destaque", value: THEMES[settings.theme].name, act: () => { settings.theme = (settings.theme + 1) % THEMES.length; saveSettings(); } },
+        { label: "Animacoes", desc: "Rapidas ou desligadas deixam tudo mais agil", value: ANIM_NAMES[settings.anim], act: () => { settings.anim = (settings.anim + 1) % ANIM_NAMES.length; saveSettings(); } },
         { label: "Relogio", value: settings.clock24 ? "24 horas" : "12 horas", act: () => { settings.clock24 = !settings.clock24; saveSettings(); } },
         { label: "Ordem dos jogos", value: SORT_NAMES[settings.sort], act: () => { settings.sort = (settings.sort + 1) % SORT_NAMES.length; saveSettings(); sortGames(); } },
-        { label: "Motor padrao", value: settings.engine === "neutrino" ? "Neutrino" : "OPL", act: () => { settings.engine = settings.engine === "neutrino" ? "opl" : "neutrino"; saveSettings(); } },
-        { label: "Video padrao (Neutrino)", value: GSM_NAMES[settings.gsm], act: () => { settings.gsm = (settings.gsm + 1) % GSM_MODES.length; saveSettings(); } },
+        { label: "Motor padrao", desc: "Neutrino abre o jogo direto; OPL abre o Open PS2 Loader", value: settings.engine === "neutrino" ? "Neutrino" : "OPL", act: () => { settings.engine = settings.engine === "neutrino" ? "opl" : "neutrino"; saveSettings(); } },
+        { label: "Video padrao (Neutrino)", desc: "Modo de video forcado dentro dos jogos (480p precisa de componente)", value: GSM_NAMES[settings.gsm], act: () => { settings.gsm = (settings.gsm + 1) % GSM_MODES.length; saveSettings(); } },
         { label: "Logo do PS2 ao abrir jogo", value: settings.logo ? "Sim" : "Nao", act: () => { settings.logo = !settings.logo; saveSettings(); } },
-        { label: "Capas (experimental)", value: coverBroken ? "travou, desligado" : (settings.covers ? "Ligado" : "Desligado"), act: () => { settings.covers = !settings.covers; coverBroken = false; saveSettings(); toastMsg(settings.covers ? "Capas ligadas: se travar, desligo sozinho" : "Capas desligadas"); } },
-        { label: hasNeutrino() ? "Reinstalar Neutrino" : "Instalar Neutrino (abre jogos direto)", value: hasNeutrino() ? "instalado" : "nao instalado", act: () => installNeutrino() },
+        { label: "Capas (experimental)", desc: "Usa as capas da pasta ART. Se travar, desliga sozinho", value: coverBroken ? "travou, desligado" : (settings.covers ? "Ligado" : "Desligado"), act: () => { settings.covers = !settings.covers; coverBroken = false; saveSettings(); toastMsg(settings.covers ? "Capas ligadas: se travar, desligo sozinho" : "Capas desligadas"); } },
+        { label: hasNeutrino() ? "Reinstalar Neutrino" : "Instalar Neutrino (abre jogos direto)", desc: "Baixa uns 470 KB. Se parar no meio, continua de onde parou", value: hasNeutrino() ? "instalado" : "nao instalado", act: () => installNeutrino() },
+        { label: "Mostrar jogos ocultos", desc: "Jogos escondidos pelo menu do jogo (Triangulo)", value: settings.showHidden ? "Sim" : ("Nao (" + hiddenCount + ")"), act: () => { settings.showHidden = !settings.showHidden; saveSettings(); scanGames(); sel = clamp(sel, 0, Math.max(0, games.length - 1)); pos = sel; } },
         { label: "Recarregar jogos e apps", value: "", act: () => { devCache = null; scanGames(); scanApps(); toastMsg(games.length + " jogos, " + apps.length + " apps"); } },
         { label: "Sobre este console", value: "v" + VERSION, act: () => { overlay = { kind: "about", anim: 0 }; } },
         { label: "Abrir o OPL", value: "", act: () => { exitRequest = { label: "Open PS2 Loader", run: () => openOPL() }; } },
@@ -732,6 +886,68 @@ function drawOverlay() {
         });
         return "X letra  Triang apaga  Quadr. maiusc.  START ok  O cancela";
     }
+    if (o.kind === "video") {
+        o.left--;
+        if (o.left <= 0) { videoDecide(false); return ""; }
+        const p = drawPanel("Saida de video", 480, 190, o.anim);
+        print(p.x + 24, p.y + 56, "Esta vendo esta mensagem?", 0.62, col(255, 255, 255, 128 * p.e));
+        print(p.x + 24, p.y + 88, "Modo: " + VIDEO_NAMES[o.idx], 0.52, col(225, 225, 225, 120 * p.e));
+        print(p.x + 24, p.y + 118, "Voltando sozinho em " + Math.ceil(o.left / 60) + "s...", 0.52, aLight(128 * p.e));
+        box(p.x + 24, p.y + 150, 432 * (o.left / 600), 6, aLight(128 * p.e));
+        return "X manter este modo    O voltar agora";
+    }
+    if (o.kind === "cc") {
+        const e = ease(o.anim);
+        box(0, 0, W, H, col(0, 0, 0, 60 * e));
+        const items = ccItems();
+        const ph = 150, py = H - ph * e;
+        box(0, py, W, ph, col(14, 16, 26, 122));
+        box(0, py, W, 2, aLight(100));
+        print(24, py + 12, "Central de controle", 0.55, col(230, 230, 230, 110));
+        printR(W - 24, py + 12, clockText() + "   " + cut(settings.nick, 14), 0.5, col(230, 230, 230, 100));
+        const cw = (W - 48 - 5 * 8) / 6;
+        items.forEach((it, i) => {
+            const x = 24 + i * (cw + 8), y = py + 42, on = i === o.sel;
+            box(x, y - (on ? 6 : 0), cw, 84, on ? col(255, 255, 255, 120) : col(255, 255, 255, 22));
+            print(x + 8, y + 10 - (on ? 6 : 0), it.t, 0.5, on ? col(15, 15, 20, 128) : col(255, 255, 255, 120));
+            print(x + 8, y + 46 - (on ? 6 : 0), cut(it.s, 12), 0.36, on ? col(40, 40, 50, 128) : col(210, 210, 210, 100));
+        });
+        return "Esq/Dir escolher   X abrir   O ou SELECT fechar";
+    }
+    if (o.kind === "grid") {
+        const e = ease(o.anim);
+        box(0, 0, W, H, col(6, 8, 16, 118 * e));
+        print(30, 18, "Biblioteca", 0.8, col(255, 255, 255, 128 * e));
+        printR(W - 30, 22, games.length + " jogos" + (hiddenCount ? "  (" + hiddenCount + " ocultos)" : ""), 0.48, col(210, 210, 210, 100 * e));
+        const cols = settings.wide ? 7 : 5, gap = 14;
+        const tw = (W - 60 - gap * (cols - 1)) / cols, th = settings.wide ? tw / 0.75 : tw;
+        const rows = Math.max(1, Math.floor((H - 120) / (th + 30)));
+        const row = Math.floor(o.sel / cols);
+        if (row < o.top) o.top = row; if (row >= o.top + rows) o.top = row - rows + 1;
+        for (let i = o.top * cols; i < Math.min(games.length, (o.top + rows) * cols); i++) {
+            const c = i % cols, r = Math.floor(i / cols) - o.top;
+            const x = 30 + c * (tw + gap), y = 60 + r * (th + 30) + (1 - e) * 20;
+            const on = i === o.sel;
+            if (on) box(x - 3, y - 3, tw + 6, th + 6, col(255, 255, 255, 60 + Math.sin(t / 12) * 30));
+            drawIcon(games[i], x, y, tw, th, on);
+            print(x, y + th + 6, cut(games[i].title, Math.floor(tw / 7)), 0.38, col(255, 255, 255, (on ? 128 : 90) * e));
+        }
+        return "X selecionar   Triang opcoes   O fechar";
+    }
+    if (o.kind === "text") {
+        const p = drawPanel(cut(o.title, 34), 580, 380, o.anim);
+        const vis = 12;
+        o.lines.slice(o.top, o.top + vis).forEach((l, i) => print(p.x + 20, p.y + 52 + i * 25, cut(l, 62), 0.45, col(235, 235, 235, 128 * p.e)));
+        printR(p.x + 560, p.y + 18, (o.top + 1) + "-" + Math.min(o.lines.length, o.top + vis) + " de " + o.lines.length, 0.42, col(200, 200, 200, 100 * p.e));
+        return "Cima/Baixo rolar   L2/R2 pagina   O voltar";
+    }
+    if (o.kind === "news") {
+        const p = drawPanel("Novidades", 520, 200, o.anim);
+        const txt = news || "Nenhuma novidade por enquanto.";
+        const lines = txt.match(/.{1,46}(\s|$)|\S+/g) || [txt];
+        lines.slice(0, 5).forEach((l, i) => print(p.x + 24, p.y + 56 + i * 26, l.trim(), 0.52, col(235, 235, 235, 128 * p.e)));
+        return "O voltar";
+    }
     if (o.kind === "confirm") {
         const p = drawPanel(o.title, 460, 170, o.anim);
         print(p.x + 24, p.y + 60, cut(o.text, 40), 0.56, col(230, 230, 230, 128 * p.e));
@@ -741,6 +957,40 @@ function drawOverlay() {
 }
 function inputOverlay() {
     const o = overlay;
+    if (o.kind === "video") {
+        if (pad.justPressed(Pads.CROSS)) videoDecide(true);
+        else if (pad.justPressed(Pads.CIRCLE)) videoDecide(false);
+        return;
+    }
+    if (o.kind === "grid") {
+        const cols = settings.wide ? 7 : 5, n = games.length;
+        if (pad.justPressed(Pads.RIGHT)) o.sel = Math.min(n - 1, o.sel + 1);
+        if (pad.justPressed(Pads.LEFT)) o.sel = Math.max(0, o.sel - 1);
+        if (pad.justPressed(Pads.DOWN)) o.sel = Math.min(n - 1, o.sel + cols);
+        if (pad.justPressed(Pads.UP)) o.sel = Math.max(0, o.sel - cols);
+        if (pad.justPressed(Pads.CROSS)) { sel = o.sel; overlay = null; }
+        else if (pad.justPressed(Pads.TRIANGLE)) { sel = o.sel; openGameMenu(games[sel]); }
+        else if (pad.justPressed(Pads.CIRCLE)) overlay = null;
+        return;
+    }
+    if (o.kind === "text") {
+        const max = Math.max(0, o.lines.length - 12);
+        if (pad.justPressed(Pads.DOWN)) o.top = Math.min(max, o.top + 1);
+        if (pad.justPressed(Pads.UP)) o.top = Math.max(0, o.top - 1);
+        if (pad.justPressed(Pads.R2)) o.top = Math.min(max, o.top + 12);
+        if (pad.justPressed(Pads.L2)) o.top = Math.max(0, o.top - 12);
+        if (pad.justPressed(Pads.CIRCLE)) overlay = null;
+        return;
+    }
+    if (o.kind === "cc") {
+        const items = ccItems();
+        o.sel = clamp(o.sel || 0, 0, items.length - 1);
+        if (pad.justPressed(Pads.RIGHT)) o.sel = (o.sel + 1) % items.length;
+        if (pad.justPressed(Pads.LEFT)) o.sel = (o.sel + items.length - 1) % items.length;
+        if (pad.justPressed(Pads.CROSS)) { items[o.sel].act(); return; }
+        if (pad.justPressed(Pads.CIRCLE) || pad.justPressed(Pads.SELECT)) { overlay = null; return; }
+        return;
+    }
     if (pad.justPressed(Pads.CIRCLE)) { overlay = null; return; }
     if (o.kind === "game") {
         const items = gameMenuItems(o.g);
@@ -784,8 +1034,93 @@ function drawLaunching(label) {
 }
 
 // =====================================================================
+// saida de video (HDTV): 480i padrao, 480p progressivo; volta sozinho se a TV nao mostrar
+// =====================================================================
+const VIDEO_NAMES = ["480i (padrao)", "480p progressivo (HDTV)"];
+let baseMode = null;
+function applyVideo(idx) {
+    try {
+        const m = Screen.getMode();
+        if (!baseMode) baseMode = Object.assign({}, m);
+        const c = Object.assign({}, baseMode);
+        if (idx === 1) { c.mode = Screen.DTV_480p; c.interlace = Screen.PROGRESSIVE; c.field = Screen.FRAME; }
+        Screen.setMode(c);
+        try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
+        return true;
+    } catch (e) { log("warn", "video falhou: " + e); return false; }
+}
+function tryVideo(idx) {
+    const prev = settings.video || 0;
+    if (idx === prev) return;
+    writeText(DIR + "video_test.txt", "testando " + idx + "\n");
+    log("info", "video: testando " + VIDEO_NAMES[idx]);
+    if (!applyVideo(idx)) { toastMsg("Esse modo nao funcionou"); return; }
+    overlay = { kind: "video", idx: idx, prev: prev, left: 600, anim: 0 };
+}
+function videoDecide(keep) {
+    const o = overlay; overlay = null;
+    if (keep) { settings.video = o.idx; saveSettings(); toastMsg("Video: " + VIDEO_NAMES[o.idx]); log("info", "video: mantido " + VIDEO_NAMES[o.idx]); }
+    else { applyVideo(o.prev); toastMsg("Voltei para " + VIDEO_NAMES[o.prev]); }
+    writeText(DIR + "video_test.txt", "ok\n");
+}
+function videoAtBoot() {
+    const st = (readText(DIR + "video_test.txt") || "").trim();
+    if (st.indexOf("testando") === 0) { settings.video = 0; saveSettings(); writeText(DIR + "video_test.txt", "ok\n"); log("warn", "video: teste anterior travou, voltei para 480i"); return; }
+    if (!settings.video) return;
+    // segurar SELECT ao abrir volta para 480i (caso a TV fique sem imagem)
+    let escape = false;
+    try { pad.update(); escape = pad.pressed(Pads.SELECT); } catch (e) {}
+    if (escape) { settings.video = 0; saveSettings(); toastMsg("Video voltou para 480i"); return; }
+    writeText(DIR + "video_test.txt", "testando " + settings.video + "\n");
+    applyVideo(settings.video);
+    writeText(DIR + "video_test.txt", "ok\n");
+}
+
+// =====================================================================
+// novidades (mensagens que o Claude publica no ntfy)
+// =====================================================================
+const NEWS_URL = "http://ntfy.sh/ps2console-news-jp-4h8w2x/raw?poll=1&since=30d";
+let news = "";
+function fetchNews() {
+    try {
+        const r = req(); r.timeout = 8000;
+        const res = r.get(NEWS_URL);
+        // acerta o relogio com o cabecalho "Date" da resposta
+        try {
+            const dm = /date:\s*([^\r\n]+)/i.exec(String(res.headers || ""));
+            if (dm) { const ms = Date.parse(dm[1]); if (!isNaN(ms)) clockOffset = ms - Date.now(); }
+        } catch (e) {}
+        const lines = String(res.text || "").split("\n").map(x => x.trim()).filter(x => x && x !== "triggered");
+        if (lines.length) {
+            news = lines[lines.length - 1];
+            if (settings.lastNews !== news) { settings.lastNews = news; saveSettings(); toastMsg("Novidade: " + cut(news, 40)); }
+        }
+    } catch (e) {}
+}
+
+// =====================================================================
+// central de controle (SELECT), como o botao PS do PS5
+// =====================================================================
+function ccItems() {
+    let ip = "sem rede";
+    try { ip = (Network.getConfig() || {}).ip || ip; } catch (e) {}
+    let temp = "";
+    try { const tt = System.getTemperature(); if (tt !== undefined) temp = tt + " C"; } catch (e) {}
+    return [
+        { t: "Inicio", s: "Jogos", act: () => { overlay = null; tab = 0; tabAnim = 0; } },
+        { t: "Ajustes", s: "Video, tema...", act: () => { overlay = null; tab = 4; tabAnim = 0; } },
+        { t: "Novidades", s: news ? cut(news, 16) : "nenhuma", act: () => { overlay = { kind: "news", anim: 0 }; } },
+        { t: "Sistema", s: ip + (temp ? "  " + temp : ""), act: () => { overlay = { kind: "about", anim: 0 }; } },
+        { t: "Abrir OPL", s: "Open PS2 Loader", act: () => { overlay = null; exitRequest = { label: "Open PS2 Loader", run: () => openOPL() }; } },
+        { t: "Sair", s: "Navegador do PS2", act: () => { overlay = null; exitRequest = { label: "Navegador", run: () => System.exitToBrowser() }; } }
+    ];
+}
+
+// =====================================================================
 // inicio
 // =====================================================================
+videoAtBoot();
+checkInstall();
 scanGames();
 scanApps();
 if (settings.lastGame) { const i = games.findIndex(g => g.key === settings.lastGame); if (i >= 0) { sel = i; pos = i; } }
@@ -795,10 +1130,26 @@ else if (!hasNeutrino()) toastMsg("Dica: Ajustes > Instalar Neutrino abre jogos 
 // =====================================================================
 // laco principal
 // =====================================================================
+let idle = 0, saver = false;
+function drawSaver() {
+    Screen.clear(col(0, 0, 0));
+    const k = (t / 600) % 1, x = 120 + Math.sin(t / 400) * 160, y = 170 + Math.cos(t / 530) * 110;
+    printC(x + 80, y, clockText(), 1.6, col(255, 255, 255, 70));
+    printC(x + 80, y + 52, "Aperte qualquer botao", 0.45, col(200, 200, 200, 40 + 20 * Math.sin(k * 6.28)));
+}
 while (true) {
     pad.update();
     t++;
     let hints = "";
+    // protetor de tela depois de 5 minutos parado (protege a TV)
+    let anyBtn = false;
+    try { anyBtn = pad.btns !== 0; } catch (e) {}
+    if (anyBtn || job) idle = 0; else idle++;
+    if (saver) {
+        if (anyBtn) { saver = false; idle = 0; }
+        drawSaver(); Screen.flip(); continue;
+    }
+    if (idle > 18000 && !exitRequest) { saver = true; log("info", "protetor de tela"); }
 
     if (exitRequest) {
         const r = exitRequest; exitRequest = null;
@@ -815,7 +1166,7 @@ while (true) {
     } else {
         if (pad.justPressed(Pads.R1)) { tabFrom = tab; tab = (tab + 1) % TABS.length; tabAnim = 0; }
         if (pad.justPressed(Pads.L1)) { tabFrom = tab; tab = (tab + TABS.length - 1) % TABS.length; tabAnim = 0; }
-        if (pad.justPressed(Pads.SELECT)) overlay = { kind: "confirm", title: "Sair", text: "Voltar para o navegador do PS2?", yes: () => { exitRequest = { label: "Navegador", run: () => System.exitToBrowser() }; }, anim: 0 };
+        if (pad.justPressed(Pads.SELECT)) overlay = { kind: "cc", sel: 0, anim: 0 };
         else if (tab === 0) inputGames();
         else if (tab === 1) { const it = inputList(lists.apps, appItems()); if (it) launchApp(it.a); }
         else if (tab === 2) {
@@ -828,6 +1179,10 @@ while (true) {
             const it = inputList(lists.media, mediaItems);
             if (it && it.up) { mediaPath = mediaPath.replace(/[^/]+\/$/, ""); loadMedia(); }
             else if (it && it.e && it.e.dir) { mediaPath += it.e.name + "/"; loadMedia(); }
+            else if (it && it.e && /\.(txt|cfg|ini|json|toml|md|log|conf|cnf)$/i.test(it.e.name) && it.e.size < 65536) {
+                const txt = readText(mediaPath + it.e.name) || "";
+                overlay = { kind: "text", title: it.e.name, lines: txt.split("\n").map(l => l.replace(/\t/g, "  ")), top: 0, anim: 0 };
+            }
             else if (pad.justPressed(Pads.CIRCLE) && /^[a-z0-9]+:\/.+/i.test(mediaPath)) { mediaPath = mediaPath.replace(/[^/]+\/$/, ""); loadMedia(); }
         }
         else if (tab === 4) { const it = inputList(lists.settings, settingsItems()); if (it) it.act(); }
@@ -840,24 +1195,34 @@ while (true) {
     if (sel !== lastSel) { titleFade = 0; lastSel = sel; }
     titleFade = Math.min(1, titleFade + animK(0.08));
     if (t > 60 && t % 4 === 0 && !overlay && !job) idWorker();
+    if (t === 200) fetchNews();
+    if (t % 3600 === 1800) { try { const tt = System.getTemperature(); if (tt !== undefined && tt >= 62) { toastMsg("PS2 quente: " + tt + " C. Deixe ventilar"); log("warn", "temperatura alta", { temp: tt }); } } catch (e) {} }
 
     // desenho
     drawBackground();
     drawTopBar();
     const slide = (1 - ease(tabAnim)) * 30;
-    if (tab === 0) { drawGames(); hints = "X Jogar  Triang Opcoes  Quadr. Favorito  START Ordem  L1/R1 Abas"; }
-    else if (tab === 1) { drawList(lists.apps, appItems(), { empty: "Nenhum app em APPS/" }); hints = "X Abrir  L1/R1 Abas  SELECT Sair"; }
+    if (tab === 0) { drawGames(); hints = "X Jogar  Triang Opcoes  Cima Biblioteca  Quadr. Fav  START Ordem  SELECT Central"; }
+    else if (tab === 1) { drawList(lists.apps, appItems(), { title: "Apps", empty: "Nenhum app em APPS/" }); hints = "X Abrir  L1/R1 Abas  SELECT Central"; }
     else if (tab === 2) {
-        if (store.loaded) drawList(lists.store, storeItems(), { footer: "Catalogo PS2Stix do seu GitHub" });
+        if (store.loaded) drawList(lists.store, storeItems(), { title: "Loja PS2Stix", footer: "Catalogo PS2Stix do seu GitHub" });
         else {
             print(54 + slide, 130, "Loja PS2Stix", 0.95, col(255, 255, 255, 128));
             print(54 + slide, 170, store.loading ? "Carregando..." : (store.error ? "Erro: " + store.error : "Aperte X para carregar o catalogo"), 0.6, col(225, 225, 225, 110));
         }
         hints = "X Instalar  START Atualizar lista  L1/R1 Abas";
     }
-    else if (tab === 3) { print(54, 66, cut(mediaPath, 50), 0.5, col(230, 230, 230, 100)); drawList(lists.media, mediaItems || [], { empty: "Pasta vazia" }); hints = "X Entrar  O Voltar  L1/R1 Abas"; }
-    else if (tab === 4) { drawList(lists.settings, settingsItems(), {}); hints = "X Mudar  L1/R1 Abas  SELECT Sair"; }
+    else if (tab === 3) { drawList(lists.media, mediaItems || [], { title: "Midia", footer: cut(mediaPath, 60), empty: "Pasta vazia" }); hints = "X Entrar  O Voltar  L1/R1 Abas"; }
+    else if (tab === 4) { drawList(lists.settings, settingsItems(), { title: "Ajustes" }); hints = "X Mudar  L1/R1 Abas  SELECT Central"; }
     if (overlay) hints = drawOverlay() || hints;
+    // abertura: logo aparece e some
+    if (t < 75 && settings.anim !== 2) {
+        const k = t < 45 ? 1 : 1 - (t - 45) / 30;
+        box(0, 0, W, H, col(4, 6, 14, 128 * k));
+        const s2 = 1.1 + ease(t / 45) * 0.25;
+        printC(W / 2, 190, "PS2 Console", s2, col(255, 255, 255, 128 * k * ease(t / 25)));
+        printC(W / 2, 238, "v" + VERSION, 0.5, col(200, 200, 200, 100 * k * ease(t / 35)));
+    }
     if (job) hints = drawJob();
     drawHints(hints);
     Screen.flip();
