@@ -25,7 +25,7 @@ before("if (reset_iop) {\n        iopman_reset();", "vai resetar o IOP")
 before("if (!ignore_ini) {", "dispositivo pronto, lendo athena.ini")
 before("installExceptionHandlers();", "ini lido")
 before("init_graphics();", "vai iniciar o video (a tela de texto some aqui)")
-s = s.replace("init_graphics();", "init_graphics(); etapa_tela = 2;", 1)
+s = s.replace("init_graphics();", "init_graphics(); etapa_tela = 0;", 1)
 after("installExceptionHandlers();", "excecoes instaladas")
 before("export_symbols();", "modulos do IOP carregados")
 after("export_symbols();", "simbolos exportados")
@@ -53,3 +53,12 @@ assert "bool reset_iop = true;" in x
 pass  # (teste anterior: sem reset do IOP tambem nao achou o main.js)
 open(m, "w").write(x)
 print("sem reset do IOP (emulador)")
+
+
+# EMULADOR: o Play! nao acha arquivos; o script de teste vai embutido no proprio ELF
+js = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "stress.js")).read()
+lit = "".join("\\x%02x" % b for b in js.encode())
+x = open(m).read()
+x = x.replace("err_msg = run_script(default_script, false);", 'err_msg = run_script("' + lit + '", true);', 1)
+open(m, "w").write(x)
+print("script embutido:", len(js), "bytes")

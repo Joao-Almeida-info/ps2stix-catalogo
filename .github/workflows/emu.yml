@@ -82,7 +82,7 @@ jobs:
           export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1
           mkdir -p run3 && cp hello/athena_dbg.elf run3/athena.elf && cp tools/emu/main.js tools/emu/athena.ini run3/
           ("$RA" --appimage-extract-and-run -v --config "$PWD/ra.cfg" -L "$PWD/play_libretro.so" "$PWD/run3/athena.elf" > tools/emu/out/dbg_log.txt 2>&1 &)
-          prev=0; for s in 3 6 9 12 15 20 30 45; do sleep $((s - prev)); prev=$s; import -window root tools/emu/out/t3_${s}s.png; done
+          prev=0; for s in 5 12 20 30 45 60 90 120; do sleep $((s - prev)); prev=$s; import -window root tools/emu/out/t3_${s}s.png; done
           pkill -f RetroArch; sleep 2
           cp run3/etapas.txt tools/emu/out/etapas.txt 2>/dev/null; ls -la run3
       - name: Teste 4 - Athena num DVD (ISO) no Play!
