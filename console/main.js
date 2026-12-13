@@ -2,7 +2,7 @@
 // Liga a rede, baixa a versao mais nova do GitHub, manda logs pro Supabase e roda o app.
 // Este arquivo quase nunca muda: o resto se atualiza sozinho.
 
-const BOOT_VERSION = "3.2";
+const BOOT_VERSION = "3.3";
 
 // A versao nova do Athena nao tem mais System.boot_path: usamos a pasta atual
 function findAppDir() {
@@ -371,7 +371,19 @@ try {
 
     if (NET_OK) {
         try {
+            const before = APP_VERSION;
             APP_VERSION = update();
+            // versao nova baixada: reabre do zero em vez de rodar logo apos tanta internet
+            // (rodar na mesma abertura costumava travar)
+            if (APP_VERSION !== before && readText(APP_DIR + "fresh.txt") !== APP_VERSION + "\n") {
+                writeText(APP_DIR + "fresh.txt", APP_VERSION + "\n");
+                show("Atualizado para " + APP_VERSION + "! Reabrindo...");
+                try { Network.deinit(); } catch (x) {}
+                try { IOP.reset(); } catch (x) {}
+                try { IOP.loadModule("usbmass_bd"); } catch (x) {}
+                try { os.sleep(1000); } catch (x) {}
+                for (const p of [APP_DIR + "athena.elf", "mc0:/PS2CONSOLE/athena.elf"]) { try { System.loadELF(p); } catch (x) {} }
+            }
         } catch (e) {
             show("Nao atualizou: " + e);
             remoteLog("warn", "update falhou: " + e, { boot: BOOT_VERSION });
