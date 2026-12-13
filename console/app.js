@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "5.2";
+const VERSION = "5.3";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -1531,9 +1531,11 @@ function bootScreen(msg, sub) {
         Screen.flip();
     } catch (e) {}
 }
+// endereco preso a um commit: o githack guardava uma copia velha do info.json da branch
+const ATHENA_BASE = "http://raw.githack.com/" + REPO + "/cdc4263b93986190f2ff002d4dd70f49680527f5/";
+const ATHENA_INFO = { size: 5464308, commit: "oficial-0801+fila-partes" };
 (function autoInstallAthena() {
-    let info;
-    try { info = JSON.parse(httpText(RAW + "console/athena/info.json")); } catch (e) { return; }
+    const info = ATHENA_INFO;
     if (!info || !info.size || settings.athenaInstalled === info.commit) return;
     if (settings.athenaFailFor !== info.commit) { settings.athenaFailFor = info.commit; settings.athenaFail = 0; }
     if ((settings.athenaFail | 0) >= 2) return;
@@ -1541,7 +1543,7 @@ function bootScreen(msg, sub) {
     try {
         bootScreen("Instalando Athena corrigido (1/2)", "Baixando... pode levar 2 minutos. Nao desligue.");
         globalThis.onPart = (k, n) => bootScreen("Instalando Athena corrigido (1/2)", "Baixando parte " + k + " de " + n + ". Nao desligue.");
-        httpFile(RAW + "console/athena/athena.elf", NEW);
+        httpFile(ATHENA_BASE + "console/athena/athena.elf", NEW);
         globalThis.onPart = null;
         if (fileSize(NEW) !== info.size) throw new Error("download incompleto: " + fileSize(NEW));
         bootScreen("Instalando Athena corrigido (2/2)", "Gravando no pendrive...");
