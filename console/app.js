@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "1.5";
+const VERSION = "1.6";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -490,7 +490,16 @@ function openKeyboard(title, value, done) { overlay = { kind: "osk", title: titl
 // =====================================================================
 // formato da TV: em 16:9 a TV estica a imagem, entao encolhemos as formas na horizontal
 function SX() { return settings.wide ? 0.75 : 1; }
-function circle(x, y, r, c) { try { Draw.circle(x * KX, y * KY, r * KY, c, true); } catch (e) { box(x - r, y - r, r * 2, r * 2, c); } }
+// circulo feito com faixas de retangulo (o Draw.circle travou o seu PS2 na 1.4/1.5)
+function circle(x, y, r, c) {
+    const n = r > 12 ? 7 : 4;
+    for (let i = 0; i < n; i++) {
+        const y0 = -r + (2 * r) * i / n, y1 = -r + (2 * r) * (i + 1) / n;
+        const ym = Math.abs((y0 + y1) / 2);
+        const hw = Math.sqrt(Math.max(0, r * r - ym * ym));
+        box(x - hw, y + y0, hw * 2, y1 - y0 + 0.5, c);
+    }
+}
 // retangulo arredondado (so para cores opacas: sobreposicao escurece as transparentes)
 function rrect(x, y, w, h, r, c) {
     r = Math.min(r, w / 2, h / 2);
@@ -1333,6 +1342,7 @@ else if (!hasNeutrino()) toastMsg("Dica: Ajustes > Instalar Neutrino abre jogos 
 // =====================================================================
 // laco principal
 // =====================================================================
+log("info", VERSION + ": entrando no laco");
 let idle = 0, saver = false;
 function drawSaver() {
     Screen.clear(col(0, 0, 0));
@@ -1432,6 +1442,7 @@ while (true) {
     if (job) hints = drawJob();
     drawHints(hints);
     Screen.flip();
+    if (t === 1 || t === 30) log("info", VERSION + ": quadro " + t + " ok");
 
     if (!healthy && t === 180) {
         healthy = true;
