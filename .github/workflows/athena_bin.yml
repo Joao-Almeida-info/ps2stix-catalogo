@@ -27,6 +27,7 @@ jobs:
           mkdir at && tar -xzf at.tgz -C at && find at -name "*.elf" -exec ls -la {} \;
       - name: Analisar
         run: |
+          mkdir -p repo/tools/athena_bin
           OUT=repo/tools/athena_bin/analise.txt
           { echo "== arquivos"; find at -name "*.elf" -exec sha256sum {} \; ; find at -name "*.elf" -exec ls -l {} \; ;
             echo "== sha do mc/athena.elf (o do usuario)"; sha256sum repo/console/mc/athena.elf;
@@ -35,7 +36,7 @@ jobs:
             mips64r5900el-ps2-elf-objdump -d --start-address=0x112000 --stop-address=0x112400 "$U" 2>&1 | head -300;
             echo "== procura 0xffff perto";
           } > $OUT 2>&1
-          cp "$(find at -name athena.elf | head -1)" repo/tools/athena_bin/athena_unpacked.elf
+          cp at/AthenaEnv/athena.elf repo/tools/athena_bin/athena_unpacked.elf; cp at/AthenaEnv/athena_pkd.elf repo/tools/athena_bin/athena_pkd_oficial.elf
           cd repo
           git config --global --add safe.directory "$PWD"
           git config user.name "ps2stix-bot"; git config user.email "ps2stix-bot@users.noreply.github.com"
