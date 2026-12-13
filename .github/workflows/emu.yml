@@ -1,0 +1,51 @@
+name: Emulador - teste do Athena
+
+on:
+  push:
+    paths:
+      - .github/workflows/emu.yml
+      - tools/emu/**
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  emu:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencias
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libfuse2 mesa-utils libgl1-mesa-dri x11-apps imagemagick xdotool > /dev/null
+      - name: Baixar o Play!
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p tools/emu/out
+          gh api repos/jpd002/Play-/releases --jq '.[0:3][] | .tag_name + " " + ([.assets[].name] | join(", "))' | tee tools/emu/out/releases.txt
+          URL=$(gh api repos/jpd002/Play-/releases --jq '[.[].assets[] | select(.name | test("AppImage$"; "i"))][0].browser_download_url')
+          echo "url: $URL" | tee -a tools/emu/out/releases.txt
+          if [ -n "$URL" ] && [ "$URL" != "null" ]; then curl -sL -o play.AppImage "$URL"; chmod +x play.AppImage; ls -la play.AppImage; fi
+      - name: Rodar o Athena no Play!
+        run: |
+          set +e
+          mkdir -p run && cp tools/athena_bin/athena_pkd_oficial.elf run/athena.elf && cp tools/emu/main.js tools/emu/athena.ini run/
+          cd run
+          export LIBGL_ALWAYS_SOFTWARE=1
+          Xvfb :99 -screen 0 1280x960x24 & sleep 2
+          export DISPLAY=:99
+          if [ -f ../play.AppImage ]; then
+            (../play.AppImage --appimage-extract-and-run --elf "$PWD/athena.elf" > ../tools/emu/out/play_log.txt 2>&1 &)
+            for s in 10 25 45; do sleep $((s - ${prev:-0})); prev=$s; import -window root ../tools/emu/out/tela_${s}s.png; done
+          else
+            echo "sem AppImage" > ../tools/emu/out/play_log.txt
+          fi
+          ls -la ../tools/emu/out
+      - name: Salvar resultado
+        run: |
+          git config user.name "ps2stix-bot"; git config user.email "ps2stix-bot@users.noreply.github.com"
+          git add tools/emu/out
+          git commit -m "Resultado do teste no emulador" || exit 0
+          git pull --rebase origin "${GITHUB_REF_NAME}"; git push
