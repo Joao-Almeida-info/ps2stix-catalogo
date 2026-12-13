@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "5.9";
+const VERSION = "6.0";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -170,7 +170,10 @@ const ANIM_NAMES = ["Normais", "Rapidas", "Desligadas"];
 const GSM_MODES = ["", "fp", "fp::1"];
 const GSM_NAMES = ["Desligado (480i)", "Progressivo (480p)", "Progressivo + compat."];
 const SORT_NAMES = ["A-Z", "Recentes", "Mais jogados", "Favoritos primeiro"];
-function animK(k) { return Math.min(1, k * ANIM_SPEEDS[settings.anim]); }
+// 30 quadros por segundo (padrao): metade do trabalho para o PS2, metade das imagens indo para a
+// placa de video (menos chance da tela azul) e menos calor. As animacoes andam o dobro por quadro.
+function fps30() { return settings.fps !== 60; }
+function animK(k) { return Math.min(1, k * ANIM_SPEEDS[settings.anim] * (fps30() ? 2 : 1)); }
 
 // dados por jogo: favorito, vezes jogadas, ultima vez, motor, video, compatibilidade...
 const gameData = readJSON("games.json", {});
@@ -969,6 +972,7 @@ function settingsItems() {
         { label: "Athena corrigido v2 (teste)", desc: "Pula a interrupcao que da a tela azul. Instala na proxima abertura. Se travar: volte o athena_orig.elf", value: settings.athenaInstalled === ATHENA_INFO.commit ? "Instalado" : "Instalar", act: () => deferNet("athena") },
         { label: "Saida de video (experimental)", desc: "1080i agora como o OPL (1 buffer, 16 bits). Se sumir a imagem, espere 10 s: volta sozinho para 480i", value: VIDEO_NAMES[settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0)] + (settings.video_pending !== undefined ? " (reiniciar)" : ""), act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo(VIDEO_CYCLE[(VIDEO_CYCLE.indexOf(cur) + 1) % VIDEO_CYCLE.length]); } },
         { label: "Formato da TV", desc: "16:9 deixa quadrados certinhos em TV widescreen", value: settings.wide ? "16:9 (widescreen)" : "4:3", act: () => { settings.wide = !settings.wide; saveSettings(); } },
+        { label: "Quadros por segundo", desc: "30 deixa o PS2 mais leve, frio e estavel. 60 e mais fluido", value: fps30() ? "30 (leve)" : "60", act: () => { settings.fps = fps30() ? 60 : 30; saveSettings(); } },
         { label: "Tema de cor", desc: "Cor de fundo e de destaque", value: THEMES[settings.theme].name, act: () => { settings.theme = (settings.theme + 1) % THEMES.length; saveSettings(); } },
         { label: "Animacoes", desc: "Rapidas ou desligadas deixam tudo mais agil", value: ANIM_NAMES[settings.anim], act: () => { settings.anim = (settings.anim + 1) % ANIM_NAMES.length; saveSettings(); } },
         { label: "Relogio", value: settings.clock24 ? "24 horas" : "12 horas", act: () => { settings.clock24 = !settings.clock24; saveSettings(); } },
@@ -1552,11 +1556,17 @@ else if (!hasNeutrino()) toastMsg("Dica: Ajustes > Instalar Neutrino abre jogos 
 // =====================================================================
 // Athena corrigido (fila de texturas + memoria de video + reabre sozinho apos erro).
 // Instala sozinho ANTES da tela, quando a internet ja esta ligada e nada esta sendo desenhado.
+function barText(k, n) { const w = 12, f = Math.round(w * k / Math.max(1, n)); return "  [" + "#".repeat(f) + "-".repeat(w - f) + "]"; }
+let bootTick = 0;
 function bootScreen(msg, sub) {
+    bootTick++;
     try {
         Screen.clear(col(8, 12, 28));
         print(60, 170, msg, 0.85, col(255, 255, 255));
-        if (sub) print(60, 210, sub, 0.6, col(170, 190, 230));
+        if (sub) print(60, 210, sub, 0.62, col(170, 190, 230));
+        // 8 bolinhas: a acesa anda a cada passo/parte (se parar de andar por minutos, travou)
+        for (let d = 0; d < 8; d++) circle(64 + d * 22, 262, 6, d === bootTick % 8 ? col(255, 255, 255) : col(255, 255, 255, 40));
+        print(60, 290, "A bolinha acesa anda a cada parte baixada", 0.62, col(150, 160, 190, 100));
         Screen.flip();
     } catch (e) {}
 }
@@ -1604,10 +1614,12 @@ const ATHENA_INFO = { size: 5464308, commit: "oficial-0801+pula-v2" };
         job = null;
         try { fn(it.a); } catch (e) { log("warn", "fila " + it.k + ": " + e); }
         let guard = 0;
+        globalThis.onPart = (k, m) => bootScreen((n + 1) + "/" + q.length + "  " + job.title, "Parte " + k + " de " + m + barText(k, m) + "   (nao desligue)");
         while (job && !job.done && guard++ < 400) {
-            bootScreen((n + 1) + "/" + q.length + "  " + job.title, cut(job.msg || "Comecando...", 50) + "   (nao desligue)");
+            bootScreen((n + 1) + "/" + q.length + "  " + job.title, "Passo " + (job.i + 1) + " de " + job.steps.length + barText(job.i, job.steps.length) + "  " + cut(job.msg || "", 30));
             jobTick();
         }
+        globalThis.onPart = null;
         if (job && job.done) {
             bootScreen(job.title + (job.error ? ": erro" : ": pronto"), job.error ? cut(job.error, 50) : "");
             try { os.sleep(job.error ? 2500 : 1200); } catch (e) {}
@@ -1780,6 +1792,7 @@ while (true) {
     drawHints(hints);
     if (t === 1) log("info", "q1: indo para a tela");
     Screen.flip();
+    if (fps30()) { try { Screen.waitVblankStart(); } catch (e) {} }
     if (tabLogPending === 2) { tabLogPending = 1; let vram = null; try { vram = Screen.getMemoryStats(Screen.VRAM_USED_TOTAL); } catch (e) {}
         log("info", "aba " + TABS[tab] + ": 1o quadro ok", { vram: vram, capas: coverCount, temp: tempNow }); }
     if (t === 1 || t === 30) log("info", VERSION + ": quadro " + t + " ok");
