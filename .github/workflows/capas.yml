@@ -28,12 +28,12 @@ jobs:
       - name: Instalar Pillow
         run: pip install pillow
       - name: Baixar e diminuir capas
-        run: python3 tools/capas.py ${{ github.event.inputs.ids }}
+        run: python3 tools/capas.py ${{ github.event.inputs.ids }} && python3 tools/b64.py
       - name: Salvar capas novas
         run: |
           git config user.name "ps2stix-bot"
           git config user.email "ps2stix-bot@users.noreply.github.com"
-          git add console/covers
+          git add console/covers bin64
           if git diff --cached --quiet; then echo "nada novo"; exit 0; fi
           git commit -m "Capas atualizadas automaticamente"
           git pull --rebase origin "${GITHUB_REF_NAME}"

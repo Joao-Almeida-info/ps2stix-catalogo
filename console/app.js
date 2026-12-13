@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "3.1";
+const VERSION = "3.2";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -409,10 +409,38 @@ function httpText(url) {
     if (res.status_code !== 200) throw new Error("HTTP " + res.status_code);
     return res.text;
 }
+// O githack so entrega texto por HTTP; binarios (.elf, .png, .irx...) ele manda para HTTPS e o
+// PS2 da "erro TLS". Por isso cada binario tem uma copia em base64 em bin64/<caminho>.txt.
+const B64 = (function () { const t = new Uint8Array(128); const a = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"; for (let i = 0; i < 64; i++) t[a.charCodeAt(i)] = i; return t; })();
+function b64decode(s) {
+    s = s.trim();
+    let n = s.length; while (n && s.charCodeAt(n - 1) === 61) n--;
+    const out = new Uint8Array((n * 3) >> 2);
+    let o = 0, i = 0;
+    for (; i + 3 < n; i += 4) {
+        const a = B64[s.charCodeAt(i)], b = B64[s.charCodeAt(i + 1)], c = B64[s.charCodeAt(i + 2)], d = B64[s.charCodeAt(i + 3)];
+        out[o++] = (a << 2) | (b >> 4); out[o++] = ((b & 15) << 4) | (c >> 2); out[o++] = ((c & 3) << 6) | d;
+    }
+    if (n - i >= 2) { const a = B64[s.charCodeAt(i)], b = B64[s.charCodeAt(i + 1)]; out[o++] = (a << 2) | (b >> 4);
+        if (n - i === 3) { const c = B64[s.charCodeAt(i + 2)]; out[o++] = ((b & 15) << 4) | (c >> 2); } }
+    return out.subarray(0, o);
+}
+function b64url(url) {
+    const m = /^(http:\/\/raw\.githack\.com\/[^/]+\/[^/]+\/[^/]+\/)(.+)$/.exec(url);
+    if (!m || /\.(js|json|txt|md)$/i.test(m[2])) return null;
+    return m[1] + "bin64/" + m[2] + ".txt";
+}
 function httpFile(url, dest) {
     const i = dest.lastIndexOf("/");
     if (i > 0) mkdirs(dest.substring(0, i + 1));
-    req().download(url, dest);
+    const alt = b64url(url);
+    if (!alt) { req().download(url, dest); return true; }
+    const bytes = b64decode(httpText(alt));
+    const f = std.open(dest, "wb");
+    if (!f) throw new Error("nao consegui gravar " + dest);
+    f.write(bytes.buffer, bytes.byteOffset, bytes.length);
+    f.close();
+    if (fileSize(dest) !== bytes.length) throw new Error("gravou " + fileSize(dest) + " de " + bytes.length + " bytes");
     return true;
 }
 let store = { loaded: false, loading: false, apps: [], error: "" };
@@ -815,6 +843,7 @@ function loadMedia() {
 function settingsItems() {
     return [
         { label: "Apelido", desc: "Aparece no topo, ao lado do relogio", value: settings.nick, act: () => openKeyboard("Apelido", settings.nick, v => { settings.nick = v || settings.nick; saveSettings(); }) },
+        { label: "Reabrir sozinho apos erro", desc: "Troca o Athena por um que, na tela de erro, reabre o PS2 Console em 8 s (pendrive e memory card)", value: settings.autoRestart ? "Instalado" : "Instalar", act: () => installAutoRestart() },
         { label: "Tela cheia (menos borda preta)", desc: "Imagem ocupa a largura toda da TV. Reinicia o app; se sumir a imagem, espere 10 s", value: ((settings.video_pending !== undefined ? settings.video_pending : settings.video) === 4) ? "Ligado" : "Desligado", act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo(cur === 4 ? 0 : 4); } },
         { label: "Saida de video (experimental)", desc: "480p/720p/1080i ainda nao funcionam no seu adaptador. Se sumir a imagem, desligue e ligue: volta para 480i", value: VIDEO_NAMES[settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0)] + (settings.video_pending !== undefined ? " (reiniciar)" : ""), act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo((cur + 1) % 4); } },
         { label: "Formato da TV", desc: "16:9 deixa quadrados certinhos em TV widescreen", value: settings.wide ? "16:9 (widescreen)" : "4:3", act: () => { settings.wide = !settings.wide; saveSettings(); } },
@@ -1280,6 +1309,36 @@ function patchCnf(text) {
     }
     while (lines.length && lines[lines.length - 1] === "") lines.pop();
     return lines.join("\n") + "\n";
+}
+// Athena com tela de erro que reabre o PS2 Console sozinha (compilado pelo GitHub)
+function installAutoRestart() {
+    const NEW = DIR + "athena_novo.elf";
+    let size = 0;
+    startJob("Reabrir sozinho apos erro", [
+        () => { const v = JSON.parse(httpText(RAW + "console/athena/info.json")); size = v.size; return "versao " + v.commit; },
+        () => { httpFile(RAW + "console/athena/athena.elf", NEW); if (fileSize(NEW) !== size) throw new Error("download incompleto"); return "baixado"; },
+        () => {
+            if (!exists(DIR + "athena_orig.elf") && exists(DIR + "athena.elf")) copyFile(DIR + "athena.elf", DIR + "athena_orig.elf");
+            copyFile(NEW, DIR + "athena.elf");
+            return "pendrive ok";
+        },
+        () => {
+            mkdirs(MC_DIR);
+            const manifest = JSON.parse(httpText(RAW + "console/mc/manifest.json"));
+            manifest.files.filter(f => f.path !== "athena.elf").forEach(f => { if (fileSize(MC_DIR + f.path) !== f.size) httpFile(RAW + "console/mc/" + f.path, MC_DIR + f.path); });
+            copyFile(NEW, MC_DIR + "athena.elf");
+            if (fileSize(MC_DIR + "athena.elf") !== size) throw new Error("memory card cheio?");
+            return "memory card ok";
+        }
+    ], () => { settings.autoRestart = true; saveSettings(); toastMsg("Pronto! Feche e abra o PS2 Console"); log("info", "reinicio automatico instalado", { bytes: size }); });
+}
+function copyFile(a, b) {
+    const fi = std.open(a, "rb"); if (!fi) throw new Error("nao abri " + a);
+    fi.seek(0, std.SEEK_END); const n = fi.tell(); fi.seek(0, std.SEEK_SET);
+    const buf = new ArrayBuffer(n); fi.read(buf, 0, n); fi.close();
+    const fo = std.open(b, "wb"); if (!fo) throw new Error("nao gravei " + b);
+    fo.write(buf, 0, n); fo.close();
+    if (fileSize(b) !== n) throw new Error(b + " ficou incompleto");
 }
 function installMcBoot() {
     let free = -1;
