@@ -2,7 +2,7 @@
 // Liga a rede, baixa a versao mais nova do GitHub, manda logs pro Supabase e roda o app.
 // Este arquivo quase nunca muda: o resto se atualiza sozinho.
 
-const BOOT_VERSION = "2.6";
+const BOOT_VERSION = "2.7";
 
 // A versao nova do Athena nao tem mais System.boot_path: usamos a pasta atual
 function findAppDir() {
@@ -46,8 +46,10 @@ function setVideo(idx) {
     if (!idx) return;
     const c = Screen.getMode();
     if (idx === 1) { c.mode = Screen.DTV_480p; c.interlace = Screen.PROGRESSIVE; c.field = Screen.FRAME; }
-    if (idx === 2) { c.mode = Screen.DTV_720p; c.width = 1280; c.height = 720; c.interlace = Screen.PROGRESSIVE; c.field = Screen.FRAME; c.psm = Screen.CT16; c.zbuffering = false; }
-    if (idx === 3) { c.mode = Screen.DTV_1080i; c.width = 1280; c.height = 1080; c.interlace = Screen.INTERLACED; c.field = Screen.FRAME; c.psm = Screen.CT16; c.zbuffering = false; }
+    // HD: o chip de video amplia a imagem (largura/altura dividem a resolucao da TV) e a cor de 16 bits
+    // faz os dois quadros caberem nos 4 MB de video. Mesmos sinais que o OPL manda.
+    if (idx === 2) { c.mode = Screen.DTV_720p; c.width = 640; c.height = 720; c.interlace = Screen.PROGRESSIVE; c.field = Screen.FRAME; c.psm = Screen.CT16; c.zbuffering = false; }
+    if (idx === 3) { c.mode = Screen.DTV_1080i; c.width = 960; c.height = 1080; c.interlace = Screen.INTERLACED; c.field = Screen.FRAME; c.psm = Screen.CT16; c.zbuffering = false; }
     Screen.setMode(c);
 }
 try { setVideo(VIDEO_NOW); } catch (e) { VIDEO_NOW = 0; }
