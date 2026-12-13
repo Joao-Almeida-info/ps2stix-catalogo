@@ -45,3 +45,11 @@ assert old in t, "laco de threads nao encontrado"
 t = t.replace(old, "    do {\n        info.stack_size = 0;\n        if (ReferThreadStatus(tasks_size, &info) < 0) break;", 1)
 open(tm, "w").write(t)
 print("taskman ajustado para o emulador")
+
+# EMULADOR: sem resetar o IOP, o "host:" do Play! continua montado e o main.js e encontrado
+m = os.path.join(sys.argv[1], "src", "main.c")
+x = open(m).read()
+assert "bool reset_iop = true;" in x
+x = x.replace("bool reset_iop = true;", "bool reset_iop = false; /* emulador */", 1)
+open(m, "w").write(x)
+print("sem reset do IOP (emulador)")
