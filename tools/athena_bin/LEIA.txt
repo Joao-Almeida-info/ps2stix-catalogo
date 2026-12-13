@@ -4,3 +4,10 @@ com 2 instrucoes trocadas em upload_texture_handler:
   0x11215c: sw a1,0(a0)       -> sw zero,0(a0)      ("fila limpa" passa a ser 0 em vez de 0xFFFF)
 Antes: uma interrupcao com a fila "limpa" (0xFFFF) lia queue[65535], fora da memoria -> tela azul
 (BadVAddr 99BC7D1A, a1=FFFF, upload_texture_handler+0x70). Agora le uma posicao valida da fila.
+
+athena_fixed2.elf (v2): a v1 trocava 0xFFFF por "fila 0", o que fazia subir uma textura fora de hora
+(suspeita de congelar logo ao abrir). A v2 PULA a interrupcao quando a fila esta limpa:
+  0x112158: beq v0,a1,0x112208   (se fila == 0xFFFF -> sai)
+  0x11215c: sw a1,0(a0)          (delay slot: continua gravando "limpo")
+  0x112160..0x112168: sll/addu/lw (mesmas instrucoes, uma posicao abaixo)
+  0x11216c: beqz v1,0x112208     (delay slot 0x112170 = lw a3,28(v1): com v1=0 le 0x1C, memoria do kernel, inofensivo)
