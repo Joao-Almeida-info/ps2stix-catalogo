@@ -2,7 +2,7 @@
 // Liga a rede, baixa a versao mais nova do GitHub, manda logs pro Supabase e roda o app.
 // Este arquivo quase nunca muda: o resto se atualiza sozinho.
 
-const BOOT_VERSION = "4.0";
+const BOOT_VERSION = "4.1";
 
 // A versao nova do Athena nao tem mais System.boot_path: usamos a pasta atual
 function findAppDir() {
@@ -37,8 +37,8 @@ function bootWriteJSON(path, obj) { try { const f = std.open(path, "w"); if (f) 
 const BOOT_SETTINGS = bootReadJSON(APP_DIR + "settings.json") || {};
 let VIDEO_PENDING = BOOT_SETTINGS.video_pending ? BOOT_SETTINGS.video_pending | 0 : 0;
 let VIDEO_NOW = VIDEO_PENDING || (BOOT_SETTINGS.video | 0);
-// a tela cheia (modo 4) deixa a tela azul e vazia neste PS2: desativada
-if (VIDEO_NOW === 4 || VIDEO_PENDING === 4) { VIDEO_NOW = 0; VIDEO_PENDING = 0; BOOT_SETTINGS.video = 0; delete BOOT_SETTINGS.video_pending; bootWriteJSON(APP_DIR + "settings.json", BOOT_SETTINGS); }
+// modos que nao funcionam neste PS2 (tela cheia, 1080i antigos): volta para 480i sozinho
+if ([3, 4, 5].indexOf(VIDEO_NOW) >= 0 || [3, 4, 5].indexOf(VIDEO_PENDING) >= 0) { VIDEO_NOW = 0; VIDEO_PENDING = 0; BOOT_SETTINGS.video = 0; delete BOOT_SETTINGS.video_pending; bootWriteJSON(APP_DIR + "settings.json", BOOT_SETTINGS); }
 try {
     // segurar SELECT ao abrir volta para 480i
     const p0 = Pads.get(); let sel = false;

@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "7.1";
+const VERSION = "7.2";
 // Modo isolado: a abertura normal nao usa internet (o iniciador nem liga a rede). A internet so
 // e usada quando a pessoa aperta Ajustes > Conectar e atualizar, que reabre com a rede ligada.
 // (Versao velha do iniciador nao define BOOT_ONLINE: ai continua como antes, conectado.)
@@ -44,7 +44,7 @@ function lerp(a, b, t) { return a + (b - a) * t; }
 function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
 function ease(t) { return 1 - Math.pow(1 - clamp(t, 0, 1), 3); }
 // escala da tela: tudo e desenhado em 640x448 e ampliado para 720p/1080i
-let KX = 1, KY = 1, OFX = 0, OFY = 0;
+let KX = 1, KY = 1, OFX = 0, OFY = 0, BASE_KX = 1, BASE_KY = 1;
 function textW(s, scale) {
     try { ui.scale = snap(Math.max(TXT_MIN, scale)) * Math.min(KX, KY); return ui.getTextSize(String(s)).width / KX; } catch (e) { return String(s).length * 9 * scale; }
 }
@@ -90,6 +90,7 @@ function fmtSize(n) {
     if (n < 1073741824) return (n / 1048576).toFixed(1) + " MB";
     return (n / 1073741824).toFixed(2) + " GB";
 }
+function boxRaw(x, y, w, h, c) { Draw.rect(x * BASE_KX, y * BASE_KY, w * BASE_KX, h * BASE_KY, c); }
 function box(x, y, w, h, c) { Draw.rect(x * KX + OFX, y * KY + OFY, w * KX, h * KY, c); }
 function frame(x, y, w, h, t, c) {
     box(x - t, y - t, w + 2 * t, t, c); box(x - t, y + h, w + 2 * t, t, c);
@@ -695,7 +696,7 @@ function drawBackground() {
     const bands = 14, bh = Math.ceil(H / bands);
     for (let i = 0; i < bands; i++) {
         const k = 0.62 - Math.pow(i / bands, 1.3) * 0.55;
-        box(0, i * bh, W, bh + 1, col(bg[0] * k, bg[1] * k, bg[2] * k));
+        boxRaw(0, i * bh, W, bh + 1, col(bg[0] * k, bg[1] * k, bg[2] * k));
     }
     if (false) {
         bokeh.forEach(b => {
@@ -706,7 +707,7 @@ function drawBackground() {
         });
     }
     // brilho do topo (luz vindo de cima, como no PS5)
-    box(0, 0, W, 2, col(255, 255, 255, 25));
+    boxRaw(0, 0, W, 2, col(255, 255, 255, 25));
 }
 function drawAvatar(x, y, r) {
     const a = accent();
@@ -991,7 +992,7 @@ function settingsItems() {
         { label: "Teste de hardware", desc: "Mede processador, memorias, pendrive, memory cards, rede e temperatura", value: "", act: () => { overlay = { kind: "hw", anim: 0, res: runHardwareTest() }; } },
         { label: "Temperatura", desc: "Painel com a temperatura agora e dos ultimos 4 minutos", value: tempOk ? (tempNow !== null ? tempNow.toFixed(1) + " C" : "ver") : "indisponivel", act: () => { overlay = { kind: "temp", anim: 0 }; } },
         { label: "Saida de video (experimental)", desc: "1080i leve: desenha em 640x540 e o PS2 estica para 1080i. Sem imagem? espere 10 s", value: VIDEO_NAMES[settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0)] + (settings.video_pending !== undefined ? " (reiniciar)" : ""), act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo(VIDEO_CYCLE[(VIDEO_CYCLE.indexOf(cur) + 1) % VIDEO_CYCLE.length]); } },
-        { label: "Esticar a tela (X e Y)", desc: "Esquerda/direita estica na largura, cima/baixo na altura. Sem limite", value: (settings.stretchX || 100) + "% x " + (settings.stretchY || 100) + "%", act: () => { overlay = { kind: "stretch", anim: 0, hold: 0 }; } },
+        { label: "Esticar a tela (X e Y)", desc: "Encaixa nas bordas da TV: direita/esquerda largura, cima/baixo altura", value: (settings.stretchX || 100) + "% x " + (settings.stretchY || 100) + "%", act: () => { overlay = { kind: "stretch", anim: 0, hold: 0 }; } },
         { label: "Formato da TV", desc: "16:9 deixa quadrados certinhos em TV widescreen", value: settings.wide ? "16:9 (widescreen)" : "4:3", act: () => { settings.wide = !settings.wide; saveSettings(); } },
         { label: "Quadros por segundo", desc: "30 deixa o PS2 mais leve, frio e estavel. 60 e mais fluido", value: fps30() ? "30 (leve)" : "60", act: () => { settings.fps = fps30() ? 60 : 30; saveSettings(); } },
         { label: "Tema de cor", desc: "Cor de fundo e de destaque", value: THEMES[settings.theme].name, act: () => { settings.theme = (settings.theme + 1) % THEMES.length; saveSettings(); } },
@@ -1208,9 +1209,12 @@ function drawOverlay() {
         printLite(p.x + 24, p.y + 60, "Largura (X): " + (settings.stretchX || 100) + "%", 0.66, col(255, 255, 255, 128));
         printLite(p.x + 24, p.y + 95, "Altura (Y): " + (settings.stretchY || 100) + "%", 0.66, col(255, 255, 255, 128));
         // cantos da tela: mostram ate onde a imagem vai
-        box(0, 0, 40, 3, col(255, 255, 255, 128)); box(0, 0, 3, 40, col(255, 255, 255, 128));
-        box(W - 40, H - 3, 40, 3, col(255, 255, 255, 128)); box(W - 3, H - 40, 3, 40, col(255, 255, 255, 128));
-        return "Setas esticar  Triang 100%  X salvar";
+        const x0 = OFX, y0 = OFY, x1 = OFX + W * KX, y1 = OFY + H * KY, wc = col(255, 220, 80, 128);
+        Draw.rect(x0, y0, 40, 4, wc); Draw.rect(x0, y0, 4, 40, wc);
+        Draw.rect(x1 - 40, y0, 40, 4, wc); Draw.rect(x1 - 4, y0, 4, 40, wc);
+        Draw.rect(x0, y1 - 4, 40, 4, wc); Draw.rect(x0, y1 - 40, 4, 40, wc);
+        Draw.rect(x1 - 40, y1 - 4, 40, 4, wc); Draw.rect(x1 - 4, y1 - 40, 4, 40, wc);
+        return "Dir/Esq largura  Cima/Baixo altura  Triang 100%  X salvar";
     }
     if (o.kind === "temp") {
         const p = drawPanel("Temperatura do PS2", 560, 330, o.anim);
@@ -1369,7 +1373,6 @@ function setupScale() {
     applyStretch();
 }
 // Esticar a tela: X e Y livres, de 1 em 1% (segurando acelera). Sem limite; so nunca zero.
-let BASE_KX = 1, BASE_KY = 1;
 function applyStretch() {
     const sx = settings.stretchX || 100, sy = settings.stretchY || 100;
     KX = BASE_KX * Math.max(1, sx) / 100; KY = BASE_KY * Math.max(1, sy) / 100;
