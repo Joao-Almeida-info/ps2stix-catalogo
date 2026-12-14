@@ -1,20 +1,104 @@
 mips64r5900el-ps2-elf-gcc -D_EE -G0 -O2 -Wall -gdwarf-2 -gz -DDEMO -O2 -Wall -I/usr/local/ps2dev/ps2sdk/ee/include -I/usr/local/ps2dev/ps2sdk/common/include -I. -I/usr/local/ps2dev/gsKit/include -Isrc -c src/main.c -o src/main.o
-src/main.c:280:13: warning: 'mark_ok' defined but not used [-Wunused-function]
-  280 | static void mark_ok(void) {
+src/main.c: In function 'read_file':
+src/main.c:75:5: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+   75 |     if (n < 0) n = 0; buf[n] = 0; return n;
+      |     ^~
+src/main.c:75:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+   75 |     if (n < 0) n = 0; buf[n] = 0; return n;
+      |                       ^~~
+src/main.c: At top level:
+src/main.c:428:13: warning: 'mark_ok' defined but not used [-Wunused-function]
+  428 | static void mark_ok(void) { write_file(APPDIR "native_ok.txt", VERSION "\n", 0); nlog(hd ? "rodando bem (3s) em 1080i" : "rodando bem (3s)"); }
       |             ^~~~~~~
-src/main.c:245:13: warning: 'padbuf' defined but not used [-Wunused-variable]
-  245 | static char padbuf[256] __attribute__((aligned(64)));
+src/main.c:397:13: warning: 'padbuf' defined but not used [-Wunused-variable]
+  397 | static char padbuf[256] __attribute__((aligned(64)));
       |             ^~~~~~
-src/main.c:220:12: warning: 'wait_usb' defined but not used [-Wunused-function]
-  220 | static int wait_usb(void) {
+src/main.c:382:12: warning: 'bcd' defined but not used [-Wunused-function]
+  382 | static int bcd(int v) { return (v >> 4) * 10 + (v & 15); }
+      |            ^~~
+src/main.c:331:12: warning: 'wait_usb' defined but not used [-Wunused-function]
+  331 | static int wait_usb(void) {
       |            ^~~~~~~~
-src/main.c:196:13: warning: 'scan_apps' defined but not used [-Wunused-function]
-  196 | static void scan_apps(void) {
-      |             ^~~~~~~~~
-src/main.c:194:12: warning: 'cmp_game' defined but not used [-Wunused-function]
-  194 | static int cmp_game(const void *a, const void *b) { return strcasecmp(((const Game *)a)->title, ((const Game *)b)->title); }
-      |            ^~~~~~~~
-src/main.c:171:13: warning: 'scan_folder' defined but not used [-Wunused-function]
-  171 | static void scan_folder(const char *dir, const char *rel) {
+src/main.c:317:13: warning: 'read_iso_id' defined but not used [-Wunused-function]
+  317 | static void read_iso_id(Game *g) {
       |             ^~~~~~~~~~~
-mips64r5900el-ps2-elf-gcc -T/usr/local/ps2dev/ps2sdk/ee/startup/linkfile -O2 -o ps2console_demo.elf src/main.o irx.o -L/usr/local/ps2dev/ps2sdk/ee/lib -Wl,-zmax-page-size=128 -L/usr/local/ps2dev/gsKit/lib -s  -lgskit -ldmakit -lpad -lfileXio -lpatches -lelf-loader -lc
+src/main.c:292:13: warning: 'scan_apps' defined but not used [-Wunused-function]
+  292 | static void scan_apps(void) {
+      |             ^~~~~~~~~
+src/main.c:290:12: warning: 'cmp_game' defined but not used [-Wunused-function]
+  290 | static int cmp_game(const void *a, const void *b) { return strcasecmp(((const Game *)a)->title, ((const Game *)b)->title); }
+      |            ^~~~~~~~
+src/main.c:266:13: warning: 'scan_folder' defined but not used [-Wunused-function]
+  266 | static void scan_folder(const char *dir) {
+      |             ^~~~~~~~~~~
+src/main.c: In function 'topbar':
+src/main.c:466:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+  466 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                               ^
+src/main.c:466:42: note: directive argument in the range [0, 59]
+  466 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                          ^~~~~~~~~~~
+src/main.c:466:20: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+  466 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+mips64r5900el-ps2-elf-gcc -T/usr/local/ps2dev/ps2sdk/ee/startup/linkfile -O2 -o ps2console_demo.elf src/main.o irx.o -L/usr/local/ps2dev/ps2sdk/ee/lib -Wl,-zmax-page-size=128 -L/usr/local/ps2dev/gsKit/lib -s  -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lpatches -lelf-loader -lc
+/usr/local/ps2dev/ee/lib/gcc/mips64r5900el-ps2-elf/15.2.0/../../../../mips64r5900el-ps2-elf/bin/ld: cannot find -lpng: No such file or directory
+/usr/local/ps2dev/ee/lib/gcc/mips64r5900el-ps2-elf/15.2.0/../../../../mips64r5900el-ps2-elf/bin/ld: have you installed the static version of the png library ?
+/usr/local/ps2dev/ee/lib/gcc/mips64r5900el-ps2-elf/15.2.0/../../../../mips64r5900el-ps2-elf/bin/ld: cannot find -lz: No such file or directory
+/usr/local/ps2dev/ee/lib/gcc/mips64r5900el-ps2-elf/15.2.0/../../../../mips64r5900el-ps2-elf/bin/ld: have you installed the static version of the z library ?
+/usr/local/ps2dev/ee/lib/gcc/mips64r5900el-ps2-elf/15.2.0/../../../../mips64r5900el-ps2-elf/bin/ld: cannot find -ljpeg: No such file or directory
+/usr/local/ps2dev/ee/lib/gcc/mips64r5900el-ps2-elf/15.2.0/../../../../mips64r5900el-ps2-elf/bin/ld: have you installed the static version of the jpeg library ?
+collect2: error: ld returned 1 exit status
+make: *** [/usr/local/ps2dev/ps2sdk/samples/Makefile.eeglobal:85: ps2console_demo.elf] Error 1
+mips64r5900el-ps2-elf-gcc -D_EE -G0 -O2 -Wall -gdwarf-2 -gz -DDEMO -DDEMO_HD -O2 -Wall -I/usr/local/ps2dev/ps2sdk/ee/include -I/usr/local/ps2dev/ps2sdk/common/include -I. -I/usr/local/ps2dev/gsKit/include -Isrc -c src/main.c -o src/main.o
+src/main.c: In function 'read_file':
+src/main.c:75:5: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+   75 |     if (n < 0) n = 0; buf[n] = 0; return n;
+      |     ^~
+src/main.c:75:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+   75 |     if (n < 0) n = 0; buf[n] = 0; return n;
+      |                       ^~~
+src/main.c: At top level:
+src/main.c:428:13: warning: 'mark_ok' defined but not used [-Wunused-function]
+  428 | static void mark_ok(void) { write_file(APPDIR "native_ok.txt", VERSION "\n", 0); nlog(hd ? "rodando bem (3s) em 1080i" : "rodando bem (3s)"); }
+      |             ^~~~~~~
+src/main.c:397:13: warning: 'padbuf' defined but not used [-Wunused-variable]
+  397 | static char padbuf[256] __attribute__((aligned(64)));
+      |             ^~~~~~
+src/main.c:382:12: warning: 'bcd' defined but not used [-Wunused-function]
+  382 | static int bcd(int v) { return (v >> 4) * 10 + (v & 15); }
+      |            ^~~
+src/main.c:331:12: warning: 'wait_usb' defined but not used [-Wunused-function]
+  331 | static int wait_usb(void) {
+      |            ^~~~~~~~
+src/main.c:317:13: warning: 'read_iso_id' defined but not used [-Wunused-function]
+  317 | static void read_iso_id(Game *g) {
+      |             ^~~~~~~~~~~
+src/main.c:292:13: warning: 'scan_apps' defined but not used [-Wunused-function]
+  292 | static void scan_apps(void) {
+      |             ^~~~~~~~~
+src/main.c:290:12: warning: 'cmp_game' defined but not used [-Wunused-function]
+  290 | static int cmp_game(const void *a, const void *b) { return strcasecmp(((const Game *)a)->title, ((const Game *)b)->title); }
+      |            ^~~~~~~~
+src/main.c:266:13: warning: 'scan_folder' defined but not used [-Wunused-function]
+  266 | static void scan_folder(const char *dir) {
+      |             ^~~~~~~~~~~
+src/main.c: In function 'topbar':
+src/main.c:466:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+  466 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                               ^
+src/main.c:466:42: note: directive argument in the range [0, 59]
+  466 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                          ^~~~~~~~~~~
+src/main.c:466:20: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+  466 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+mips64r5900el-ps2-elf-gcc -T/usr/local/ps2dev/ps2sdk/ee/startup/linkfile -O2 -o ps2console_demohd.elf src/main.o irx.o -L/usr/local/ps2dev/ps2sdk/ee/lib -Wl,-zmax-page-size=128 -L/usr/local/ps2dev/gsKit/lib -s  -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lpatches -lelf-loader -lc
+/usr/local/ps2dev/ee/lib/gcc/mips64r5900el-ps2-elf/15.2.0/../../../../mips64r5900el-ps2-elf/bin/ld: cannot find -lpng: No such file or directory
+/usr/local/ps2dev/ee/lib/gcc/mips64r5900el-ps2-elf/15.2.0/../../../../mips64r5900el-ps2-elf/bin/ld: have you installed the static version of the png library ?
+/usr/local/ps2dev/ee/lib/gcc/mips64r5900el-ps2-elf/15.2.0/../../../../mips64r5900el-ps2-elf/bin/ld: cannot find -lz: No such file or directory
+/usr/local/ps2dev/ee/lib/gcc/mips64r5900el-ps2-elf/15.2.0/../../../../mips64r5900el-ps2-elf/bin/ld: have you installed the static version of the z library ?
+/usr/local/ps2dev/ee/lib/gcc/mips64r5900el-ps2-elf/15.2.0/../../../../mips64r5900el-ps2-elf/bin/ld: cannot find -ljpeg: No such file or directory
+/usr/local/ps2dev/ee/lib/gcc/mips64r5900el-ps2-elf/15.2.0/../../../../mips64r5900el-ps2-elf/bin/ld: have you installed the static version of the jpeg library ?
+collect2: error: ld returned 1 exit status
+make: *** [/usr/local/ps2dev/ps2sdk/samples/Makefile.eeglobal:85: ps2console_demohd.elf] Error 1
