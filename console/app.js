@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "7.5";
+const VERSION = "7.6";
 // Modo isolado: a abertura normal nao usa internet (o iniciador nem liga a rede). A internet so
 // e usada quando a pessoa aperta Ajustes > Conectar e atualizar, que reabre com a rede ligada.
 // (Versao velha do iniciador nao define BOOT_ONLINE: ai continua como antes, conectado.)
@@ -992,7 +992,7 @@ function loadMedia() {
     const list = listDir(mediaPath).sort((a, b) => (a.dir !== b.dir) ? (a.dir ? -1 : 1) : (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1));
     mediaItems = [];
     if (/^[a-z0-9]+:\/.+/i.test(mediaPath)) mediaItems.push({ label: "..  (voltar)", value: "", up: true });
-    list.forEach(e => mediaItems.push({ label: (e.dir ? "[ ] " : "") + e.name, value: e.dir ? "pasta" : fmtSize(e.size), e: e }));
+    list.filter(e => e && typeof e.name === "string" && e.name.length < 120 && !/[\x00-\x1f]/.test(e.name)).slice(0, 200).forEach(e => mediaItems.push({ label: (e.dir ? "[ ] " : "") + e.name, value: e.dir ? "pasta" : fmtSize(e.size), e: e }));
     lists.media.sel = 0;
 }
 
@@ -1960,8 +1960,9 @@ while (true) {
             else { const it = inputList(lists.store, storeItems()); if (it) deferNet("store", it.a); }
         }
         else if (tab === 3) {
-            if (!mediaItems) loadMedia();
-            const it = inputList(lists.media, mediaItems);
+            let it = null;
+            if (!mediaItems) { if (pad.justPressed(Pads.CROSS)) { log("info", "midia: listando " + mediaPath); loadMedia(); log("info", "midia: " + mediaItems.length + " itens"); } }
+            else it = inputList(lists.media, mediaItems);
             if (it && it.up) { mediaPath = mediaPath.replace(/[^/]+\/$/, ""); loadMedia(); }
             else if (it && it.e && it.e.dir) { mediaPath += it.e.name + "/"; loadMedia(); }
             else if (it && it.e && /\.(txt|cfg|ini|json|toml|md|log|conf|cnf)$/i.test(it.e.name) && it.e.size < 65536) {
@@ -2009,7 +2010,10 @@ while (true) {
         }
         hints = "X Instalar (na proxima abertura)  L1/R1 Abas";
     }
-    else if (tab === 3) { drawList(lists.media, mediaItems || [], { title: "Midia", footer: cut(mediaPath, 60), empty: "Pasta vazia" }); hints = "X Entrar  O Voltar  L1/R1 Abas"; }
+    else if (tab === 3) {
+        if (!mediaItems) { printLite(54, 130, "Midia", 0.82, col(255, 255, 255, 128)); printLite(54, 175, "Aperte X para abrir o pendrive", 0.66, col(225, 225, 225, 115)); hints = "X Abrir  L1/R1 Abas"; }
+        else { drawList(lists.media, mediaItems, { title: "Midia", footer: cut(mediaPath, 60), empty: "Pasta vazia" }); hints = "X Entrar  O Voltar  L1/R1 Abas"; }
+    }
     else if (tab === 4) { drawList(lists.settings, settingsItems(), { title: "Ajustes" }); hints = "X Mudar  L1/R1 Abas  SELECT Central"; }
     if (overlay) hints = drawOverlay() || hints;
     // abertura: logo aparece e some
