@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "7.2";
+const VERSION = "7.3";
 // Modo isolado: a abertura normal nao usa internet (o iniciador nem liga a rede). A internet so
 // e usada quando a pessoa aperta Ajustes > Conectar e atualizar, que reabre com a rede ligada.
 // (Versao velha do iniciador nao define BOOT_ONLINE: ai continua como antes, conectado.)
@@ -46,7 +46,7 @@ function ease(t) { return 1 - Math.pow(1 - clamp(t, 0, 1), 3); }
 // escala da tela: tudo e desenhado em 640x448 e ampliado para 720p/1080i
 let KX = 1, KY = 1, OFX = 0, OFY = 0, BASE_KX = 1, BASE_KY = 1;
 function textW(s, scale) {
-    try { ui.scale = snap(Math.max(TXT_MIN, scale)) * Math.min(KX, KY); return ui.getTextSize(String(s)).width / KX; } catch (e) { return String(s).length * 9 * scale; }
+    try { ui.scale = snap(Math.max(TXT_MIN, scale)) * Math.min(KX, KY); return ui.getTextSize(ascii(s)).width / KX; } catch (e) { return String(s).length * 9 * scale; }
 }
 // A fonte guarda uma copia de cada letra para cada tamanho usado. Tamanhos demais enchem a
 // memoria de video e o PS2 congela ao precisar de letras novas (era isso ao trocar de aba).
@@ -57,7 +57,17 @@ function snap(v) { let b = SIZES[0]; for (const z of SIZES) if (Math.abs(z - v) 
 // sombra escura por baixo (no 480i entrelacado letra fina e apagada "some").
 const TXT_MIN = 0.62;
 const SHADOW = Color.new(0, 0, 0, 90);
+const ACC = { "á":"a","à":"a","â":"a","ã":"a","ä":"a","é":"e","ê":"e","è":"e","ë":"e","í":"i","ì":"i","î":"i","ï":"i","ó":"o","ò":"o","ô":"o","õ":"o","ö":"o","ú":"u","ù":"u","û":"u","ü":"u","ç":"c","ñ":"n",
+    "Á":"A","À":"A","Â":"A","Ã":"A","Ä":"A","É":"E","Ê":"E","È":"E","Í":"I","Ó":"O","Ô":"O","Õ":"O","Ö":"O","Ú":"U","Ü":"U","Ç":"C","Ñ":"N" };
+function ascii(s) {
+    s = String(s);
+    if (!/[^\x20-\x7e]/.test(s)) return s;
+    let o = "";
+    for (const ch of s) { const k = ch.charCodeAt(0); o += (k >= 32 && k < 127) ? ch : (ACC[ch] || "?"); }
+    return o;
+}
 function print(x, y, s, scale, c) {
+    s = ascii(s);
     scale = snap(Math.max(TXT_MIN, scale));
     const r = c & 255, g = (c >>> 8) & 255, b = (c >>> 16) & 255, a = (c >>> 24) & 255;
     const light = (r + g + b) / 3 >= 70;
@@ -73,6 +83,7 @@ function print(x, y, s, scale, c) {
     ui.print(px + 1, py, str);
 }
 function printLite(x, y, s, scale, c) {
+    s = ascii(s);
     scale = snap(Math.max(TXT_MIN, scale));
     ui.scale = scale * Math.min(KX, KY);
     try { ui.dropshadow = 0; } catch (e) {}
@@ -1858,10 +1869,20 @@ function slotZero() {
     // (inclusive a de rede). A proxima abertura ja e isolada. Se nao reabrir, segue com os zeros.
     if (globalThis.BOOT_ONLINE === true) {
         try { fetchNews(); } catch (e) {}
-        bootScreen("Pronto", "Downloads feitos. Reabrindo sem internet...");
-        log("info", "sessao conectada terminou: reabrindo isolado");
-        try { if (globalThis.markHealthy) markHealthy(); } catch (e) {}   // reabrir de proposito nao e falha
-        try { restartApp(); } catch (e) {}
+        log("info", "sessao conectada terminou: pedindo reset");
+        try { if (globalThis.markHealthy) markHealthy(); } catch (e) {}
+        // Reabrir pelo programa deixava o PS2 congelando logo no 1o quadro. O reset de verdade
+        // (botao do PS2) limpa tudo e abre leve. Fica nesta tela ate apertar o reset.
+        while (true) {
+            try {
+                Screen.clear(col(8, 12, 28));
+                printLite(60, 160, "Pronto! Tudo atualizado.", 0.85, col(255, 255, 255));
+                printLite(60, 210, "Aperte RESET no PS2", 0.72, col(170, 190, 230));
+                printLite(60, 240, "(ou desligue e ligue)", 0.72, col(170, 190, 230));
+                printLite(60, 270, "para abrir sem internet.", 0.72, col(170, 190, 230));
+                Screen.flip();
+            } catch (e) {}
+        }
     }
     if (slotFix) { try { fetchNews(); } catch (e) {} return; }   // a correcao direta ja resolve
     let ip = ""; try { ip = netCfg().ip || ""; } catch (e) {}
