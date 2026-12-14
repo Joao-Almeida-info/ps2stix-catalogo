@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "6.4";
+const VERSION = "6.5";
 // Modo isolado: a abertura normal nao usa internet (o iniciador nem liga a rede). A internet so
 // e usada quando a pessoa aperta Ajustes > Conectar e atualizar, que reabre com a rede ligada.
 // (Versao velha do iniciador nao define BOOT_ONLINE: ai continua como antes, conectado.)
@@ -1768,7 +1768,7 @@ function slotZero() {
     } catch (e) { slotFix = false; slotStatus = "erro: " + e; }
 }
 (function slotSetup() {
-    if (settings.slotFix === false) { slotStatus = "desligada"; return; }
+    if (settings.slotFix !== true) { slotStatus = "desligada (6.4 travou com ela)"; return; }
     const st = (readText(DIR + "slot_test.txt") || "").trim();
     if (st === "testing") { settings.slotFix = false; saveSettings(); writeText(DIR + "slot_test.txt", "failed\n"); slotStatus = "travou antes: desligada"; log("warn", "correcao da fila travou: desligada"); return; }
     // so se todos os Athenas conhecidos forem o oficial (1809076 bytes)
@@ -1787,6 +1787,15 @@ function slotZero() {
 (function zeroNetBuffers() {
     if (settings.zeroNet === false) return;
     if (!ONLINE) return;   // sem internet a memoria de rede continua zerada
+    // Conectado so para baixar: termina reabrindo o Athena do zero, o que limpa toda a memoria
+    // (inclusive a de rede). A proxima abertura ja e isolada. Se nao reabrir, segue com os zeros.
+    if (globalThis.BOOT_ONLINE === true) {
+        try { fetchNews(); } catch (e) {}
+        bootScreen("Pronto", "Downloads feitos. Reabrindo sem internet...");
+        log("info", "sessao conectada terminou: reabrindo isolado");
+        try { if (globalThis.markHealthy) markHealthy(); } catch (e) {}   // reabrir de proposito nao e falha
+        try { restartApp(); } catch (e) {}
+    }
     if (slotFix) { try { fetchNews(); } catch (e) {} return; }   // a correcao direta ja resolve
     let ip = ""; try { ip = (Network.getConfig() || {}).ip || ""; } catch (e) {}
     if (!ip || ip === "0.0.0.0") return;   // sem rede: os buffers nunca foram usados

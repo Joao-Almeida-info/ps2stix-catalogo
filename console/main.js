@@ -2,7 +2,7 @@
 // Liga a rede, baixa a versao mais nova do GitHub, manda logs pro Supabase e roda o app.
 // Este arquivo quase nunca muda: o resto se atualiza sozinho.
 
-const BOOT_VERSION = "3.8";
+const BOOT_VERSION = "3.9";
 
 // A versao nova do Athena nao tem mais System.boot_path: usamos a pasta atual
 function findAppDir() {
@@ -377,8 +377,6 @@ try {
     let ONLINE = false;
     try { ONLINE = (readText(APP_DIR + "online.txt") || "").trim() !== ""; } catch (e) {}
     if (ONLINE) { try { os.remove(APP_DIR + "online.txt"); } catch (e) {} try { writeText(APP_DIR + "online.txt", ""); } catch (e) {} }
-    // se a ultima abertura nao chegou a rodar bem, conecta para poder buscar uma correcao
-    try { if ((readText(STATE) || "").trim().indexOf("starting:") === 0) ONLINE = true; } catch (e) {}
     // R1 segurado na abertura tambem conecta (caso o app nao abra para chegar nos Ajustes)
     try { const pr = Pads.get(); for (let k = 0; k < 8 && !ONLINE; k++) { pr.update(); if (pr.pressed(Pads.R1)) ONLINE = true; os.sleep(25); } } catch (e) {}
     globalThis.BOOT_ONLINE = ONLINE;
