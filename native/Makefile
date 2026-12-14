@@ -7,7 +7,7 @@ EE_CFLAGS += -DDEMO
 endif
 EE_OBJS = src/main.o irx.o
 EE_INCS += -I$(GSKIT)/include -Isrc
-EE_LDFLAGS += -L$(GSKIT)/lib
+EE_LDFLAGS += -L$(GSKIT)/lib -s
 EE_LIBS = -lgskit -ldmakit -lpad -lfileXio -lpatches -lelf-loader -lc
 EE_CFLAGS += -O2 -Wall
 

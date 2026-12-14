@@ -61,7 +61,7 @@ static void iop_init(void) {
 
 // ---------------------------------------------------------------- video
 static GSGLOBAL *gs;
-static GSTEXTURE tex_fs, tex_fl, tex_corner;
+static GSTEXTURE tex_fs, tex_fl;
 
 #define RGBA(r, g, b, a) GS_SETREG_RGBAQ((r), (g), (b), (a), 0x00)
 
@@ -91,31 +91,24 @@ static void video_init(void) {
 
     make_alpha_tex(&tex_fs, fnt_s_alpha, FNT_S_W, FNT_S_H);
     make_alpha_tex(&tex_fl, fnt_l_alpha, FNT_L_W, FNT_L_H);
-    // quarto de circulo 32x32 para os cantos arredondados
-    static unsigned char c[32 * 32];
-    for (int y = 0; y < 32; y++)
-        for (int x = 0; x < 32; x++) {
-            float dx = 31.5f - x, dy = 31.5f - y, d = 31.5f - __builtin_sqrtf(dx * dx + dy * dy);
-            c[y * 32 + x] = d >= 1 ? 255 : (d <= 0 ? 0 : (unsigned char)(d * 255));
-        }
-    make_alpha_tex(&tex_corner, c, 32, 32);
-    tex_corner.Filter = GS_FILTER_LINEAR;
 }
 
 static void rect(float x, float y, float w, float h, u64 c) { gsKit_prim_sprite(gs, x, y, x + w, y + h, 1, c); }
 
-// retangulo arredondado: 3 retangulos + 4 cantos (sempre 7 desenhos, raio ate 32)
+// retangulo arredondado: miolo + faixas horizontais nos cantos (no maximo 2*5+1 desenhos)
 static void rrect(float x, float y, float w, float h, float r, u64 c) {
     if (r > w / 2) r = w / 2;
     if (r > h / 2) r = h / 2;
-    if (r < 2) { rect(x, y, w, h, c); return; }
-    rect(x + r, y, w - 2 * r, h, c);
-    rect(x, y + r, r, h - 2 * r, c);
-    rect(x + w - r, y + r, r, h - 2 * r, c);
-    gsKit_prim_sprite_texture(gs, &tex_corner, x, y, 0, 0, x + r, y + r, 32, 32, 1, c);
-    gsKit_prim_sprite_texture(gs, &tex_corner, x + w, y, 0, 0, x + w - r, y + r, 32, 32, 1, c);
-    gsKit_prim_sprite_texture(gs, &tex_corner, x, y + h, 0, 0, x + r, y + h - r, 32, 32, 1, c);
-    gsKit_prim_sprite_texture(gs, &tex_corner, x + w, y + h, 0, 0, x + w - r, y + h - r, 32, 32, 1, c);
+    if (r < 3) { rect(x, y, w, h, c); return; }
+    int n = r >= 12 ? 5 : 3;
+    float bh = r / n;
+    for (int k = 0; k < n; k++) {
+        float yy = (k + 0.5f) * bh;                        // meio da faixa, medido da borda
+        float dy = r - yy, in = r - __builtin_sqrtf(r * r - dy * dy);
+        rect(x + in, y + k * bh, w - 2 * in, bh, c);              // em cima
+        rect(x + in, y + h - (k + 1) * bh, w - 2 * in, bh, c);    // embaixo
+    }
+    rect(x, y + r, w, h - 2 * r, c);
 }
 
 // texto: so ASCII (o resto vira '?'), sem escala (nitido)
@@ -292,8 +285,10 @@ static float cam;          // rolagem suave da fileira de jogos
 static char msg[96]; static int msg_t;
 
 static void background(void) {
-    gsKit_prim_quad_gouraud(gs, 0, 0, W, 0, 0, H, W, H, 0,
-                            RGBA(30, 52, 120, 0x80), RGBA(18, 34, 90, 0x80), RGBA(6, 10, 28, 0x80), RGBA(4, 6, 18, 0x80));
+    for (int i = 0; i < 16; i++) {           // 16 faixas: claro em cima, quase preto embaixo
+        float k = 1.0f - i / 16.0f;
+        rect(0, i * 28, W, 28, RGBA((int)(4 + 24 * k * k), (int)(6 + 42 * k * k), (int)(18 + 96 * k * k), 0x80));
+    }
 }
 
 static void topbar(void) {
