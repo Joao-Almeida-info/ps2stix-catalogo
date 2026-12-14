@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "6.6";
+const VERSION = "6.7";
 // Modo isolado: a abertura normal nao usa internet (o iniciador nem liga a rede). A internet so
 // e usada quando a pessoa aperta Ajustes > Conectar e atualizar, que reabre com a rede ligada.
 // (Versao velha do iniciador nao define BOOT_ONLINE: ai continua como antes, conectado.)
@@ -1379,7 +1379,17 @@ function fetchNews() {
 // =====================================================================
 // central de controle (SELECT), como o botao PS do PS5
 // =====================================================================
+// Diagnostico do congelamento nas abas: depois de cada troca, por ~10 s, deixa um "estou vivo"
+// a cada 15 quadros no registro. O ultimo que aparecer diz em que quadro/etapa parou.
+let hbUntil = 0, hbStage = "";
+function hb(stage) {
+    if (t > hbUntil || t % 15 !== 0) return;
+    const avg = frameMs.length ? Math.round(frameMs.reduce((a, b) => a + b, 0) / frameMs.length) : 0;
+    let v = null; try { v = Screen.getMemoryStats(Screen.VRAM_USED_TOTAL); } catch (e) {}
+    log("info", "v " + TABS[tab] + " q" + t + " " + stage + " " + avg + "ms" + (overlay ? " " + overlay.kind : "") + (v ? " " + Math.round(v / 1024) + "K" : ""));
+}
 function tabTrail() {
+    hbUntil = t + 300;
     let v = null; try { v = Screen.getMemoryStats(Screen.VRAM_USED_TOTAL); } catch (e) {}
     let r = null; try { r = System.getMemoryStats().used; } catch (e) {}
     log("info", "indo para aba " + TABS[tab], { de: TABS[tabFrom], vram: v, ram: r, capas: coverCount, quadro: t });
@@ -1873,7 +1883,7 @@ while (true) {
     } else {
         if (pad.justPressed(Pads.R1)) { tabFrom = tab; tab = (tab + 1) % TABS.length; tabAnim = 0; tabLogPending = 2; tabTrail(); }
         if (pad.justPressed(Pads.L1)) { tabFrom = tab; tab = (tab + TABS.length - 1) % TABS.length; tabAnim = 0; tabLogPending = 2; tabTrail(); }
-        if (pad.justPressed(Pads.SELECT)) overlay = { kind: "cc", sel: 0, anim: 0 };
+        if (pad.justPressed(Pads.SELECT)) { overlay = { kind: "cc", sel: 0, anim: 0 }; hbUntil = t + 300; log("info", "abrindo SELECT", { quadro: t }); }
         else if (tab === 0) inputGames();
         else if (tab === 1) { const it = inputList(lists.apps, appItems()); if (it) launchApp(it.a); }
         else if (tab === 2) {
@@ -1916,6 +1926,7 @@ while (true) {
     drawBackground();
     drawTopBar();
     if (t === 1) log("info", "q1: fundo ok");
+    hb("d");
     const slide = (1 - ease(tabAnim)) * 30;
     if (tab === 0) { drawGames(); hints = "X Jogar   Triang Opcoes   Cima Biblioteca   SELECT Central"; }
     else if (tab === 1) { drawList(lists.apps, appItems(), { title: "Apps", empty: "Nenhum app em APPS/" }); hints = "X Abrir  L1/R1 Abas  SELECT Central"; }
@@ -1945,6 +1956,7 @@ while (true) {
     if (tabLogPending === 2) { tabLogPending = 1; let vram = null; try { vram = Screen.getMemoryStats(Screen.VRAM_USED_TOTAL); } catch (e) {}
         log("info", "aba " + TABS[tab] + ": 1o quadro ok", { vram: vram, capas: coverCount, temp: tempNow }); }
     if (t === 1 || t === 30) log("info", VERSION + ": quadro " + t + " ok");
+    hb("f");
 
     if (!healthy && t === 180) {
         healthy = true;
