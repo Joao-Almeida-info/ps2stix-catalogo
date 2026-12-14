@@ -1,37 +1,26 @@
 mips64r5900el-ps2-elf-gcc -D_EE -G0 -O2 -Wall -gdwarf-2 -gz -O2 -Wall -I/usr/local/ps2dev/ps2sdk/ee/include -I/usr/local/ps2dev/ps2sdk/common/include -I. -I/usr/local/ps2dev/gsKit/include -Isrc -c src/main.c -o src/main.o
-In file included from /usr/local/ps2dev/ps2sdk/common/include/fileXio.h:23,
-                 from /usr/local/ps2dev/ps2sdk/ee/include/fileXio_rpc.h:19,
-                 from src/main.c:12:
-/usr/local/ps2dev/ps2sdk/common/include/iox_stat.h:23:2: error: #error "Using fio/fileXio functions directly in the newlib port will lead to problems."
-   23 | #error "Using fio/fileXio functions directly in the newlib port will lead to problems."
-      |  ^~~~~
-/usr/local/ps2dev/ps2sdk/common/include/iox_stat.h:24:2: error: #error "Use posix function calls instead."
-   24 | #error "Use posix function calls instead."
-      |  ^~~~~
-/usr/local/ps2dev/ps2sdk/common/include/fileXio.h:27:2: error: #error "Using fio/fileXio functions directly in the newlib port will lead to problems."
-   27 | #error "Using fio/fileXio functions directly in the newlib port will lead to problems."
-      |  ^~~~~
-/usr/local/ps2dev/ps2sdk/common/include/fileXio.h:28:2: error: #error "Use posix function calls instead."
-   28 | #error "Use posix function calls instead."
-      |  ^~~~~
-/usr/local/ps2dev/ps2sdk/ee/include/fileXio_rpc.h:23:2: error: #error "Using fio/fileXio functions directly in the newlib port will lead to problems."
-   23 | #error "Using fio/fileXio functions directly in the newlib port will lead to problems."
-      |  ^~~~~
-/usr/local/ps2dev/ps2sdk/ee/include/fileXio_rpc.h:24:2: error: #error "Use posix function calls instead."
-   24 | #error "Use posix function calls instead."
-      |  ^~~~~
-src/main.c: In function 'launch':
-src/main.c:270:5: error: implicit declaration of function 'LoadELFFromFileWithPartitionNoReset'; did you mean 'LoadELFFromFileWithPartition'? [-Wimplicit-function-declaration]
-  270 |     LoadELFFromFileWithPartitionNoReset(path, NULL, argc, argv);
-      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-      |     LoadELFFromFileWithPartition
-src/main.c: In function 'file_exists':
-src/main.c:273:65: error: 'FIO_O_RDONLY' undeclared (first use in this function)
-  273 | static int file_exists(const char *p) { int fd = fileXioOpen(p, FIO_O_RDONLY); if (fd < 0) return 0; fileXioClose(fd); return 1; }
-      |                                                                 ^~~~~~~~~~~~
-src/main.c:273:65: note: each undeclared identifier is reported only once for each function it appears in
-src/main.c: At top level:
-src/main.c:247:12: warning: 'pad_now' defined but not used [-Wunused-variable]
-  247 | static u32 pad_now, pad_old;
-      |            ^~~~~~~
-make: *** [/usr/local/ps2dev/ps2sdk/samples/Makefile.eeglobal:65: src/main.o] Error 1
+src/main.c: In function 'scan_apps':
+src/main.c:207:57: warning: '%s' directive output may be truncated writing up to 255 bytes into a region of size 148 [-Wformat-truncation=]
+  207 |         char d[160]; snprintf(d, sizeof d, "mass0:/APPS/%s/", e.name);
+      |                                                         ^~    ~~~~~~
+src/main.c:207:22: note: 'snprintf' output between 14 and 269 bytes into a destination of size 160
+  207 |         char d[160]; snprintf(d, sizeof d, "mass0:/APPS/%s/", e.name);
+      |                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c:214:17: warning: 'strncpy' output may be truncated copying 63 bytes from a string of length 255 [-Wstringop-truncation]
+  214 |                 strncpy(a->title, e.name, 63); a->title[63] = 0;
+      |                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'scan_folder':
+src/main.c:189:9: warning: 'strncpy' output may be truncated copying 95 bytes from a string of length 95 [-Wstringop-truncation]
+  189 |         strncpy(g->title, t, 95); g->title[95] = 0;
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c:191:46: warning: '%s' directive output may be truncated writing likely 4 or more bytes into a region of size between 1 and 160 [-Wformat-truncation=]
+  191 |         snprintf(g->file, sizeof g->file, "%s%s", path, e.name);
+      |                                              ^~         ~~~~~~
+src/main.c:191:43: note: assuming directive output of 4 bytes
+  191 |         snprintf(g->file, sizeof g->file, "%s%s", path, e.name);
+      |                                           ^~~~~~
+src/main.c:191:9: note: 'snprintf' output 1 or more bytes (assuming 164) into a destination of size 160
+  191 |         snprintf(g->file, sizeof g->file, "%s%s", path, e.name);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+mips64r5900el-ps2-elf-gcc -D_EE -G0 -O2 -Wall -gdwarf-2 -gz -O2 -Wall -I/usr/local/ps2dev/ps2sdk/ee/include -I/usr/local/ps2dev/ps2sdk/common/include -I. -I/usr/local/ps2dev/gsKit/include -Isrc -c irx.c -o irx.o
+mips64r5900el-ps2-elf-gcc -T/usr/local/ps2dev/ps2sdk/ee/startup/linkfile -O2 -o ps2console.elf src/main.o irx.o -L/usr/local/ps2dev/ps2sdk/ee/lib -Wl,-zmax-page-size=128 -L/usr/local/ps2dev/gsKit/lib  -lgskit -ldmakit -lpad -lfileXio -lpatches -lelf-loader -lc

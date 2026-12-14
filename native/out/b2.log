@@ -1,52 +1,17 @@
 mips64r5900el-ps2-elf-gcc -D_EE -G0 -O2 -Wall -gdwarf-2 -gz -DDEMO -O2 -Wall -I/usr/local/ps2dev/ps2sdk/ee/include -I/usr/local/ps2dev/ps2sdk/common/include -I. -I/usr/local/ps2dev/gsKit/include -Isrc -c src/main.c -o src/main.o
-In file included from /usr/local/ps2dev/ps2sdk/common/include/fileXio.h:23,
-                 from /usr/local/ps2dev/ps2sdk/ee/include/fileXio_rpc.h:19,
-                 from src/main.c:12:
-/usr/local/ps2dev/ps2sdk/common/include/iox_stat.h:23:2: error: #error "Using fio/fileXio functions directly in the newlib port will lead to problems."
-   23 | #error "Using fio/fileXio functions directly in the newlib port will lead to problems."
-      |  ^~~~~
-/usr/local/ps2dev/ps2sdk/common/include/iox_stat.h:24:2: error: #error "Use posix function calls instead."
-   24 | #error "Use posix function calls instead."
-      |  ^~~~~
-/usr/local/ps2dev/ps2sdk/common/include/fileXio.h:27:2: error: #error "Using fio/fileXio functions directly in the newlib port will lead to problems."
-   27 | #error "Using fio/fileXio functions directly in the newlib port will lead to problems."
-      |  ^~~~~
-/usr/local/ps2dev/ps2sdk/common/include/fileXio.h:28:2: error: #error "Use posix function calls instead."
-   28 | #error "Use posix function calls instead."
-      |  ^~~~~
-/usr/local/ps2dev/ps2sdk/ee/include/fileXio_rpc.h:23:2: error: #error "Using fio/fileXio functions directly in the newlib port will lead to problems."
-   23 | #error "Using fio/fileXio functions directly in the newlib port will lead to problems."
-      |  ^~~~~
-/usr/local/ps2dev/ps2sdk/ee/include/fileXio_rpc.h:24:2: error: #error "Use posix function calls instead."
-   24 | #error "Use posix function calls instead."
-      |  ^~~~~
-src/main.c: In function 'launch':
-src/main.c:270:5: error: implicit declaration of function 'LoadELFFromFileWithPartitionNoReset'; did you mean 'LoadELFFromFileWithPartition'? [-Wimplicit-function-declaration]
-  270 |     LoadELFFromFileWithPartitionNoReset(path, NULL, argc, argv);
-      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-      |     LoadELFFromFileWithPartition
-src/main.c: In function 'file_exists':
-src/main.c:273:65: error: 'FIO_O_RDONLY' undeclared (first use in this function)
-  273 | static int file_exists(const char *p) { int fd = fileXioOpen(p, FIO_O_RDONLY); if (fd < 0) return 0; fileXioClose(fd); return 1; }
-      |                                                                 ^~~~~~~~~~~~
-src/main.c:273:65: note: each undeclared identifier is reported only once for each function it appears in
-src/main.c: At top level:
-src/main.c:247:12: warning: 'pad_now' defined but not used [-Wunused-variable]
-  247 | static u32 pad_now, pad_old;
-      |            ^~~~~~~
-src/main.c:246:13: warning: 'padbuf' defined but not used [-Wunused-variable]
-  246 | static char padbuf[256] __attribute__((aligned(64)));
+src/main.c:249:13: warning: 'padbuf' defined but not used [-Wunused-variable]
+  249 | static char padbuf[256] __attribute__((aligned(64)));
       |             ^~~~~~
-src/main.c:221:12: warning: 'wait_usb' defined but not used [-Wunused-function]
-  221 | static int wait_usb(void) {
+src/main.c:224:12: warning: 'wait_usb' defined but not used [-Wunused-function]
+  224 | static int wait_usb(void) {
       |            ^~~~~~~~
-src/main.c:197:13: warning: 'scan_apps' defined but not used [-Wunused-function]
-  197 | static void scan_apps(void) {
+src/main.c:200:13: warning: 'scan_apps' defined but not used [-Wunused-function]
+  200 | static void scan_apps(void) {
       |             ^~~~~~~~~
-src/main.c:195:12: warning: 'cmp_game' defined but not used [-Wunused-function]
-  195 | static int cmp_game(const void *a, const void *b) { return strcasecmp(((const Game *)a)->title, ((const Game *)b)->title); }
+src/main.c:198:12: warning: 'cmp_game' defined but not used [-Wunused-function]
+  198 | static int cmp_game(const void *a, const void *b) { return strcasecmp(((const Game *)a)->title, ((const Game *)b)->title); }
       |            ^~~~~~~~
-src/main.c:172:13: warning: 'scan_folder' defined but not used [-Wunused-function]
-  172 | static void scan_folder(const char *dir, const char *rel) {
+src/main.c:175:13: warning: 'scan_folder' defined but not used [-Wunused-function]
+  175 | static void scan_folder(const char *dir, const char *rel) {
       |             ^~~~~~~~~~~
-make: *** [/usr/local/ps2dev/ps2sdk/samples/Makefile.eeglobal:65: src/main.o] Error 1
+mips64r5900el-ps2-elf-gcc -T/usr/local/ps2dev/ps2sdk/ee/startup/linkfile -O2 -o ps2console_demo.elf src/main.o irx.o -L/usr/local/ps2dev/ps2sdk/ee/lib -Wl,-zmax-page-size=128 -L/usr/local/ps2dev/gsKit/lib  -lgskit -ldmakit -lpad -lfileXio -lpatches -lelf-loader -lc
