@@ -2,6 +2,7 @@
 // Lista os jogos do pendrive (DVD/CD), abre pelo Neutrino, apps em APPS/.
 // Desenho simples e fixo: fundo em 1 quadrilatero, textos de um atlas pronto, cantos
 // arredondados por uma textura pequena. Nada de rede.
+#define NEWLIB_PORT_AWARE   // usamos fileXio direto (pendrive mass0:)
 #include <kernel.h>
 #include <sifrpc.h>
 #include <loadfile.h>
@@ -13,6 +14,8 @@
 #include <gsKit.h>
 #include <dmaKit.h>
 #include <elf-loader.h>
+// (versoes velhas do cabecalho nao declaram a variante sem reset)
+extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char *partition, int argc, char *argv[]);
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -244,7 +247,7 @@ static void scan_all(void) {
 
 // ---------------------------------------------------------------- controle
 static char padbuf[256] __attribute__((aligned(64)));
-static u32 pad_now, pad_old;
+static u32 pad_old;
 static int pad_ok;
 
 static void pad_init(void) {
@@ -270,7 +273,7 @@ static void launch(const char *path, int argc, char **argv) {
     LoadELFFromFileWithPartitionNoReset(path, NULL, argc, argv);
 }
 
-static int file_exists(const char *p) { int fd = fileXioOpen(p, FIO_O_RDONLY); if (fd < 0) return 0; fileXioClose(fd); return 1; }
+static int file_exists(const char *p) { int fd = fileXioOpen(p, 1 /* somente leitura */); if (fd < 0) return 0; fileXioClose(fd); return 1; }
 
 static void play(Game *g) {
     static char *argv[4];

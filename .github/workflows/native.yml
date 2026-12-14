@@ -26,7 +26,7 @@ jobs:
           make irx.c > /tmp/irx.log 2>&1; echo "irx: $?"; tail -5 /tmp/irx.log; head -c 300 irx.c; echo
           make > /tmp/b1.log 2>&1; echo "normal: $?"; tail -30 /tmp/b1.log
           rm -f src/*.o; make DEMO=1 > /tmp/b2.log 2>&1; echo "demo: $?"; tail -10 /tmp/b2.log
-          mkdir -p /tmp/out && cp /tmp/b1.log /tmp/b2.log /tmp/out/ ; cp *.elf /tmp/out/ 2>/dev/null; ls -la /tmp/out
+          nm $PS2SDK/ee/lib/libelf-loader.a 2>/dev/null | grep -i " T " | head; mkdir -p /tmp/out && cp /tmp/b1.log /tmp/b2.log /tmp/out/ ; cp *.elf /tmp/out/ 2>/dev/null; ls -la /tmp/out
       - uses: actions/upload-artifact@v4
         with:
           name: native
