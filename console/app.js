@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "6.5";
+const VERSION = "6.6";
 // Modo isolado: a abertura normal nao usa internet (o iniciador nem liga a rede). A internet so
 // e usada quando a pessoa aperta Ajustes > Conectar e atualizar, que reabre com a rede ligada.
 // (Versao velha do iniciador nao define BOOT_ONLINE: ai continua como antes, conectado.)
@@ -382,7 +382,7 @@ function scanApps() {
 // =====================================================================
 let exitRequest = null;   // executado depois de desenhar a tela "Abrindo..."
 function prepareIOP() {
-    try { Network.deinit(); } catch (e) {}
+    if (ONLINE) { try { Network.deinit(); } catch (e) {} }   // sem rede iniciada, deinit pode travar
     try { IOP.reset(); } catch (e) {}
     try { IOP.loadModule("usbmass_bd"); } catch (e) {}
     try { os.sleep(1000); } catch (e) {}
@@ -437,6 +437,8 @@ function toHttp(url) {
     const m = /^https?:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/.exec(url);
     return m ? "http://raw.githack.com/" + m[1] + "/" + m[2] + "/" + m[3] + "/" + m[4] : url.replace(/^https:/, "http:");
 }
+// No modo isolado a rede nem foi iniciada: perguntar o IP nesse estado congela o PS2.
+function netCfg() { if (!ONLINE) return {}; try { return Network.getConfig() || {}; } catch (e) { return {}; } }
 function req() { const r = new Request(); r.verifyTLS = false; r.followRedirects = true; r.timeout = 30000; r.keepalive = false; return r; }
 function httpText(url) {
     const res = req().get(url + (url.indexOf("?") < 0 ? "?" : "&") + "t=" + Date.now());
@@ -1000,7 +1002,7 @@ function settingsItems() {
         { label: "Recarregar jogos e apps", value: "", act: () => { devCache = null; scanGames(); scanApps(); toastMsg(games.length + " jogos, " + apps.length + " apps"); } },
         { label: "Conectar e atualizar", desc: "Reabre com internet: atualizacao, capas, loja, novidades e o que estiver na fila", value: ONLINE ? "conectado" : "isolado", act: () => { exitRequest = { label: "Conectando", run: goOnline }; } },
         { label: "Reiniciar o PS2 Console", desc: "Reabre do zero sem desligar o PS2 (tambem: SELECT > Reiniciar)", value: "", act: () => { exitRequest = { label: "Reiniciando", run: restartApp }; } },
-        { label: "Atualizar agora", desc: "Reabre o PS2 Console na hora para baixar a versao nova (sem desligar o PS2)", value: "v" + VERSION, act: () => { exitRequest = { label: "Procurando atualizacao", run: restartApp }; } },
+        { label: "Atualizar agora", desc: "Reabre o PS2 Console na hora para baixar a versao nova (sem desligar o PS2)", value: "v" + VERSION, act: () => { exitRequest = { label: "Conectando", run: goOnline }; } },
         { label: "Sobre este console", value: "v" + VERSION, act: () => { overlay = { kind: "about", anim: 0 }; } },
         { label: "Abrir o OPL", value: "", act: () => { exitRequest = { label: "Open PS2 Loader", run: () => openOPL() }; } },
         { label: "Sair para o navegador do PS2", value: "", act: () => { exitRequest = { label: "Navegador", run: () => System.exitToBrowser() }; } }
@@ -1054,7 +1056,7 @@ function runHardwareTest() {
         try { const mc = System.getMCInfo(port); if (mc && mc.type) add("Memory card " + (port + 1), Math.round((mc.freemem || 0)) + " KB livres" + (mc.format ? "" : " (sem formatar)"), (mc.freemem || 0) > 500); else add("Memory card " + (port + 1), "vazio", null); } catch (e) { add("Memory card " + (port + 1), "nao leu", null); }
     }
     add("Correcao da tela azul", slotStatus + (slotFix ? ("  zerada " + slotZeroed + "x" + (slotFirst !== null ? "  lixo visto 0x" + slotFirst.toString(16) : "  sem lixo")) : ""), slotFix ? true : null);
-    try { const ip = (Network.getConfig() || {}).ip; add("Rede (cabo)", ip ? "IP " + ip : "sem IP", !!ip); } catch (e) { add("Rede (cabo)", "desligada", null); }
+    try { const ip = netCfg().ip; add("Rede (cabo)", ip ? "IP " + ip : "sem IP", !!ip); } catch (e) { add("Rede (cabo)", "desligada", null); }
     add("Controle", "respondendo", true);
     try { writeText(DIR + "diagnostico.txt", R.map(r => (r[2] === false ? "[!] " : "[ok] ") + r[0] + ": " + r[1]).join("\n") + "\n"); } catch (e) {}
     log("info", "teste de hardware", { itens: R.map(r => r[0] + ": " + r[1]) });
@@ -1096,7 +1098,7 @@ function drawOverlay() {
         const p = drawPanel("Sobre", 520, 300, o.anim);
         if (!o.info) {
             o.info = { ip: "sem rede", temp: "?" };
-            try { o.info.ip = (Network.getConfig() || {}).ip || "sem rede"; } catch (e) {}
+            try { o.info.ip = netCfg().ip || "sem rede"; } catch (e) {}
             try { const tt = System.getTemperature(); if (tt !== undefined) o.info.temp = tt + " C"; } catch (e) {}
         }
         const rows = [["App", "PS2 Console " + VERSION], ["Jogos", String(games.length)], ["Apps", String(apps.length)],
@@ -1377,9 +1379,14 @@ function fetchNews() {
 // =====================================================================
 // central de controle (SELECT), como o botao PS do PS5
 // =====================================================================
+function tabTrail() {
+    let v = null; try { v = Screen.getMemoryStats(Screen.VRAM_USED_TOTAL); } catch (e) {}
+    let r = null; try { r = System.getMemoryStats().used; } catch (e) {}
+    log("info", "indo para aba " + TABS[tab], { de: TABS[tabFrom], vram: v, ram: r, capas: coverCount, quadro: t });
+}
 function ccItems() {
     let ip = "sem rede";
-    try { ip = (Network.getConfig() || {}).ip || ip; } catch (e) {}
+    try { ip = netCfg().ip || ip; } catch (e) {}
     let temp = "";
     try { const tt = System.getTemperature(); if (tt !== undefined) temp = tt + " C"; } catch (e) {}
     return [
@@ -1797,7 +1804,7 @@ function slotZero() {
         try { restartApp(); } catch (e) {}
     }
     if (slotFix) { try { fetchNews(); } catch (e) {} return; }   // a correcao direta ja resolve
-    let ip = ""; try { ip = (Network.getConfig() || {}).ip || ""; } catch (e) {}
+    let ip = ""; try { ip = netCfg().ip || ""; } catch (e) {}
     if (!ip || ip === "0.0.0.0") return;   // sem rede: os buffers nunca foram usados
     try { fetchNews(); } catch (e) {}
     const tmp = DIR + "zeros.tmp";
@@ -1864,8 +1871,8 @@ while (true) {
     } else if (overlay) {
         inputOverlay();
     } else {
-        if (pad.justPressed(Pads.R1)) { tabFrom = tab; tab = (tab + 1) % TABS.length; tabAnim = 0; tabLogPending = 2; }
-        if (pad.justPressed(Pads.L1)) { tabFrom = tab; tab = (tab + TABS.length - 1) % TABS.length; tabAnim = 0; tabLogPending = 2; }
+        if (pad.justPressed(Pads.R1)) { tabFrom = tab; tab = (tab + 1) % TABS.length; tabAnim = 0; tabLogPending = 2; tabTrail(); }
+        if (pad.justPressed(Pads.L1)) { tabFrom = tab; tab = (tab + TABS.length - 1) % TABS.length; tabAnim = 0; tabLogPending = 2; tabTrail(); }
         if (pad.justPressed(Pads.SELECT)) overlay = { kind: "cc", sel: 0, anim: 0 };
         else if (tab === 0) inputGames();
         else if (tab === 1) { const it = inputList(lists.apps, appItems()); if (it) launchApp(it.a); }
