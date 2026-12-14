@@ -61,7 +61,13 @@ jobs:
           pkill -f RetroArch; sleep 2; ls -la native/out
       - name: Salvar resultado
         run: |
+          if [ -f native/out/ps2console.elf ]; then
+            V=$(grep -o '#define VERSION "[^"]*"' native/src/main.c | cut -d'"' -f2)
+            printf '{ "version": "%s", "size": %d }\n' "$V" $(stat -c %s native/out/ps2console.elf) > native/out/info.json
+            cat native/out/info.json
+            python3 tools/b64.py
+          fi
           git config user.name "ps2stix-bot"; git config user.email "ps2stix-bot@users.noreply.github.com"
-          git add native/out
+          git add native/out bin64
           git commit -m "Resultado do PS2 Console nativo no emulador" || exit 0
           git pull --rebase --autostash origin "${GITHUB_REF_NAME}"; git push

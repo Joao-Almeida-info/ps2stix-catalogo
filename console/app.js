@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "7.6";
+const VERSION = "7.7";
 // Modo isolado: a abertura normal nao usa internet (o iniciador nem liga a rede). A internet so
 // e usada quando a pessoa aperta Ajustes > Conectar e atualizar, que reabre com a rede ligada.
 // (Versao velha do iniciador nao define BOOT_ONLINE: ai continua como antes, conectado.)
@@ -1627,6 +1627,34 @@ function installAutoRestart() {
         }
     ], () => { settings.athenaInstalled = ATHENA_INFO.commit; saveSettings(); log("info", "Athena v2 instalado"); });
 }
+// PS2 Console nativo (C, sem Athena): baixa quando sai versao nova e depois faz a faxina
+function installNative() {
+    let info = null;
+    try { info = JSON.parse(httpText(RAW + "native/out/info.json")); } catch (e) { return; }
+    if (!info || !info.version || !info.size) return;
+    const have = (readText(DIR + "native_version.txt") || "").trim();
+    if (have === info.version && fileSize(DIR + "ps2console.elf") === info.size) return;
+    const tmp = DIR + "ps2console_novo.elf";
+    bootScreen("PS2 Console nativo " + info.version, "Baixando o programa novo...");
+    globalThis.onPart = (k, n) => bootScreen("PS2 Console nativo " + info.version, "Baixando parte " + k + " de " + n);
+    try { httpFile(RAW + "native/out/ps2console.elf", tmp); } finally { globalThis.onPart = null; }
+    if (fileSize(tmp) !== info.size) throw new Error("tamanho errado: " + fileSize(tmp) + " de " + info.size);
+    bootScreen("PS2 Console nativo " + info.version, "Instalando...");
+    copyFile(tmp, DIR + "ps2console.elf");
+    if (fileSize(DIR + "ps2console.elf") !== info.size) throw new Error("copia incompleta");
+    writeText(DIR + "native_version.txt", info.version + "\n");
+    writeText(DIR + "native_bad.txt", "");
+    writeText(DIR + "native_try.txt", "");
+    log("info", "nativo instalado", { versao: info.version, bytes: info.size });
+    // faxina: o que sobrou de download e de testes antigos
+    const gone = [];
+    const rm = p => { try { const n = fileSize(p); if (n >= 0 && os.remove(p) === 0) gone.push(p.split("/").pop()); } catch (e) {} };
+    rm(tmp);
+    ["athena_teste.elf", "athena_novo.elf", "zeros.tmp", "slot_test.txt", "hb.txt", "video_try.txt"].forEach(n => rm(DIR + n));
+    // a pasta PS2CONSOLE da raiz do pendrive tinha so arquivos vazios (0 B) de uma gravacao que falhou
+    try { const [l] = os.readdir("mass0:/PS2CONSOLE/"); (l || []).forEach(n => { if (n !== "." && n !== ".." && fileSize("mass0:/PS2CONSOLE/" + n) === 0) rm("mass0:/PS2CONSOLE/" + n); }); } catch (e) {}
+    if (gone.length) log("info", "faxina depois do download", { itens: gone });
+}
 function copyFile(a, b) {
     // copia em blocos de 256 KB (arquivos de 5 MB nao cabem inteiros na memoria do PS2)
     const fi = std.open(a, "rb"); if (!fi) throw new Error("nao abri " + a);
@@ -1752,6 +1780,7 @@ const ATHENA_INFO = { size: 5464308, commit: "oficial-0801+pula-v2" };
 (function runNetQueue() {
     try { loadStore(); refreshInstalled(); } catch (e) {}
     if (!ONLINE) return;   // a fila fica guardada para quando conectar
+    try { installNative(); } catch (e) { log("warn", "nativo: " + e); }
     const q = settings.netQueue || [];
     if (!q.length) return;
     settings.netQueue = []; saveSettings();   // tira da fila antes: se travar, nao repete para sempre

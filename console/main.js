@@ -2,7 +2,7 @@
 // Liga a rede, baixa a versao mais nova do GitHub, manda logs pro Supabase e roda o app.
 // Este arquivo quase nunca muda: o resto se atualiza sozinho.
 
-const BOOT_VERSION = "4.1";
+const BOOT_VERSION = "4.2";
 
 // A versao nova do Athena nao tem mais System.boot_path: usamos a pasta atual
 function findAppDir() {
@@ -375,6 +375,32 @@ try {
     try { System.exitToBrowser(); } catch (e) {}
 })(); } catch (e) {}
     show("Pasta: " + APP_DIR);
+    // ---- PS2 Console nativo (C, sem Athena): abre direto se estiver instalado ----
+    // Fica neste (Athena) quando: R1 segurado (internet/atualizar), L1 segurado (interface antiga),
+    // o nativo pediu (stay_athena.txt), ha conexao pedida (online.txt) ou a versao instalada
+    // do nativo nao chegou a rodar bem da ultima vez (native_bad.txt).
+    (function tryNative() {
+        const NAT = APP_DIR + "ps2console.elf";
+        if (!(fileSize(NAT) > 100000)) return;
+        let r1 = false, l1 = false;
+        try { const pr = Pads.get(); for (let k = 0; k < 8; k++) { pr.update(); if (pr.pressed(Pads.R1)) r1 = true; if (pr.pressed(Pads.L1)) l1 = true; os.sleep(25); } } catch (e) {}
+        const stay = (readText(APP_DIR + "stay_athena.txt") || "").trim() !== "";
+        if (stay) writeText(APP_DIR + "stay_athena.txt", "");
+        if (r1 || l1 || stay) { show("Ficando no PS2 Console (Athena)"); return; }
+        if ((readText(APP_DIR + "online.txt") || "").trim() !== "") return;
+        const ver = (readText(APP_DIR + "native_version.txt") || "?").trim();
+        // a tentativa anterior nao marcou "ok": essa versao do nativo falhou
+        if ((readText(APP_DIR + "native_try.txt") || "").trim() === ver && (readText(APP_DIR + "native_ok.txt") || "").trim() === "") {
+            writeText(APP_DIR + "native_bad.txt", ver + "\n");
+            writeText(APP_DIR + "native_try.txt", "");
+        }
+        if ((readText(APP_DIR + "native_bad.txt") || "").trim() === ver) { show("Nativo " + ver + " falhou antes: usando o Athena"); return; }
+        writeText(APP_DIR + "native_ok.txt", "");
+        writeText(APP_DIR + "native_try.txt", ver + "\n");
+        show("Abrindo o PS2 Console nativo " + ver + "...");
+        try { System.loadELF(NAT); } catch (e) {}
+        show("Nao abriu o nativo: seguindo no Athena");
+    })();
     // Modo isolado: so liga a internet quando o app pediu (Ajustes > Conectar e atualizar grava
     // online.txt e reabre). O arquivo e apagado aqui: vale para uma abertura so.
     let ONLINE = false;

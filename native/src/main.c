@@ -25,6 +25,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_s.h"
 #include "font_l.h"
 
+#define VERSION "0.1"
 #define W 640
 #define H 448
 
@@ -51,6 +52,8 @@ static void iop_init(void) {
     fileXioInit();
     SifLoadModule("rom0:SIO2MAN", 0, NULL);
     SifLoadModule("rom0:PADMAN", 0, NULL);
+    SifLoadModule("rom0:MCMAN", 0, NULL);
+    SifLoadModule("rom0:MCSERV", 0, NULL);
 #ifndef DEMO
     load_irx(usbd_irx, size_usbd_irx);
     load_irx(bdm_irx, size_bdm_irx);
@@ -267,6 +270,11 @@ static void launch(const char *path, int argc, char **argv) {
 }
 
 static int file_exists(const char *p) { int fd = fileXioOpen(p, 1 /* somente leitura */); if (fd < 0) return 0; fileXioClose(fd); return 1; }
+// avisa o iniciador (Athena) que esta versao abriu e rodou bem: se nao avisar, ele volta para o antigo
+static void mark_ok(void) {
+    int fd = fileXioOpen("mass0:/APPS/PS2Console/native_ok.txt", 0x0002 | 0x0200 | 0x0400);   // gravar, criar, zerar
+    if (fd >= 0) { fileXioWrite(fd, VERSION "\n", sizeof(VERSION)); fileXioClose(fd); }
+}
 
 static void play(Game *g) {
     static char *argv[4];
@@ -357,7 +365,7 @@ static void frame(void) {
         hints("X Abrir   L1/R1 Abas");
     } else {
         draw_list(SET, NSET, sel_s);
-        text(60, 360, "PS2 Console nativo 0.1 (sem Athena)", 0, RGBA(170, 180, 210, 0x50));
+        text(60, 360, "PS2 Console nativo " VERSION " (sem Athena)", 0, RGBA(170, 180, 210, 0x50));
         hints("X Escolher   L1/R1 Abas");
     }
     if (msg_t > 0) { msg_t--; rrect(W / 2 - 160, H - 100, 320, 40, 20, RGBA(30, 36, 56, 0x78)); text_c(W / 2, H - 92, msg, 0, RGBA(255, 255, 255, 0x80)); }
@@ -384,7 +392,15 @@ static void input(u32 p) {
         if (p & PAD_UP) sel_s = (sel_s + NSET - 1) % NSET;
         if (p & PAD_CROSS) {
             if (sel_s == 0) { if (file_exists("mass0:/APPS/OPL/OPNPS2LD.ELF")) launch("mass0:/APPS/OPL/OPNPS2LD.ELF", 0, NULL); else toast("OPL nao encontrado em APPS/OPL"); }
-            if (sel_s == 1) { if (file_exists("mc0:/PS2CONSOLE/athena.elf")) launch("mc0:/PS2CONSOLE/athena.elf", 0, NULL); else toast("Athena nao encontrado no memory card"); }
+            if (sel_s == 1) {
+                const char *p = file_exists("mass0:/APPS/PS2Console/athena.elf") ? "mass0:/APPS/PS2Console/athena.elf" : "mc0:/PS2CONSOLE/athena.elf";
+                if (file_exists(p)) {
+                    // avisa o iniciador para ficar no antigo desta vez (senao ele abriria este de novo)
+                    int fd = fileXioOpen("mass0:/APPS/PS2Console/stay_athena.txt", 0x0002 | 0x0200 | 0x0400);
+                    if (fd >= 0) { fileXioWrite(fd, "1\n", 2); fileXioClose(fd); }
+                    launch(p, 0, NULL);
+                } else toast("Athena nao encontrado");
+            }
             if (sel_s == 2) { scan_all(); sel_g = sel_a = 0; char t[64]; snprintf(t, sizeof t, "%d jogos, %d apps", ngames, napps); toast(t); }
             if (sel_s == 3) { SifExitRpc(); LoadExecPS2("rom0:OSDSYS", 0, NULL); }
         }
@@ -420,6 +436,9 @@ int main(void) {
         gsKit_queue_exec(gs);
         gsKit_sync_flip(gs);
         t++;
+#ifndef DEMO
+        if (t == 180) mark_ok();
+#endif
     }
     return 0;
 }
