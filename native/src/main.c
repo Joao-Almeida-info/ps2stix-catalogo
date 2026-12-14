@@ -270,13 +270,21 @@ static void launch(const char *path, int argc, char **argv) {
 }
 
 static int file_exists(const char *p) { int fd = fileXioOpen(p, 1 /* somente leitura */); if (fd < 0) return 0; fileXioClose(fd); return 1; }
+static void nlog(const char *m) {
+    int fd = fileXioOpen("mass0:/APPS/PS2Console/pending_logs.txt", 0x0002 | 0x0200 | 0x0100);   // gravar, criar, no fim
+    if (fd < 0) return;
+    char line[200]; int n = snprintf(line, sizeof line, "{\"l\":\"info\",\"m\":\"nativo " VERSION ": %s\",\"d\":null}\n", m);
+    fileXioWrite(fd, line, n); fileXioClose(fd);
+}
 // avisa o iniciador (Athena) que esta versao abriu e rodou bem: se nao avisar, ele volta para o antigo
 static void mark_ok(void) {
     int fd = fileXioOpen("mass0:/APPS/PS2Console/native_ok.txt", 0x0002 | 0x0200 | 0x0400);   // gravar, criar, zerar
     if (fd >= 0) { fileXioWrite(fd, VERSION "\n", sizeof(VERSION)); fileXioClose(fd); }
+    nlog("rodando bem (3s)");
 }
 
 static void play(Game *g) {
+    char m[160]; snprintf(m, sizeof m, "jogar %s", g->title); for (char *p = m; *p; p++) if (*p == '"' || *p == '\\') *p = ' '; nlog(m);
     static char *argv[4];
     argv[0] = "-cwd=mass0:/APPS/neutrino/";
     argv[1] = "-bsd=usb";
@@ -420,6 +428,9 @@ int main(void) {
     wait_usb();
 #endif
     scan_all();
+#ifndef DEMO
+    { char m[80]; snprintf(m, sizeof m, "abriu: %d jogos, %d apps", ngames, napps); nlog(m); }
+#endif
 
     unsigned long t = 0;
     while (1) {

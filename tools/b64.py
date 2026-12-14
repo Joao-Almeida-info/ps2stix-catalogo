@@ -19,6 +19,8 @@ def main():
             for f in files:
                 if f.lower().endswith(TEXT):
                     continue
+                if d == "native/out" and not f.lower().endswith(".elf"):
+                    continue   # fotos e registros do emulador nao vao para o PS2
                 src = os.path.join(base, f)
                 rel = os.path.relpath(src, ROOT).replace(os.sep, "/")
                 dst = os.path.join(ROOT, "bin64", rel + ".txt")
