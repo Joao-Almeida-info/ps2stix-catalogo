@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "6.8";
+const VERSION = "6.9";
 // Modo isolado: a abertura normal nao usa internet (o iniciador nem liga a rede). A internet so
 // e usada quando a pessoa aperta Ajustes > Conectar e atualizar, que reabre com a rede ligada.
 // (Versao velha do iniciador nao define BOOT_ONLINE: ai continua como antes, conectado.)
@@ -390,6 +390,9 @@ function scanApps() {
 // =====================================================================
 let exitRequest = null;   // executado depois de desenhar a tela "Abrindo..."
 function prepareIOP() {
+    // Sem internet o IOP so tem USB e memory card carregados, que e o que o proximo programa
+    // precisa: resetar aqui deixava o PS2 sem como ler o arquivo e travava (Conectar e atualizar).
+    if (!ONLINE) return;
     if (ONLINE) { try { Network.deinit(); } catch (e) {} }   // sem rede iniciada, deinit pode travar
     try { IOP.reset(); } catch (e) {}
     try { IOP.loadModule("usbmass_bd"); } catch (e) {}
@@ -1029,7 +1032,8 @@ function drawPanel(title, w, h, anim) {
 // ---------- teste de hardware (sem internet: so medicoes locais) ----------
 function runHardwareTest() {
     const R = [];   // [nome, valor, ok(true/false/null)]
-    const add = (n, v, ok) => R.push([n, String(v), ok]);
+    // virgula no lugar do ponto decimal: o ponto e fino demais e sumia na TV ("551 C")
+    const add = (n, v, ok) => R.push([n, String(v).replace(/(\d)\.(\d)/g, "$1,$2"), ok]);
     try { const c = System.getCPUInfo(); add("Processador (EE)", "rev " + c.revision + "  cache " + c.ICacheSize + "/" + c.DCacheSize + " KB", true); } catch (e) { add("Processador (EE)", "nao informou", null); }
     try {
         const t0 = Date.now(); let n = 0, x = 0;
@@ -1344,7 +1348,10 @@ function goOnline() {
 }
 function restartApp() {
     prepareIOP();
-    for (const p of [DIR + "athena.elf", "mc0:/PS2CONSOLE/athena.elf"]) { try { System.loadELF(p); } catch (e) {} }
+    // so chama o carregador com um arquivo que existe: ele nao volta se o arquivo faltar
+    const p = [DIR + "athena.elf", "mc0:/PS2CONSOLE/athena.elf", "mc1:/PS2CONSOLE/athena.elf"].find(x => fileSize(x) > 0);
+    log("info", "reabrindo pelo " + p);
+    if (p) { try { System.loadELF(p); } catch (e) {} }
     toastMsg("Feche e abra o PS2 Console para aplicar");
 }
 function tryVideo(idx) {
