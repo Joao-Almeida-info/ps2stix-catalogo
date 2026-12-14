@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "7.4";
+const VERSION = "7.5";
 // Modo isolado: a abertura normal nao usa internet (o iniciador nem liga a rede). A internet so
 // e usada quando a pessoa aperta Ajustes > Conectar e atualizar, que reabre com a rede ligada.
 // (Versao velha do iniciador nao define BOOT_ONLINE: ai continua como antes, conectado.)
@@ -1457,8 +1457,7 @@ function tabTrail() {
 function ccItems() {
     let ip = "sem rede";
     try { ip = netCfg().ip || ip; } catch (e) {}
-    let temp = "";
-    try { const tt = System.getTemperature(); if (tt !== undefined) temp = tt + " C"; } catch (e) {}
+    const temp = tempNow !== null ? tempNow + " C" : "";
     return [
         { t: "Inicio", s: "Jogos", act: () => { overlay = null; tab = 0; tabAnim = 0; } },
         { t: "Ajustes", s: "Video, tema...", act: () => { overlay = null; tab = 4; tabAnim = 0; } },
@@ -1550,7 +1549,7 @@ function runCommand(raw) {
     } else if (cmd === "atualizar" || cmd === "update") { exitRequest = { label: "Procurando atualizacao", run: restartApp }; reply = "reabrindo para atualizar";
     } else if (cmd === "sair") { exitRequest = { label: "Navegador", run: () => System.exitToBrowser() }; reply = "saindo para o navegador";
     } else if (cmd === "status" || cmd === "ping") {
-        let temp = null; try { temp = System.getTemperature(); } catch (e) {}
+        const temp = tempNow;
         log("info", "status", { versao: VERSION, aba: TABS[tab], jogo: games[sel] ? games[sel].title : null, jogos: games.length, video: VIDEO_NAMES[settings.video || 0], temp: temp, neutrino: hasNeutrino() });
         return;
     } else {
@@ -1985,7 +1984,9 @@ while (true) {
     if (t > 240) ctlTick();
     if (t > 300 && t % 120 === 0 && !coversReported) reportMissingCovers();
     // (sem downloads automaticos: pedidos de rede no meio da tela congelavam o PS2; capas so em Ajustes)
-    if (t > 120 && t % 120 === 0) {
+    // a temperatura e lida pelo controlador do drive de disco (fazia barulho de leitura sem parar):
+    // so mede com o painel de Temperatura aberto
+    if (overlay && overlay.kind === "temp" && t % 120 === 0) {
         sampleTemp();
         if (t % 1800 === 0 && tempNow !== null) log("info", "temperatura", { agora: tempNow, max: tempMax });
         if (tempNow !== null && tempNow >= 62 && t % 3600 === 0) { toastMsg("PS2 quente: " + tempNow + " C. Deixe ventilar"); log("warn", "temperatura alta", { temp: tempNow }); }
