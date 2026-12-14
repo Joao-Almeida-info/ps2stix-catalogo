@@ -1,26 +1,26 @@
 mips64r5900el-ps2-elf-gcc -D_EE -G0 -O2 -Wall -gdwarf-2 -gz -O2 -Wall -I/usr/local/ps2dev/ps2sdk/ee/include -I/usr/local/ps2dev/ps2sdk/common/include -I. -I/usr/local/ps2dev/gsKit/include -Isrc -c src/main.c -o src/main.o
 src/main.c: In function 'scan_apps':
-src/main.c:200:57: warning: '%s' directive output may be truncated writing up to 255 bytes into a region of size 148 [-Wformat-truncation=]
-  200 |         char d[160]; snprintf(d, sizeof d, "mass0:/APPS/%s/", e.name);
+src/main.c:203:57: warning: '%s' directive output may be truncated writing up to 255 bytes into a region of size 148 [-Wformat-truncation=]
+  203 |         char d[160]; snprintf(d, sizeof d, "mass0:/APPS/%s/", e.name);
       |                                                         ^~    ~~~~~~
-src/main.c:200:22: note: 'snprintf' output between 14 and 269 bytes into a destination of size 160
-  200 |         char d[160]; snprintf(d, sizeof d, "mass0:/APPS/%s/", e.name);
+src/main.c:203:22: note: 'snprintf' output between 14 and 269 bytes into a destination of size 160
+  203 |         char d[160]; snprintf(d, sizeof d, "mass0:/APPS/%s/", e.name);
       |                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-src/main.c:207:17: warning: 'strncpy' output may be truncated copying 63 bytes from a string of length 255 [-Wstringop-truncation]
-  207 |                 strncpy(a->title, e.name, 63); a->title[63] = 0;
+src/main.c:210:17: warning: 'strncpy' output may be truncated copying 63 bytes from a string of length 255 [-Wstringop-truncation]
+  210 |                 strncpy(a->title, e.name, 63); a->title[63] = 0;
       |                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'scan_folder':
-src/main.c:182:9: warning: 'strncpy' output may be truncated copying 95 bytes from a string of length 95 [-Wstringop-truncation]
-  182 |         strncpy(g->title, t, 95); g->title[95] = 0;
+src/main.c:185:9: warning: 'strncpy' output may be truncated copying 95 bytes from a string of length 95 [-Wstringop-truncation]
+  185 |         strncpy(g->title, t, 95); g->title[95] = 0;
       |         ^~~~~~~~~~~~~~~~~~~~~~~~
-src/main.c:184:46: warning: '%s' directive output may be truncated writing likely 4 or more bytes into a region of size between 1 and 160 [-Wformat-truncation=]
-  184 |         snprintf(g->file, sizeof g->file, "%s%s", path, e.name);
+src/main.c:187:46: warning: '%s' directive output may be truncated writing likely 4 or more bytes into a region of size between 1 and 160 [-Wformat-truncation=]
+  187 |         snprintf(g->file, sizeof g->file, "%s%s", path, e.name);
       |                                              ^~         ~~~~~~
-src/main.c:184:43: note: assuming directive output of 4 bytes
-  184 |         snprintf(g->file, sizeof g->file, "%s%s", path, e.name);
+src/main.c:187:43: note: assuming directive output of 4 bytes
+  187 |         snprintf(g->file, sizeof g->file, "%s%s", path, e.name);
       |                                           ^~~~~~
-src/main.c:184:9: note: 'snprintf' output 1 or more bytes (assuming 164) into a destination of size 160
-  184 |         snprintf(g->file, sizeof g->file, "%s%s", path, e.name);
+src/main.c:187:9: note: 'snprintf' output 1 or more bytes (assuming 164) into a destination of size 160
+  187 |         snprintf(g->file, sizeof g->file, "%s%s", path, e.name);
       |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 mips64r5900el-ps2-elf-gcc -D_EE -G0 -O2 -Wall -gdwarf-2 -gz -O2 -Wall -I/usr/local/ps2dev/ps2sdk/ee/include -I/usr/local/ps2dev/ps2sdk/common/include -I. -I/usr/local/ps2dev/gsKit/include -Isrc -c irx.c -o irx.o
 mips64r5900el-ps2-elf-gcc -T/usr/local/ps2dev/ps2sdk/ee/startup/linkfile -O2 -o ps2console.elf src/main.o irx.o -L/usr/local/ps2dev/ps2sdk/ee/lib -Wl,-zmax-page-size=128 -L/usr/local/ps2dev/gsKit/lib -s  -lgskit -ldmakit -lpad -lfileXio -lpatches -lelf-loader -lc
