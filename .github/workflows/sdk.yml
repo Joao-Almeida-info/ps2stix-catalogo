@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        img: ["ghcr.io/ps2dev/ps2dev:v2.0.0", "ghcr.io/ps2homebrew/ps2homebrew:main"]
+        img: ["ghcr.io/ps2dev/ps2dev:latest"]
     runs-on: ubuntu-latest
     container: ${{ matrix.img }}
     steps:
@@ -22,12 +22,22 @@ jobs:
         run: |
           (apk add --no-cache build-base git python3 bash cmake > /dev/null 2>&1) || true
           git --version; make --version | head -1
+      - name: Voltar ps2sdk e gsKit para antes de 1/ago/2026 (data da release oficial)
+        run: |
+          git config --global --add safe.directory '*'
+          for r in ps2sdk gsKit; do
+            git clone -q https://github.com/ps2dev/$r.git /tmp/$r && cd /tmp/$r
+            C=$(git rev-list -1 --before="2026-08-01T17:46:00Z" HEAD); git checkout -q $C; echo "$r: $C $(git log -1 --format=%cd)"
+            cd /
+          done
+          cd /tmp/ps2sdk && make -j4 > /tmp/sdk.log 2>&1 && make install > /dev/null 2>&1; echo "ps2sdk: $?"; tail -3 /tmp/sdk.log
+          cd /tmp/gsKit && make -j4 > /tmp/gs.log 2>&1 && make install > /dev/null 2>&1; echo "gsKit: $?"; tail -3 /tmp/gs.log
       - name: Compilar o Athena puro (commit da release oficial)
         run: |
           git config --global --add safe.directory '*'
           git clone -q https://github.com/DanielSant0s/AthenaEnv.git /tmp/athena && cd /tmp/athena && git checkout -q 3594854
           chmod +x build-exports.sh && make clean all > /tmp/build.log 2>&1; echo "make: $?"; tail -15 /tmp/build.log
-          N=$(echo "${{ matrix.img }}" | sed 's/.*\///; s/[:]/_/g')
+          N=sdk_ago2026
           mkdir -p /tmp/out && cp bin/athena.elf /tmp/out/athena_$N.elf; ls -la /tmp/out
           echo "N=$N" >> $GITHUB_ENV
         env:
