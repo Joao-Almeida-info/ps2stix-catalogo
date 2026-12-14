@@ -11,6 +11,10 @@ EE_LDFLAGS += -L$(GSKIT)/lib
 EE_LIBS = -lgskit -ldmakit -lpad -lfileXio -lpatches -lelf-loader -lc
 EE_CFLAGS += -O2 -Wall
 
+all: $(EE_BIN)
+
+irx.o: irx.c
+
 IRXS = iomanX fileXio usbd bdm bdmfs_fatfs usbmass_bd
 
 irx.c:
