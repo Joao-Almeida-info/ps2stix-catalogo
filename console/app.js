@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "6.7";
+const VERSION = "6.8";
 // Modo isolado: a abertura normal nao usa internet (o iniciador nem liga a rede). A internet so
 // e usada quando a pessoa aperta Ajustes > Conectar e atualizar, que reabre com a rede ligada.
 // (Versao velha do iniciador nao define BOOT_ONLINE: ai continua como antes, conectado.)
@@ -72,6 +72,14 @@ function print(x, y, s, scale, c) {
     ui.print(px, py, str);
     ui.print(px + 1, py, str);
 }
+function printLite(x, y, s, scale, c) {
+    scale = snap(Math.max(TXT_MIN, scale));
+    ui.scale = scale * Math.min(KX, KY);
+    try { ui.dropshadow = 0; } catch (e) {}
+    ui.color = c;
+    ui.print(Math.round(x * KX), Math.round(y * KY), String(s));
+}
+function printLiteR(rx, y, s, scale, c) { printLite(rx - textW(s, scale), y, s, scale, c); }
 function printC(cx, y, s, scale, c) { print(cx - textW(s, scale) / 2, y, s, scale, c); }
 function printR(rx, y, s, scale, c) { print(rx - textW(s, scale), y, s, scale, c); }
 function cut(s, n) { s = String(s); return s.length > n ? s.substring(0, n - 3) + "..." : s; }
@@ -915,38 +923,35 @@ function gameMenuItems(g) {
 // =====================================================================
 // listas genericas (Apps, Loja, Midia, Ajustes)
 // =====================================================================
+// Listas (Apps, Loja, Midia, Ajustes) leves: o PS2 congelava ao abrir Loja/Ajustes.
+// Fundo e selecao em retangulos simples, icone quadradinho, texto numa passada so,
+// no maximo 6 linhas visiveis e descricao curta.
 function drawList(state, items, opts) {
-    const top = 64 + (opts.title ? 30 : 0), rowH = 32, visible = opts.title ? 8 : 9;
+    const top = 64 + (opts.title ? 30 : 0), rowH = 32, visible = 6;
     const introE = ease(tabAnim);
-    const ox = (1 - introE) * 50;
-    if (opts.title) print(36 + ox, 58, opts.title, 0.82, col(255, 255, 255, 128 * introE));
-    if (!items.length) { print(40 + ox, top + 40, opts.empty || "Nada aqui", 0.66, col(230, 230, 230, 110)); return; }
+    const ox = Math.round((1 - introE) * 50);
+    if (opts.title) printLite(36 + ox, 58, opts.title, 0.82, col(255, 255, 255, 128));
+    if (!items.length) { printLite(40 + ox, top + 40, opts.empty || "Nada aqui", 0.66, col(230, 230, 230, 110)); return; }
     state.sel = clamp(state.sel, 0, items.length - 1);
-    const first = clamp(state.sel - 4, 0, Math.max(0, items.length - visible));
+    const first = clamp(state.sel - 3, 0, Math.max(0, items.length - visible));
     const targetY = top + (state.sel - first) * rowH;
     state.y = state.y ? lerp(state.y, targetY, animK(0.35)) : targetY;
-    const lw = W - 72;
-    // painel de fundo
-    rrect(28 + ox, top - 10, lw + 16, Math.min(items.length, visible) * rowH + 14, 16, col(0, 0, 0, 40 * introE));
-    // linha selecionada: cartao branco (como no PS5)
-    rrect(36 + ox, state.y - 4, lw, rowH - 3, 12, col(255, 255, 255, 124 * introE));
-    for (let i = first; i < Math.min(items.length, first + visible); i++) {
+    const lw = W - 72, n = Math.min(items.length, visible);
+    box(28 + ox, top - 10, lw + 16, n * rowH + 14, col(0, 0, 0, 40));
+    box(36 + ox, Math.round(state.y - 4), lw, rowH - 3, col(255, 255, 255, 124));
+    for (let i = first; i < first + n; i++) {
         const it = items[i];
         const y = top + (i - first) * rowH;
         const on = i === state.sel && Math.abs(state.y - targetY) < 6;
-        const a = 128 * clamp(introE * 1.5 - (i - first) * 0.07, 0, 1);
-        const tc = on ? col(15, 15, 22, a) : col(255, 255, 255, a * 0.85);
-        if (it.icon) { circle(55 + ox, y + 10, 9, it.iconCol || aLight(a)); }
-        print((it.icon ? 72 : 50) + ox, y + 1, cut(it.label, it.icon ? 34 : 36), 0.56, tc);
-        if (it.value !== undefined && it.value !== "") printR(W - 48 + ox, y + 3, cut(it.value, 24), 0.47, on ? col(50, 50, 60, a) : col(215, 215, 215, a * 0.75));
+        const tc = on ? col(15, 15, 22, 128) : col(255, 255, 255, 115);
+        if (it.icon) box(48 + ox, y + 4, 12, 12, it.iconCol || col(200, 200, 200));
+        printLite((it.icon ? 70 : 50) + ox, y + 1, cut(it.label, 30), 0.56, tc);
+        if (it.value !== undefined && it.value !== "") printLiteR(W - 48 + ox, y + 3, cut(it.value, 18), 0.47, on ? col(50, 50, 60, 128) : col(215, 215, 215, 100));
     }
-    if (items.length > visible) printR(W - 36, top - 30, (state.sel + 1) + "/" + items.length, 0.44, col(220, 220, 220, 90));
+    if (items.length > visible) printLiteR(W - 36, top - 30, (state.sel + 1) + "/" + items.length, 0.44, col(220, 220, 220, 100));
     const cur = items[state.sel];
     const desc = (cur && cur.desc) || opts.footer;
-    if (desc) {
-        const dy = top + Math.min(items.length, visible) * rowH + 12;
-        print(40 + ox, dy, cut(desc, 70), 0.45, col(225, 225, 225, 100 * introE));
-    }
+    if (desc) printLite(40 + ox, top + n * rowH + 12, cut(desc, 50), 0.45, col(225, 225, 225, 110));
 }
 function inputList(state, items) {
     if (!items.length) return null;
