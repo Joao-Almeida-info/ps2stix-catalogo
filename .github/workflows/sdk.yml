@@ -20,7 +20,7 @@ jobs:
     steps:
       - name: Ferramentas
         run: |
-          (apk add --no-cache build-base git python3 bash cmake > /dev/null 2>&1) || true
+          (apk add --no-cache build-base git python3 bash cmake pkgconf > /dev/null 2>&1) || true
           git --version; make --version | head -1
       - name: Voltar ps2sdk e gsKit para antes de 1/ago/2026 (data da release oficial)
         run: |
@@ -34,7 +34,7 @@ jobs:
           cd /tmp/ps2sdk && make -j4 > /tmp/sdk.log 2>&1 && make install > /dev/null 2>&1; echo "ps2sdk: $?"; tail -3 /tmp/sdk.log
           cd /tmp/gsKit; ls; 
           if [ -f CMakeLists.txt ]; then
-            TC=$(find / -name "ps2dev*.cmake" 2>/dev/null | head -1); echo "toolchain: $TC"
+            TC=$PS2SDK/ps2dev.cmake; [ -f $TC ] || TC=$(find $PS2DEV -name "ps2dev.cmake" | grep -v samples | head -1); echo "toolchain: $TC"
             cmake -B build -DCMAKE_TOOLCHAIN_FILE=$TC -DCMAKE_INSTALL_PREFIX=$GSKIT -DCMAKE_BUILD_TYPE=Release > /tmp/gs.log 2>&1; cmake --build build -j4 >> /tmp/gs.log 2>&1; cmake --install build >> /tmp/gs.log 2>&1
           else
             make -j4 > /tmp/gs.log 2>&1; make install >> /tmp/gs.log 2>&1
