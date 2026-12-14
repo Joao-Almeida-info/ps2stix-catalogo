@@ -48,10 +48,10 @@ jobs:
           set +e
           git config --global --add safe.directory '*'
           mkdir -p /tmp/out
-          for V in puro correcao; do
+          for V in puro; do
             rm -rf /tmp/athena; git clone -q https://github.com/DanielSant0s/AthenaEnv.git /tmp/athena && cd /tmp/athena && git checkout -q 3594854
             [ $V = correcao ] && python3 $GITHUB_WORKSPACE/repo/tools/athena_patch.py /tmp/athena
-            chmod +x build-exports.sh && make clean all > /tmp/build.log 2>&1; echo "make $V: $?"; tail -3 /tmp/build.log
+            chmod +x build-exports.sh && make clean all EXTRA_LDFLAGS="-Wl,-Map=/tmp/out/athena_$V.map" > /tmp/build.log 2>&1; echo "make $V: $?"; tail -3 /tmp/build.log
             cp bin/athena.elf /tmp/out/athena_ago_$V.elf
             cd /
           done
