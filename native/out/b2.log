@@ -1,6 +1,6 @@
 mips64r5900el-ps2-elf-gcc -D_EE -G0 -O2 -Wall -gdwarf-2 -gz -DDEMO -O2 -Wall -I/usr/local/ps2dev/ps2sdk/ee/include -I/usr/local/ps2dev/ps2sdk/common/include -I. -I/usr/local/ps2dev/gsKit/include -Isrc -c src/main.c -o src/main.o
-src/main.c:274:13: warning: 'mark_ok' defined but not used [-Wunused-function]
-  274 | static void mark_ok(void) {
+src/main.c:280:13: warning: 'mark_ok' defined but not used [-Wunused-function]
+  280 | static void mark_ok(void) {
       |             ^~~~~~~
 src/main.c:245:13: warning: 'padbuf' defined but not used [-Wunused-variable]
   245 | static char padbuf[256] __attribute__((aligned(64)));
