@@ -40,14 +40,22 @@ jobs:
             make -j4 > /tmp/gs.log 2>&1; make install >> /tmp/gs.log 2>&1
           fi
           echo "gsKit: $?"; tail -8 /tmp/gs.log
-      - name: Compilar o Athena puro (commit da release oficial)
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+      - name: Compilar o Athena (puro e com a correcao) com o SDK de agosto
         run: |
+          set +e
           git config --global --add safe.directory '*'
-          git clone -q https://github.com/DanielSant0s/AthenaEnv.git /tmp/athena && cd /tmp/athena && git checkout -q 3594854
-          chmod +x build-exports.sh && make clean all > /tmp/build.log 2>&1; echo "make: $?"; tail -15 /tmp/build.log
-          N=sdk_ago2026
-          mkdir -p /tmp/out && cp bin/athena.elf /tmp/out/athena_$N.elf; ls -la /tmp/out
-          echo "N=$N" >> $GITHUB_ENV
+          mkdir -p /tmp/out
+          for V in puro correcao; do
+            rm -rf /tmp/athena; git clone -q https://github.com/DanielSant0s/AthenaEnv.git /tmp/athena && cd /tmp/athena && git checkout -q 3594854
+            [ $V = correcao ] && python3 $GITHUB_WORKSPACE/repo/tools/athena_patch.py /tmp/athena
+            chmod +x build-exports.sh && make clean all > /tmp/build.log 2>&1; echo "make $V: $?"; tail -3 /tmp/build.log
+            cp bin/athena.elf /tmp/out/athena_ago_$V.elf
+            cd /
+          done
+          ls -la /tmp/out; echo "N=sdk_ago2026" >> $GITHUB_ENV
         env:
           ATHENAENV_SRC: /tmp/athena/src
       - uses: actions/upload-artifact@v4
