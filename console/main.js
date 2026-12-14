@@ -2,7 +2,7 @@
 // Liga a rede, baixa a versao mais nova do GitHub, manda logs pro Supabase e roda o app.
 // Este arquivo quase nunca muda: o resto se atualiza sozinho.
 
-const BOOT_VERSION = "3.7";
+const BOOT_VERSION = "3.8";
 
 // A versao nova do Athena nao tem mais System.boot_path: usamos a pasta atual
 function findAppDir() {
@@ -372,14 +372,27 @@ try {
     try { System.exitToBrowser(); } catch (e) {}
 })(); } catch (e) {}
     show("Pasta: " + APP_DIR);
-    show("Iniciando rede (cabo no roteador)...");
-
-    try {
-        initNetwork();
-        const cfg = Network.getConfig();
-        show("Rede OK - IP " + (cfg ? cfg.ip : "?"));
-    } catch (e) {
-        show("Sem rede: " + e + " (rodando versao local)");
+    // Modo isolado: so liga a internet quando o app pediu (Ajustes > Conectar e atualizar grava
+    // online.txt e reabre). O arquivo e apagado aqui: vale para uma abertura so.
+    let ONLINE = false;
+    try { ONLINE = (readText(APP_DIR + "online.txt") || "").trim() !== ""; } catch (e) {}
+    if (ONLINE) { try { os.remove(APP_DIR + "online.txt"); } catch (e) {} try { writeText(APP_DIR + "online.txt", ""); } catch (e) {} }
+    // se a ultima abertura nao chegou a rodar bem, conecta para poder buscar uma correcao
+    try { if ((readText(STATE) || "").trim().indexOf("starting:") === 0) ONLINE = true; } catch (e) {}
+    // R1 segurado na abertura tambem conecta (caso o app nao abra para chegar nos Ajustes)
+    try { const pr = Pads.get(); for (let k = 0; k < 8 && !ONLINE; k++) { pr.update(); if (pr.pressed(Pads.R1)) ONLINE = true; os.sleep(25); } } catch (e) {}
+    globalThis.BOOT_ONLINE = ONLINE;
+    if (ONLINE) {
+        show("Iniciando rede (cabo no roteador)...");
+        try {
+            initNetwork();
+            const cfg = Network.getConfig();
+            show("Rede OK - IP " + (cfg ? cfg.ip : "?"));
+        } catch (e) {
+            show("Sem rede: " + e + " (rodando versao local)");
+        }
+    } else {
+        show("Modo isolado - internet: Ajustes > Conectar e atualizar (ou R1 ao abrir)");
     }
 
     try { checkLastRun(); } catch (e) { remoteLog("warn", "checkLastRun: " + e); }

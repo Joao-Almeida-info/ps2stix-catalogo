@@ -11,7 +11,11 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "6.3";
+const VERSION = "6.4";
+// Modo isolado: a abertura normal nao usa internet (o iniciador nem liga a rede). A internet so
+// e usada quando a pessoa aperta Ajustes > Conectar e atualizar, que reabre com a rede ligada.
+// (Versao velha do iniciador nao define BOOT_ONLINE: ai continua como antes, conectado.)
+const ONLINE = globalThis.BOOT_ONLINE !== false;
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -91,6 +95,7 @@ function cwd() {
 }
 const DIR = cwd();
 (function flushPendingLogs() {
+    if (!ONLINE) return;   // guarda para a proxima vez que conectar
     let txt = "";
     try { txt = readText(DIR + "pending_logs.txt") || ""; } catch (e) {}
     if (!txt) return;
@@ -493,7 +498,8 @@ function loadStore() {
     store.loading = true;
     try {
         let txt = null;
-        try { txt = httpText(RAW + "catalog.json"); writeText(DIR + "catalog_cache.json", txt); } catch (e) { txt = readText(DIR + "catalog_cache.json"); if (!txt) throw e; }
+        if (!ONLINE) { txt = readText(DIR + "catalog_cache.json"); if (!txt) throw new Error("sem internet: Ajustes > Conectar e atualizar"); }
+        else { try { txt = httpText(RAW + "catalog.json"); writeText(DIR + "catalog_cache.json", txt); } catch (e) { txt = readText(DIR + "catalog_cache.json"); if (!txt) throw e; } }
         const cat = JSON.parse(txt);
         store.apps = (cat.apps || []).map(a => Object.assign({}, a, { http: toHttp(a.url), dest: a.dest.replace(/^mass:/, "mass0:") }));
         store.loaded = true; store.error = "";
@@ -523,7 +529,7 @@ function deferNet(kind, arg) {
     const q = settings.netQueue || [];
     if (!q.some(x => x.k === kind && JSON.stringify(x.a) === JSON.stringify(arg || null))) q.push({ k: kind, a: arg || null });
     settings.netQueue = q; saveSettings();
-    toastMsg("Vou " + NET_NAMES[kind] + " na proxima abertura (SELECT > Reiniciar)");
+    toastMsg("Vou " + NET_NAMES[kind] + " quando conectar (Ajustes > Conectar e atualizar)");
 }
 function startJob(title, steps, onDone) { job = { title: title, steps: steps, i: 0, msg: "", done: false, error: "", onDone: onDone }; }
 function jobTick() {
@@ -992,6 +998,7 @@ function settingsItems() {
         { label: "Controle remoto", desc: "Comandos pelo ntfy.sh/ps2console-ctl-jp-9q4r7t (ex.: jogar tekken)", value: ctlOn ? "Ligado" : "Desligado", act: () => { ctlOn = !ctlOn; settings.remote2 = ctlOn; saveSettings(); log("info", "controle remoto " + (ctlOn ? "ligado" : "desligado")); } },
         { label: "Mostrar jogos ocultos", desc: "Jogos escondidos pelo menu do jogo (Triangulo)", value: settings.showHidden ? "Sim" : ("Nao (" + hiddenCount + ")"), act: () => { settings.showHidden = !settings.showHidden; saveSettings(); scanGames(); sel = clamp(sel, 0, Math.max(0, games.length - 1)); pos = sel; } },
         { label: "Recarregar jogos e apps", value: "", act: () => { devCache = null; scanGames(); scanApps(); toastMsg(games.length + " jogos, " + apps.length + " apps"); } },
+        { label: "Conectar e atualizar", desc: "Reabre com internet: atualizacao, capas, loja, novidades e o que estiver na fila", value: ONLINE ? "conectado" : "isolado", act: () => { exitRequest = { label: "Conectando", run: goOnline }; } },
         { label: "Reiniciar o PS2 Console", desc: "Reabre do zero sem desligar o PS2 (tambem: SELECT > Reiniciar)", value: "", act: () => { exitRequest = { label: "Reiniciando", run: restartApp }; } },
         { label: "Atualizar agora", desc: "Reabre o PS2 Console na hora para baixar a versao nova (sem desligar o PS2)", value: "v" + VERSION, act: () => { exitRequest = { label: "Procurando atualizacao", run: restartApp }; } },
         { label: "Sobre este console", value: "v" + VERSION, act: () => { overlay = { kind: "about", anim: 0 }; } },
@@ -1324,6 +1331,10 @@ function setupScale() {
     } catch (e) { KX = 1; KY = 1; }
 }
 function videoDecide() { overlay = null; }
+function goOnline() {
+    writeText(DIR + "online.txt", "1\n");   // o iniciador apaga ao ler: so vale para uma abertura
+    restartApp();
+}
 function restartApp() {
     prepareIOP();
     for (const p of [DIR + "athena.elf", "mc0:/PS2CONSOLE/athena.elf"]) { try { System.loadELF(p); } catch (e) {} }
@@ -1664,6 +1675,7 @@ const ATHENA_INFO = { size: 5464308, commit: "oficial-0801+pula-v2" };
 // fila de internet: roda aqui, antes da tela
 (function runNetQueue() {
     try { loadStore(); refreshInstalled(); } catch (e) {}
+    if (!ONLINE) return;   // a fila fica guardada para quando conectar
     const q = settings.netQueue || [];
     if (!q.length) return;
     settings.netQueue = []; saveSettings();   // tira da fila antes: se travar, nao repete para sempre
@@ -1774,6 +1786,7 @@ function slotZero() {
 })();
 (function zeroNetBuffers() {
     if (settings.zeroNet === false) return;
+    if (!ONLINE) return;   // sem internet a memoria de rede continua zerada
     if (slotFix) { try { fetchNews(); } catch (e) {} return; }   // a correcao direta ja resolve
     let ip = ""; try { ip = (Network.getConfig() || {}).ip || ""; } catch (e) {}
     if (!ip || ip === "0.0.0.0") return;   // sem rede: os buffers nunca foram usados
