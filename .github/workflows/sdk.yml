@@ -31,7 +31,14 @@ jobs:
             cd /
           done
           cd /tmp/ps2sdk && make -j4 > /tmp/sdk.log 2>&1 && make install > /dev/null 2>&1; echo "ps2sdk: $?"; tail -3 /tmp/sdk.log
-          cd /tmp/gsKit && make -j4 > /tmp/gs.log 2>&1 && make install > /dev/null 2>&1; echo "gsKit: $?"; tail -3 /tmp/gs.log
+          cd /tmp/gsKit; ls; find $PS2DEV -name "*.cmake" -path "*ps2*" | head -3
+          if [ -f CMakeLists.txt ]; then
+            TC=$(find $PS2DEV $PS2SDK -name "ps2dev.cmake" | head -1)
+            cmake -B build -DCMAKE_TOOLCHAIN_FILE=$TC -DCMAKE_INSTALL_PREFIX=$GSKIT -DCMAKE_BUILD_TYPE=Release > /tmp/gs.log 2>&1; cmake --build build -j4 >> /tmp/gs.log 2>&1; cmake --install build >> /tmp/gs.log 2>&1
+          else
+            make -j4 > /tmp/gs.log 2>&1; make install >> /tmp/gs.log 2>&1
+          fi
+          echo "gsKit: $?"; tail -8 /tmp/gs.log
       - name: Compilar o Athena puro (commit da release oficial)
         run: |
           git config --global --add safe.directory '*'
