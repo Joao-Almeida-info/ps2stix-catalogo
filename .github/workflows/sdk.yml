@@ -24,6 +24,7 @@ jobs:
           git --version; make --version | head -1
       - name: Voltar ps2sdk e gsKit para antes de 1/ago/2026 (data da release oficial)
         run: |
+          set +e
           git config --global --add safe.directory '*'
           for r in ps2sdk gsKit; do
             git clone -q https://github.com/ps2dev/$r.git /tmp/$r && cd /tmp/$r
@@ -31,9 +32,9 @@ jobs:
             cd /
           done
           cd /tmp/ps2sdk && make -j4 > /tmp/sdk.log 2>&1 && make install > /dev/null 2>&1; echo "ps2sdk: $?"; tail -3 /tmp/sdk.log
-          cd /tmp/gsKit; ls; find $PS2DEV -name "*.cmake" -path "*ps2*" | head -3
+          cd /tmp/gsKit; ls; 
           if [ -f CMakeLists.txt ]; then
-            TC=$(find $PS2DEV $PS2SDK -name "ps2dev.cmake" | head -1)
+            TC=$(find / -name "ps2dev*.cmake" 2>/dev/null | head -1); echo "toolchain: $TC"
             cmake -B build -DCMAKE_TOOLCHAIN_FILE=$TC -DCMAKE_INSTALL_PREFIX=$GSKIT -DCMAKE_BUILD_TYPE=Release > /tmp/gs.log 2>&1; cmake --build build -j4 >> /tmp/gs.log 2>&1; cmake --install build >> /tmp/gs.log 2>&1
           else
             make -j4 > /tmp/gs.log 2>&1; make install >> /tmp/gs.log 2>&1
