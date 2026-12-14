@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "7.3";
+const VERSION = "7.4";
 // Modo isolado: a abertura normal nao usa internet (o iniciador nem liga a rede). A internet so
 // e usada quando a pessoa aperta Ajustes > Conectar e atualizar, que reabre com a rede ligada.
 // (Versao velha do iniciador nao define BOOT_ONLINE: ai continua como antes, conectado.)
@@ -1003,7 +1003,6 @@ function settingsItems() {
         { label: "Teste de hardware", desc: "Mede processador, memorias, pendrive, memory cards, rede e temperatura", value: "", act: () => { overlay = { kind: "hw", anim: 0, res: runHardwareTest() }; } },
         { label: "Temperatura", desc: "Painel com a temperatura agora e dos ultimos 4 minutos", value: tempOk ? (tempNow !== null ? tempNow.toFixed(1) + " C" : "ver") : "indisponivel", act: () => { overlay = { kind: "temp", anim: 0 }; } },
         { label: "Saida de video (experimental)", desc: "1080i leve: desenha em 640x540 e o PS2 estica para 1080i. Sem imagem? espere 10 s", value: VIDEO_NAMES[settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0)] + (settings.video_pending !== undefined ? " (reiniciar)" : ""), act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo(VIDEO_CYCLE[(VIDEO_CYCLE.indexOf(cur) + 1) % VIDEO_CYCLE.length]); } },
-        { label: "Esticar a tela (X e Y)", desc: "Encaixa nas bordas da TV: direita/esquerda largura, cima/baixo altura", value: (settings.stretchX || 100) + "% x " + (settings.stretchY || 100) + "%", act: () => { overlay = { kind: "stretch", anim: 0, hold: 0 }; } },
         { label: "Formato da TV", desc: "16:9 deixa quadrados certinhos em TV widescreen", value: settings.wide ? "16:9 (widescreen)" : "4:3", act: () => { settings.wide = !settings.wide; saveSettings(); } },
         { label: "Quadros por segundo", desc: "30 deixa o PS2 mais leve, frio e estavel. 60 e mais fluido", value: fps30() ? "30 (leve)" : "60", act: () => { settings.fps = fps30() ? 60 : 30; saveSettings(); } },
         { label: "Tema de cor", desc: "Cor de fundo e de destaque", value: THEMES[settings.theme].name, act: () => { settings.theme = (settings.theme + 1) % THEMES.length; saveSettings(); } },
@@ -1385,7 +1384,7 @@ function setupScale() {
 }
 // Esticar a tela: X e Y livres, de 1 em 1% (segurando acelera). Sem limite; so nunca zero.
 function applyStretch() {
-    const sx = settings.stretchX || 100, sy = settings.stretchY || 100;
+    const sx = 100, sy = 100;   // esticar por software desligado (nao alcanca a borda da TV)
     KX = BASE_KX * Math.max(1, sx) / 100; KY = BASE_KY * Math.max(1, sy) / 100;
     // estica a partir do centro da tela
     OFX = (W * BASE_KX - W * KX) / 2; OFY = (H * BASE_KY - H * KY) / 2;
