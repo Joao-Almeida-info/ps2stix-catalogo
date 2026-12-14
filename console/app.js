@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "7.0";
+const VERSION = "7.1";
 // Modo isolado: a abertura normal nao usa internet (o iniciador nem liga a rede). A internet so
 // e usada quando a pessoa aperta Ajustes > Conectar e atualizar, que reabre com a rede ligada.
 // (Versao velha do iniciador nao define BOOT_ONLINE: ai continua como antes, conectado.)
@@ -1382,10 +1382,11 @@ function goOnline() {
     restartApp();
 }
 function restartApp() {
-    prepareIOP();
-    // so chama o carregador com um arquivo que existe: ele nao volta se o arquivo faltar
-    const p = [DIR + "athena.elf", "mc0:/PS2CONSOLE/athena.elf", "mc1:/PS2CONSOLE/athena.elf"].find(x => fileSize(x) > 0);
+    // escolhe o arquivo ANTES de resetar o IOP: depois do reset o pendrive e o memory card ainda
+    // nao respondem, nenhum arquivo "existia" e o app seguia sem reabrir (e congelava) - 7.0
+    const p = [DIR + "athena.elf", "mc0:/PS2CONSOLE/athena.elf", "mc1:/PS2CONSOLE/athena.elf"].find(x => fileSize(x) > 0) || "mc0:/PS2CONSOLE/athena.elf";
     log("info", "reabrindo pelo " + p);
+    prepareIOP();
     if (p) { try { System.loadELF(p); } catch (e) {} }
     toastMsg("Feche e abra o PS2 Console para aplicar");
 }
