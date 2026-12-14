@@ -1,7 +1,5 @@
-// PS2 Console nativo (C + gsKit, sem Athena)
-// Lista os jogos do pendrive (DVD/CD), abre pelo Neutrino, apps em APPS/.
-// Desenho simples e fixo: fundo em 1 quadrilatero, textos de um atlas pronto, cantos
-// arredondados por uma textura pequena. Nada de rede.
+// PS2 Console nativo (C + gsKit, sem Athena) - visual estilo PS5
+// 480i (padrao) ou 1080i como o OPL (gsKit hires). Jogos do pendrive (DVD/CD) abrem pelo Neutrino.
 #define NEWLIB_PORT_AWARE   // usamos fileXio direto (pendrive mass0:)
 #include <kernel.h>
 #include <sifrpc.h>
@@ -10,33 +8,36 @@
 #include <iopheap.h>
 #include <sbv_patches.h>
 #include <libpad.h>
+#include <libcdvd.h>
 #include <fileXio_rpc.h>
 #include <gsKit.h>
+#include <gsToolkit.h>
+#include <gsHires.h>
 #include <dmaKit.h>
 #include <elf-loader.h>
-// (versoes velhas do cabecalho nao declaram a variante sem reset)
-extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char *partition, int argc, char *argv[]);
+#include <osd_config.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <malloc.h>
 #include <ctype.h>
 
+extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char *partition, int argc, char *argv[]);
+
 #include "font_s.h"
 #include "font_l.h"
+#include "font_fhs.h"
+#include "font_fhl.h"
+#include "icons.h"
 
-#define VERSION "0.1"
-#define W 640
-#define H 448
+#define VERSION "0.2"
+#define APPDIR "mass0:/APPS/PS2Console/"
 
 // ---------------------------------------------------------------- modulos do IOP
 #define IRX(n) extern unsigned char n##_irx[]; extern unsigned int size_##n##_irx;
 IRX(iomanX) IRX(fileXio) IRX(usbd) IRX(bdm) IRX(bdmfs_fatfs) IRX(usbmass_bd)
 
-static void load_irx(unsigned char *buf, unsigned int size) {
-    int ret = 0;
-    SifExecModuleBuffer(buf, size, 0, NULL, &ret);
-}
+static void load_irx(unsigned char *buf, unsigned int size) { int ret = 0; SifExecModuleBuffer(buf, size, 0, NULL, &ret); }
 
 static void iop_init(void) {
     SifInitRpc(0);
@@ -62,113 +63,207 @@ static void iop_init(void) {
 #endif
 }
 
+// ---------------------------------------------------------------- arquivos
+static int file_exists(const char *p) { int fd = fileXioOpen(p, 1); if (fd < 0) return 0; fileXioClose(fd); return 1; }
+static void write_file(const char *p, const char *s, int append) {
+    int fd = fileXioOpen(p, 0x0002 | 0x0200 | (append ? 0x0100 : 0x0400));
+    if (fd >= 0) { fileXioWrite(fd, (void *)s, strlen(s)); fileXioClose(fd); }
+}
+static int read_file(const char *p, char *buf, int max) {
+    int fd = fileXioOpen(p, 1); if (fd < 0) return -1;
+    int n = fileXioRead(fd, buf, max - 1); fileXioClose(fd);
+    if (n < 0) n = 0; buf[n] = 0; return n;
+}
+static void nlog(const char *m) {
+    char line[220]; snprintf(line, sizeof line, "{\"l\":\"info\",\"m\":\"nativo " VERSION ": %s\",\"d\":null}\n", m);
+    write_file(APPDIR "pending_logs.txt", line, 1);
+}
+
+// ---------------------------------------------------------------- configuracao (video)
+static int cfg_video, cfg_pending, cfg_prev;
+static void cfg_load(void) {
+    char b[128];
+    cfg_video = cfg_pending = cfg_prev = 0;
+    if (read_file(APPDIR "native.cfg", b, sizeof b) <= 0) return;
+    sscanf(b, "video=%d pending=%d prev=%d", &cfg_video, &cfg_pending, &cfg_prev);
+}
+static void cfg_save(void) {
+    char b[64]; snprintf(b, sizeof b, "video=%d pending=%d prev=%d\n", cfg_video, cfg_pending, cfg_prev);
+    write_file(APPDIR "native.cfg", b, 0);
+}
+
 // ---------------------------------------------------------------- video
 static GSGLOBAL *gs;
-static GSTEXTURE tex_fs, tex_fl;
-
+static int hd;                 // 1 = 1080i (hires)
+static float CW, CH, SX, SY;   // tamanho da tela "logica" e escala para pixels
+static GSTEXTURE tex_s, tex_l, tex_ico;
 #define RGBA(r, g, b, a) GS_SETREG_RGBAQ((r), (g), (b), (a), 0x00)
 
-static void make_alpha_tex(GSTEXTURE *t, const unsigned char *alpha, int w, int h) {
+static void alpha_tex32(GSTEXTURE *t, const unsigned char *alpha, int w, int h, int linear) {
     u32 *px = memalign(128, w * h * 4);
     for (int i = 0; i < w * h; i++) px[i] = 0x00FFFFFF | ((u32)((alpha[i] + 1) >> 1) << 24);
     memset(t, 0, sizeof(*t));
     t->Width = w; t->Height = h; t->PSM = GS_PSM_CT32; t->Mem = px;
+    t->Filter = linear ? GS_FILTER_LINEAR : GS_FILTER_NEAREST;
+    t->Delayed = 1;
+}
+// 8 bits com paleta (letras grandes do 1080i: ocupam 1/4 da memoria de video)
+static void alpha_tex8(GSTEXTURE *t, const unsigned char *alpha, int w, int h) {
+    u8 *px = memalign(128, w * h);
+    memcpy(px, alpha, w * h);
+    u32 *clut = memalign(128, 256 * 4);
+    for (int i = 0; i < 256; i++) {
+        int j = (i & 0xE7) | ((i & 0x08) << 1) | ((i & 0x10) >> 1);   // ordem da paleta no GS (CSM1)
+        clut[j] = 0x00FFFFFF | ((u32)((i + 1) >> 1) << 24);
+    }
+    memset(t, 0, sizeof(*t));
+    t->Width = w; t->Height = h; t->PSM = GS_PSM_T8; t->Mem = (u32 *)px;
+    t->Clut = clut; t->ClutPSM = GS_PSM_CT32; t->ClutStorageMode = GS_CLUT_STORAGE_CSM1;
     t->Filter = GS_FILTER_NEAREST;
-    t->Vram = gsKit_vram_alloc(gs, gsKit_texture_size(w, h, GS_PSM_CT32), GSKIT_ALLOC_USERBUFFER);
-    gsKit_texture_upload(gs, t);
+    t->Delayed = 1;
 }
 
 static void video_init(void) {
     gs = gsKit_init_global();
-    gs->PSM = GS_PSM_CT32;
-    gs->PSMZ = GS_PSMZ_16S;
+    if (hd) {
+        gs->Mode = GS_MODE_DTV_1080I; gs->Interlace = GS_INTERLACED; gs->Field = GS_FRAME;
+        gs->Width = 1920; gs->Height = 540;
+        gs->PSM = GS_PSM_CT16S; gs->PSMZ = GS_PSMZ_16S; gs->Dithering = GS_SETTING_ON;
+        CW = 854; CH = 480;
+    } else {
+        gs->PSM = GS_PSM_CT32; gs->PSMZ = GS_PSMZ_16S;
+        CW = 640; CH = 448;
+    }
+    SX = gs->Width / CW; SY = gs->Height / CH;
     gs->ZBuffering = GS_SETTING_OFF;
     gs->DoubleBuffering = GS_SETTING_ON;
     gs->PrimAlphaEnable = GS_SETTING_ON;
     dmaKit_init(D_CTRL_RELE_OFF, D_CTRL_MFD_OFF, D_CTRL_STS_UNSPEC, D_CTRL_STD_OFF, D_CTRL_RCYC_8, 1 << DMA_CHANNEL_GIF);
     dmaKit_chan_init(DMA_CHANNEL_GIF);
-    gsKit_init_screen(gs);
-    gsKit_mode_switch(gs, GS_ONESHOT);
+    if (hd) gsKit_hires_init_screen(gs, 3);
+    else { gsKit_init_screen(gs); gsKit_mode_switch(gs, GS_ONESHOT); }
+    gsKit_TexManager_init(gs);
+    gsKit_set_clamp(gs, GS_CMODE_CLAMP);
     gsKit_set_primalpha(gs, GS_SETREG_ALPHA(0, 1, 0, 1, 0), 0);
     gsKit_set_test(gs, GS_ZTEST_OFF);
-
-    make_alpha_tex(&tex_fs, fnt_s_alpha, FNT_S_W, FNT_S_H);
-    make_alpha_tex(&tex_fl, fnt_l_alpha, FNT_L_W, FNT_L_H);
+    if (hd) { alpha_tex8(&tex_s, fhs_alpha, FHS_W, FHS_H); alpha_tex8(&tex_l, fhl_alpha, FHL_W, FHL_H); }
+    else { alpha_tex32(&tex_s, fnt_s_alpha, FNT_S_W, FNT_S_H, 0); alpha_tex32(&tex_l, fnt_l_alpha, FNT_L_W, FNT_L_H, 0); }
+    alpha_tex32(&tex_ico, ico_alpha, ICO_W, ICO_H, 1);
 }
 
-static void rect(float x, float y, float w, float h, u64 c) { gsKit_prim_sprite(gs, x, y, x + w, y + h, 1, c); }
+static void present(void) {
+    if (hd) { gsKit_hires_sync(gs); gsKit_hires_flip(gs); }
+    else { gsKit_queue_exec(gs); gsKit_sync_flip(gs); }
+    gsKit_TexManager_nextFrame(gs);
+}
 
-// retangulo arredondado: miolo + faixas horizontais nos cantos (no maximo 2*5+1 desenhos)
+// desenho em coordenadas logicas (CW x CH)
+static void rect(float x, float y, float w, float h, u64 c) { gsKit_prim_sprite(gs, x * SX, y * SY, (x + w) * SX, (y + h) * SY, 1, c); }
+static void tex_part(GSTEXTURE *t, float x, float y, float w, float h, float u, float v, float uw, float vh, u64 c) {
+    gsKit_TexManager_bind(gs, t);
+    gsKit_prim_sprite_texture(gs, t, x * SX, y * SY, u, v, (x + w) * SX, (y + h) * SY, u + uw, v + vh, 2, c);
+}
+// circulo perfeito (com borda suave) a partir do circulo de 128 do atlas
+static void circle(float cx, float cy, float r, u64 c) { tex_part(&tex_ico, cx - r, cy - r, 2 * r, 2 * r, 0, 0, 128, 128, c); }
+// pilula perfeita: pontas sao meios circulos exatos (raio = metade da altura)
+static void pill(float x, float y, float w, float h, u64 c) {
+    float r = h / 2;
+    tex_part(&tex_ico, x, y, r, h, 0, 0, 64, 128, c);
+    tex_part(&tex_ico, x + w - r, y, r, h, 64, 0, 64, 128, c);
+    rect(x + r, y, w - 2 * r, h, c);
+}
+// retangulo arredondado: cantos de circulo de verdade (4 quartos) + 3 retangulos
 static void rrect(float x, float y, float w, float h, float r, u64 c) {
     if (r > w / 2) r = w / 2;
     if (r > h / 2) r = h / 2;
-    if (r < 3) { rect(x, y, w, h, c); return; }
-    int n = r >= 12 ? 5 : 3;
-    float bh = r / n;
-    for (int k = 0; k < n; k++) {
-        float yy = (k + 0.5f) * bh;                        // meio da faixa, medido da borda
-        float dy = r - yy, in = r - __builtin_sqrtf(r * r - dy * dy);
-        rect(x + in, y + k * bh, w - 2 * in, bh, c);              // em cima
-        rect(x + in, y + h - (k + 1) * bh, w - 2 * in, bh, c);    // embaixo
-    }
-    rect(x, y + r, w, h - 2 * r, c);
+    tex_part(&tex_ico, x, y, r, r, 0, 0, 64, 64, c);
+    tex_part(&tex_ico, x + w - r, y, r, r, 64, 0, 64, 64, c);
+    tex_part(&tex_ico, x, y + h - r, r, r, 0, 64, 64, 64, c);
+    tex_part(&tex_ico, x + w - r, y + h - r, r, r, 64, 64, 64, 64, c);
+    rect(x + r, y, w - 2 * r, h, c);
+    rect(x, y + r, r, h - 2 * r, c);
+    rect(x + w - r, y + r, r, h - 2 * r, c);
 }
 
-// texto: so ASCII (o resto vira '?'), sem escala (nitido)
-static int text_w(const char *s, int big) {
-    const short (*g)[6] = big ? fnt_l_glyph : fnt_s_glyph;
+// texto: tamanho 0 (pequeno) ou 1 (grande); atlas certo para cada resolucao (sempre nitido)
+typedef const short glyph_t[6];
+static glyph_t *glyphs(int big) { return hd ? (big ? fhl_glyph : fhs_glyph) : (big ? fnt_l_glyph : fnt_s_glyph); }
+static float text_w(const char *s, int big) {
+    glyph_t *g = glyphs(big);
     int w = 0;
     for (; *s; s++) { int c = (unsigned char)*s; if (c < 32 || c > 126) c = '?'; w += g[c - 32][4]; }
-    return w;
+    return w / SX;
 }
+static float line_h(int big) { return (hd ? (big ? FHL_LINE : FHS_LINE) : (big ? FNT_L_LINE : FNT_S_LINE)) / SY; }
 static void text(float x, float y, const char *s, int big, u64 col) {
-    const short (*g)[6] = big ? fnt_l_glyph : fnt_s_glyph;
-    GSTEXTURE *t = big ? &tex_fl : &tex_fs;
+    glyph_t *g = glyphs(big);
+    GSTEXTURE *t = big ? &tex_l : &tex_s;
+    gsKit_TexManager_bind(gs, t);
+    float px = (int)(x * SX), py = (int)(y * SY);
     for (; *s; s++) {
         int c = (unsigned char)*s; if (c < 32 || c > 126) c = '?';
         const short *q = g[c - 32];
         if (c != ' ') {
-            float gx = (int)(x + q[5]), gy = (int)y;
-            gsKit_prim_sprite_texture(gs, t, gx, gy, q[0], q[1], gx + q[2], gy + q[3], q[0] + q[2], q[1] + q[3], 2, col);
+            float gx = px + q[5];
+            gsKit_prim_sprite_texture(gs, t, gx, py, q[0], q[1], gx + q[2], py + q[3], q[0] + q[2], q[1] + q[3], 2, col);
         }
-        x += q[4];
+        px += q[4];
     }
 }
 static void text_r(float rx, float y, const char *s, int big, u64 col) { text(rx - text_w(s, big), y, s, big, col); }
 static void text_c(float cx, float y, const char *s, int big, u64 col) { text(cx - text_w(s, big) / 2, y, s, big, col); }
-
-// corta o texto para caber em max pixels
-static void fit(char *dst, const char *src, int max, int big) {
+static void fit(char *dst, const char *src, float max, int big) {
     strncpy(dst, src, 127); dst[127] = 0;
     if (text_w(dst, big) <= max) return;
     int n = strlen(dst);
     while (n > 0) { dst[--n] = 0; char tmp[132]; snprintf(tmp, sizeof tmp, "%s...", dst); if (text_w(tmp, big) <= max) { strcpy(dst, tmp); return; } }
 }
 
-// ---------------------------------------------------------------- dados
+// icones dos botoes (desenhados por nos, no formato e cores do controle)
+enum { B_CROSS, B_TRI, B_CIRCLE, B_SQUARE };
+static float btn(float x, float cy, int b, const char *label) {
+    float r = 14;
+    circle(x + r, cy, r, RGBA(58, 70, 112, 0x80));
+    circle(x + r, cy, r - 1.5f, RGBA(28, 37, 64, 0x80));
+    static const float uv[4][2] = {{128, 0}, {192, 0}, {128, 64}, {192, 64}};
+    static const u8 cc[4][3] = {{111, 163, 255}, {95, 211, 160}, {255, 107, 107}, {240, 140, 200}};
+    tex_part(&tex_ico, x + 2, cy - r + 2, 2 * r - 4, 2 * r - 4, uv[b][0], uv[b][1], 64, 64, RGBA(cc[b][0], cc[b][1], cc[b][2], 0x80));
+    text(x + 2 * r + 8, cy - line_h(0) / 2, label, 0, RGBA(235, 240, 255, 0x80));
+    return x + 2 * r + 8 + text_w(label, 0) + 26;
+}
+static float shoulder(float x, float cy, const char *k) {
+    float w = 34, h = 22;
+    rrect(x, cy - h / 2, w, h, 7, RGBA(58, 70, 112, 0x80));
+    rrect(x + 1.5f, cy - h / 2 + 1.5f, w - 3, h - 3, 6, RGBA(28, 37, 64, 0x80));
+    text_c(x + w / 2, cy - line_h(0) / 2, k, 0, RGBA(255, 255, 255, 0x80));
+    return x + w + 6;
+}
+
+// ---------------------------------------------------------------- jogos e apps
 #define MAXG 300
-typedef struct { char title[96]; char file[160]; char arg[200]; u8 r, g, b; char ini[3]; } Game;
+typedef struct { char title[96]; char file[160]; char arg[200]; char folder[12]; char id[16]; int idTried; float gb; u8 r, g, b; char ini[3]; } Game;
 static Game games[MAXG]; static int ngames;
 typedef struct { char title[64]; char path[200]; } App;
 static App apps[64]; static int napps;
 
 static void colorize(Game *g) {
     unsigned h = 5381; for (const char *p = g->title; *p; p++) h = h * 33 + (unsigned char)*p;
-    int k = h % 6, v = 70 + (h >> 8) % 60;
-    int c[6][3] = {{40, 90, 200}, {150, 50, 160}, {30, 140, 120}, {190, 90, 40}, {60, 60, 170}, {170, 40, 70}};
-    g->r = c[k][0] * v / 100 + 20; g->g = c[k][1] * v / 100 + 20; g->b = c[k][2] * v / 100 + 20;
+    static const u8 pal[8][3] = {{192, 57, 43}, {122, 63, 160}, {46, 125, 107}, {181, 101, 29}, {61, 79, 168}, {156, 47, 85}, {40, 110, 170}, {150, 120, 30}};
+    const u8 *c = pal[h % 8]; g->r = c[0]; g->g = c[1]; g->b = c[2];
     int n = 0; g->ini[0] = g->ini[1] = g->ini[2] = 0;
     for (const char *p = g->title; *p && n < 2; p++)
         if (isalnum((unsigned char)*p) && (p == g->title || p[-1] == ' ')) g->ini[n++] = toupper((unsigned char)*p);
     if (!n) g->ini[0] = '?';
 }
-
-static int has_suffix(const char *s, const char *suf) {
-    int a = strlen(s), b = strlen(suf);
-    return a >= b && !strcasecmp(s + a - b, suf);
+static int has_suffix(const char *s, const char *suf) { int a = strlen(s), b = strlen(suf); return a >= b && !strcasecmp(s + a - b, suf); }
+static int is_id(const char *p) {   // SLUS_123.45
+    for (int i = 0; i < 4; i++) if (!isupper((unsigned char)p[i])) return 0;
+    if (p[4] != '_' && p[4] != '-') return 0;
+    for (int i = 5; i < 8; i++) if (!isdigit((unsigned char)p[i])) return 0;
+    return p[8] == '.' && isdigit((unsigned char)p[9]) && isdigit((unsigned char)p[10]);
 }
 
-static void scan_folder(const char *dir, const char *rel) {
+static void scan_folder(const char *dir) {
     char path[160]; snprintf(path, sizeof path, "mass0:/%s/", dir);
     int fd = fileXioDopen(path);
     if (fd < 0) return;
@@ -177,20 +272,21 @@ static void scan_folder(const char *dir, const char *rel) {
         if (!(e.stat.mode & FIO_S_IFREG)) continue;
         if (!has_suffix(e.name, ".iso") && !has_suffix(e.name, ".zso")) continue;
         Game *g = &games[ngames++];
-        // titulo: tira "SLUS_123.45." do comeco e a extensao
+        memset(g, 0, sizeof *g);
         char base[96]; strncpy(base, e.name, 95); base[95] = 0;
         char *dot = strrchr(base, '.'); if (dot) *dot = 0;
         const char *t = base;
-        if (strlen(base) > 12 && base[4] == '_' && base[8] == '.' && base[11] == '.') t = base + 12;
-        strncpy(g->title, t, 95); g->title[95] = 0;
+        if (strlen(base) > 12 && is_id(base) && base[11] == '.') { memcpy(g->id, base, 11); g->id[4] = '_'; g->idTried = 1; t = base + 12; }
+        strncpy(g->title, t, 95);
         for (char *p = g->title; *p; p++) if (*p == '_') *p = ' ';
         snprintf(g->file, sizeof g->file, "%s%s", path, e.name);
-        snprintf(g->arg, sizeof g->arg, "-dvd=mass0:%s/%s", rel, e.name);
+        snprintf(g->arg, sizeof g->arg, "-dvd=mass0:%s/%s", dir, e.name);
+        strncpy(g->folder, strrchr(dir, '/') ? strrchr(dir, '/') + 1 : dir, 11);
+        g->gb = ((double)e.stat.hisize * 4294967296.0 + e.stat.size) / 1073741824.0;
         colorize(g);
     }
     fileXioDclose(fd);
 }
-
 static int cmp_game(const void *a, const void *b) { return strcasecmp(((const Game *)a)->title, ((const Game *)b)->title); }
 
 static void scan_apps(void) {
@@ -217,11 +313,26 @@ static void scan_apps(void) {
     fileXioDclose(fd);
 }
 
+// codigo do jogo dentro do ISO (para achar a capa): procura "SLUS_123.45" no diretorio raiz
+static void read_iso_id(Game *g) {
+    g->idTried = 1;
+    if (!has_suffix(g->file, ".iso")) return;
+    int fd = fileXioOpen(g->file, 1); if (fd < 0) return;
+    static u8 buf[8192] __attribute__((aligned(64)));
+    if (fileXioLseek(fd, 0x8000, 0) == 0x8000 && fileXioRead(fd, buf, 2048) == 2048 && !memcmp(buf + 1, "CD001", 5)) {
+        u32 lba = buf[158] | (buf[159] << 8) | (buf[160] << 16) | (buf[161] << 24);
+        u32 len = buf[166] | (buf[167] << 8) | (buf[168] << 16) | (buf[169] << 24);
+        if (len > 0 && len <= sizeof buf && fileXioLseek(fd, lba * 2048, 0) == (int)(lba * 2048) && fileXioRead(fd, buf, len) == (int)len)
+            for (u32 i = 0; i + 11 <= len; i++) if (is_id((char *)buf + i)) { memcpy(g->id, buf + i, 11); g->id[4] = '_'; g->id[11] = 0; break; }
+    }
+    fileXioClose(fd);
+}
+
 static int wait_usb(void) {
-    for (int i = 0; i < 40; i++) {   // ate ~4 s esperando o pendrive aparecer
+    for (int i = 0; i < 80; i++) {   // ate ~4 s esperando o pendrive aparecer
         int fd = fileXioDopen("mass0:/");
         if (fd >= 0) { fileXioDclose(fd); return 1; }
-        for (int k = 0; k < 6; k++) { gsKit_vsync_wait(); }
+        for (int k = 0; k < 3; k++) { int d = 50000; while (d--) asm volatile("nop"); }
     }
     return 0;
 }
@@ -231,21 +342,60 @@ static void scan_all(void) {
 #ifdef DEMO
     const char *demo[] = {"Dragon Ball Z Budokai Tenkaichi 3", "Mortal Kombat Shaolin Monks", "Tekken 5", "God of War II",
                           "Gran Turismo 4", "Shadow of the Colossus", "Burnout 3 Takedown"};
-    for (int i = 0; i < 7; i++) { Game *g = &games[ngames++]; strcpy(g->title, demo[i]); strcpy(g->file, "demo"); strcpy(g->arg, "-dvd=demo"); colorize(g); }
+    for (int i = 0; i < 7; i++) { Game *g = &games[ngames++]; memset(g, 0, sizeof *g); strcpy(g->title, demo[i]); strcpy(g->arg, "-dvd=demo"); strcpy(g->folder, "DVD"); g->gb = 3.1f + i * 0.4f; g->idTried = 1; colorize(g); }
     strcpy(apps[0].title, "OPL"); strcpy(apps[1].title, "WLE"); napps = 2;
 #else
-    const char *dirs[][2] = {{"DVD", "DVD"}, {"CD", "CD"}, {"PS2/DVD", "PS2/DVD"}, {"PS2/CD", "PS2/CD"}};
-    for (int i = 0; i < 4; i++) scan_folder(dirs[i][0], dirs[i][1]);
+    const char *dirs[] = {"DVD", "CD", "PS2/DVD", "PS2/CD"};
+    for (int i = 0; i < 4; i++) scan_folder(dirs[i]);
     qsort(games, ngames, sizeof(Game), cmp_game);
     scan_apps();
 #endif
 }
 
+// ---------------------------------------------------------------- capa do jogo selecionado
+static GSTEXTURE cover; static int cover_ok, cover_for = -1;
+static void cover_free(void) {
+    if (cover_ok) { gsKit_TexManager_free(gs, &cover); if (cover.Mem) free(cover.Mem); if (cover.Clut) free(cover.Clut); }
+    memset(&cover, 0, sizeof cover); cover_ok = 0;
+}
+static void cover_load(int i) {
+    cover_free(); cover_for = i;
+#ifndef DEMO
+    Game *g = &games[i];
+    if (!g->idTried) read_iso_id(g);
+    if (!g->id[0]) return;
+    const char *ext[] = {"png", "jpg", "PNG", "JPG"};
+    for (int k = 0; k < 4 && !cover_ok; k++) {
+        char p[96]; snprintf(p, sizeof p, "mass0:/ART/%s_COV.%s", g->id, ext[k]);
+        if (!file_exists(p)) continue;
+        memset(&cover, 0, sizeof cover);
+        cover.Delayed = 1;
+        int r = (k % 2 == 0) ? gsKit_texture_png(gs, &cover, p) : gsKit_texture_jpeg(gs, &cover, p);
+        if (r == 0 && cover.Mem && cover.Width > 0 && cover.Width <= 1024 && cover.Height <= 1024) { cover.Filter = GS_FILTER_LINEAR; cover_ok = 1; }
+        else { if (cover.Mem) free(cover.Mem); memset(&cover, 0, sizeof cover); }
+    }
+#endif
+}
+
+// ---------------------------------------------------------------- relogio (RTC do PS2 fica no horario do Japao)
+static int clock_min = -1; static unsigned clock_frame;
+static int bcd(int v) { return (v >> 4) * 10 + (v & 15); }
+static void clock_read(void) {
+#ifndef DEMO
+    sceCdCLOCK c;
+    if (!sceCdReadClock(&c)) return;
+    int h = bcd(c.hour), m = bcd(c.minute);
+    int tz = configGetTimezone();   // minutos em relacao ao UTC, como configurado no PS2
+    int t = h * 60 + m - 9 * 60 + tz;
+    clock_min = ((t % 1440) + 1440) % 1440;
+#else
+    clock_min = 20 * 60 + 47;
+#endif
+}
+
 // ---------------------------------------------------------------- controle
 static char padbuf[256] __attribute__((aligned(64)));
-static u32 pad_old;
 static int pad_ok;
-
 static void pad_init(void) {
 #ifndef DEMO
     padInit(0);
@@ -262,131 +412,175 @@ static u32 pad_read(void) {
 }
 
 // ---------------------------------------------------------------- abrir programas
+static void busy(const char *s) {
+    rect(0, 0, CW, CH, RGBA(8, 12, 28, 0x80));
+    text(60, CH / 2 - 20, s, 1, RGBA(255, 255, 255, 0x80));
+    present();
+}
 static void launch(const char *path, int argc, char **argv) {
-    gsKit_clear(gs, RGBA(8, 12, 28, 0x80));
-    text(60, 200, "Abrindo...", 1, RGBA(255, 255, 255, 0x80));
-    gsKit_queue_exec(gs); gsKit_sync_flip(gs);
+    busy("Abrindo...");
     LoadELFFromFileWithPartitionNoReset(path, NULL, argc, argv);
 }
-
-static int file_exists(const char *p) { int fd = fileXioOpen(p, 1 /* somente leitura */); if (fd < 0) return 0; fileXioClose(fd); return 1; }
-static void nlog(const char *m) {
-    int fd = fileXioOpen("mass0:/APPS/PS2Console/pending_logs.txt", 0x0002 | 0x0200 | 0x0100);   // gravar, criar, no fim
-    if (fd < 0) return;
-    char line[200]; int n = snprintf(line, sizeof line, "{\"l\":\"info\",\"m\":\"nativo " VERSION ": %s\",\"d\":null}\n", m);
-    fileXioWrite(fd, line, n); fileXioClose(fd);
+static void relaunch_self(void) {
+    busy("Trocando a imagem...");
+    LoadELFFromFileWithPartitionNoReset(APPDIR "ps2console.elf", NULL, 0, NULL);
 }
-// avisa o iniciador (Athena) que esta versao abriu e rodou bem: se nao avisar, ele volta para o antigo
-static void mark_ok(void) {
-    int fd = fileXioOpen("mass0:/APPS/PS2Console/native_ok.txt", 0x0002 | 0x0200 | 0x0400);   // gravar, criar, zerar
-    if (fd >= 0) { fileXioWrite(fd, VERSION "\n", sizeof(VERSION)); fileXioClose(fd); }
-    nlog("rodando bem (3s)");
-}
+static void mark_ok(void) { write_file(APPDIR "native_ok.txt", VERSION "\n", 0); nlog(hd ? "rodando bem (3s) em 1080i" : "rodando bem (3s)"); }
 
 static void play(Game *g) {
-    char m[160]; snprintf(m, sizeof m, "jogar %s", g->title); for (char *p = m; *p; p++) if (*p == '"' || *p == '\\') *p = ' '; nlog(m);
     static char *argv[4];
-    argv[0] = "-cwd=mass0:/APPS/neutrino/";
-    argv[1] = "-bsd=usb";
-    argv[2] = g->arg;
-    argv[3] = "-qb";
-    if (file_exists("mass0:/APPS/neutrino/neutrino.elf")) launch("mass0:/APPS/neutrino/neutrino.elf", 4, argv);
+    char m[160]; snprintf(m, sizeof m, "jogar %s", g->title); for (char *p = m; *p; p++) if (*p == '"' || *p == '\\') *p = ' '; nlog(m);
+    argv[0] = "-cwd=mass0:/APPS/neutrino/"; argv[1] = "-bsd=usb"; argv[2] = g->arg; argv[3] = "-qb";
+    launch("mass0:/APPS/neutrino/neutrino.elf", 4, argv);
 }
 
 // ---------------------------------------------------------------- tela
 static const char *TABS[] = {"Jogos", "Apps", "Ajustes"};
 #define NTABS 3
 static int tab, sel_g, sel_a, sel_s;
-static float cam;          // rolagem suave da fileira de jogos
+static float cam, grow;
 static char msg[96]; static int msg_t;
+static void toast(const char *s) { strncpy(msg, s, 95); msg[95] = 0; msg_t = 150; }
 
 static void background(void) {
-    for (int i = 0; i < 16; i++) {           // 16 faixas: claro em cima, quase preto embaixo
-        float k = 1.0f - i / 16.0f;
-        rect(0, i * 28, W, 28, RGBA((int)(4 + 24 * k * k), (int)(6 + 42 * k * k), (int)(18 + 96 * k * k), 0x80));
+    // azul escuro, mais claro a direita (onde fica a arte), base quase preta
+    rect(0, 0, CW, CH, RGBA(11, 20, 48, 0x80));
+    rect(CW * 0.48f, 0, CW * 0.52f, CH * 0.62f, RGBA(20, 34, 80, 0x80));
+    rect(CW * 0.63f, 0, CW * 0.37f, CH * 0.62f, RGBA(28, 44, 104, 0x80));
+    if (tab == 0 && cover_ok && cover_for == sel_g) {
+        float h = CH * 0.62f, w = h * cover.Width / cover.Height;
+        tex_part(&cover, CW - w, 0, w, h, 0, 0, cover.Width, cover.Height, RGBA(0x50, 0x50, 0x50, 0x60));
     }
+    rect(0, CH * 0.62f, CW, CH * 0.38f, RGBA(8, 16, 31, 0x80));
 }
 
 static void topbar(void) {
     float x = 48;
     for (int i = 0; i < NTABS; i++) {
-        u64 c = i == tab ? RGBA(255, 255, 255, 0x80) : RGBA(170, 180, 210, 0x60);
-        text(x, 22, TABS[i], 0, c);
-        if (i == tab) rect(x, 50, text_w(TABS[i], 0), 3, RGBA(255, 255, 255, 0x80));
-        x += text_w(TABS[i], 0) + 34;
+        u64 c = i == tab ? RGBA(255, 255, 255, 0x80) : RGBA(154, 166, 200, 0x80);
+        text(x, 20, TABS[i], 0, c);
+        if (i == tab) pill(x, 22 + line_h(0), text_w(TABS[i], 0), 3, RGBA(255, 255, 255, 0x80));
+        x += text_w(TABS[i], 0) + 30;
     }
-    text_r(W - 40, 22, "PS2 Console", 0, RGBA(170, 180, 210, 0x50));
+    if (clock_min >= 0) {
+        char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+        text_r(CW - 48, 20, c, 0, RGBA(255, 255, 255, 0x80));
+    }
 }
 
 static void draw_games(void) {
     if (!ngames) {
-        text(60, 150, "Nenhum jogo encontrado", 1, RGBA(255, 255, 255, 0x80));
-        text(60, 200, "Coloque os .iso em DVD/ ou CD/ no pendrive", 0, RGBA(200, 210, 235, 0x70));
+        text(48, 150, "Nenhum jogo encontrado", 1, RGBA(255, 255, 255, 0x80));
+        text(48, 200, "Coloque os .iso em DVD/ ou CD/ no pendrive", 0, RGBA(184, 194, 224, 0x80));
         return;
     }
-    // fileira de cartoes (estilo PS5): o selecionado maior
-    float target = sel_g * 104.0f;
+    // fileira de icones no alto: o selecionado cresce (animado)
+    float big = 86, small = 58, gap = 12;
+    float target = sel_g * (small + gap);
     cam += (target - cam) * 0.25f;
+    grow += (1 - grow) * 0.3f;
     for (int i = 0; i < ngames; i++) {
-        float x = 60 + i * 104 - cam;
-        if (x < -140 || x > W + 20) continue;
-        Game *g = &games[i];
         int on = i == sel_g;
-        float s = on ? 120 : 92, y = on ? 84 : 98;
-        if (on) { x -= 4; rrect(x - 4, y - 4, s + 8, s + 8, 18, RGBA(255, 255, 255, 0x80)); }
-        rrect(x, y, s, s, 14, RGBA(g->r, g->g, g->b, 0x80));
-        text_c(x + s / 2, y + s / 2 - (on ? 19 : 13), g->ini, on, RGBA(255, 255, 255, 0x78));
+        float s = on ? small + (big - small) * grow : small;
+        float x = 48 + i * (small + gap) - cam + (i > sel_g ? (big - small) * grow : 0);
+        if (x < -100 || x > CW + 10) continue;
+        float y = on ? 66 : 66 + (big - small) / 2;
+        Game *g = &games[i];
+        if (on) rrect(x - 3, y - 3, s + 6, s + 6, 17, RGBA(255, 255, 255, 0x80));
+        if (on && cover_ok && cover_for == i) {
+            float side = cover.Width < cover.Height ? cover.Width : cover.Height;   // quadrado do alto da capa
+            rrect(x, y, s, s, 14, RGBA(0, 0, 0, 0x80));
+            tex_part(&cover, x + 2, y + 2, s - 4, s - 4, 0, 0, side, side, RGBA(0x80, 0x80, 0x80, 0x80));
+        } else {
+            rrect(x, y, s, s, 14, RGBA(g->r, g->g, g->b, 0x80));
+            text_c(x + s / 2, y + s / 2 - line_h(on) / 2, g->ini, on, RGBA(255, 255, 255, 0x80));
+        }
     }
     Game *g = &games[sel_g];
-    char t[128]; fit(t, g->title, W - 120, 1);
-    text(60, 236, t, 1, RGBA(255, 255, 255, 0x80));
-    rrect(60, 292, 130, 40, 20, RGBA(255, 255, 255, 0x80));
-    text_c(125, 300, "Jogar", 0, RGBA(15, 18, 30, 0x80));
-    char n[32]; snprintf(n, sizeof n, "%d de %d", sel_g + 1, ngames);
-    text(210, 300, n, 0, RGBA(190, 200, 225, 0x70));
+    char t[128]; fit(t, g->title, CW - 96, 1);
+    text(48, 172, t, 1, RGBA(255, 255, 255, 0x80));
+    char sub[64]; snprintf(sub, sizeof sub, "PS2  -  %s  -  %.1f GB", g->folder, g->gb);
+    text(48, 172 + line_h(1) + 2, sub, 0, RGBA(184, 194, 224, 0x80));
+    // pilula "Jogar" (pontas perfeitamente redondas) + botao redondo de opcoes
+    float py = 236, ph = 44;
+    pill(48, py, 150, ph, RGBA(255, 255, 255, 0x80));
+    text_c(48 + 75, py + ph / 2 - line_h(1) / 2, "Jogar", 1, RGBA(16, 24, 40, 0x80));
+    circle(48 + 150 + 12 + ph / 2, py + ph / 2, ph / 2, RGBA(42, 58, 102, 0x80));
+    for (int k = -1; k <= 1; k++) circle(48 + 150 + 12 + ph / 2 + k * 8, py + ph / 2, 2.6f, RGBA(255, 255, 255, 0x80));
+    // cartoes de informacao
+    float cy = CH * 0.62f + 16, cw = (CW - 96 - 2 * 14) / 3, chh = 76;
+    const char *lab[3] = {"Abre com", "Pasta", "Jogo"};
+    char val[3][32];
+    snprintf(val[0], 32, "Neutrino"); snprintf(val[1], 32, "%s", g->folder); snprintf(val[2], 32, "%d de %d", sel_g + 1, ngames);
+    for (int k = 0; k < 3; k++) {
+        float x = 48 + k * (cw + 14);
+        rrect(x, cy, cw, chh, 12, RGBA(21, 33, 63, 0x80));
+        text(x + 14, cy + 8, lab[k], 0, RGBA(154, 166, 200, 0x80));
+        text(x + 14, cy + 10 + line_h(0), val[k], 1, RGBA(255, 255, 255, 0x80));
+    }
 }
 
 static void draw_list(const char **labels, int n, int sel) {
-    rrect(40, 76, W - 80, 6 * 40 + 16, 16, RGBA(0, 0, 0, 0x30));
-    int first = sel - 3; if (first > n - 6) first = n - 6; if (first < 0) first = 0;
-    for (int i = first; i < n && i < first + 6; i++) {
-        float y = 84 + (i - first) * 40;
+    float top = 76, rh = 38;
+    int nv = (int)((CH - 150) / rh); if (nv > n) nv = n;
+    rrect(36, top - 8, CW - 72, nv * rh + 16, 14, RGBA(21, 33, 63, 0x80));
+    int first = sel - nv / 2; if (first > n - nv) first = n - nv; if (first < 0) first = 0;
+    for (int i = first; i < first + nv; i++) {
+        float y = top + (i - first) * rh;
         int on = i == sel;
-        if (on) rrect(48, y, W - 96, 36, 12, RGBA(255, 255, 255, 0x80));
-        char t[128]; fit(t, labels[i], W - 140, 0);
-        text(66, y + 5, t, 0, on ? RGBA(15, 18, 30, 0x80) : RGBA(235, 240, 255, 0x78));
+        if (on) pill(44, y, CW - 88, rh - 4, RGBA(255, 255, 255, 0x80));
+        char t[128]; fit(t, labels[i], CW - 140, 0);
+        text(64, y + (rh - 4) / 2 - line_h(0) / 2, t, 0, on ? RGBA(16, 24, 40, 0x80) : RGBA(235, 240, 255, 0x80));
     }
 }
 
-static const char *SET[] = {"Abrir o OPL", "Abrir o PS2 Console antigo (Athena)", "Recarregar jogos e apps", "Voltar ao navegador do PS2"};
-#define NSET 4
+static const char *SET[] = {"", "Abrir o OPL", "Abrir o PS2 Console antigo (Athena)", "Recarregar jogos e apps", "Voltar ao navegador do PS2"};
+#define NSET 5
 
-static void hints(const char *s) { text(48, H - 44, s, 0, RGBA(200, 210, 235, 0x68)); }
+static void hints(int kind) {
+    float y = CH - 26, x = 48;
+    x = btn(x, y, B_CROSS, kind == 0 ? "Jogar" : (kind == 1 ? "Abrir" : "Escolher"));
+    x = shoulder(x, y, "L1"); x = shoulder(x, y, "R1");
+    text(x + 2, y - line_h(0) / 2, "Abas", 0, RGBA(235, 240, 255, 0x80));
+}
 
 static void frame(void) {
     background();
     topbar();
-    if (tab == 0) { draw_games(); hints("X Jogar   L1/R1 Abas"); }
+    if (tab == 0) { draw_games(); hints(0); }
     else if (tab == 1) {
-        if (!napps) text(60, 150, "Nenhum app em APPS/", 1, RGBA(255, 255, 255, 0x80));
+        if (!napps) text(48, 150, "Nenhum app em APPS/", 1, RGBA(255, 255, 255, 0x80));
         else { const char *l[64]; for (int i = 0; i < napps; i++) l[i] = apps[i].title; draw_list(l, napps, sel_a); }
-        hints("X Abrir   L1/R1 Abas");
+        hints(1);
     } else {
-        draw_list(SET, NSET, sel_s);
-        text(60, 360, "PS2 Console nativo " VERSION " (sem Athena)", 0, RGBA(170, 180, 210, 0x50));
-        hints("X Escolher   L1/R1 Abas");
+        char v[64]; snprintf(v, sizeof v, "Imagem: %s (X troca)", hd ? "1080i como o OPL" : "480i");
+        const char *l[NSET]; l[0] = v; for (int i = 1; i < NSET; i++) l[i] = SET[i];
+        draw_list(l, NSET, sel_s);
+        text_r(CW - 48, CH - 26 - line_h(0) / 2, "PS2 Console nativo " VERSION, 0, RGBA(120, 132, 170, 0x80));
+        hints(2);
     }
-    if (msg_t > 0) { msg_t--; rrect(W / 2 - 160, H - 100, 320, 40, 20, RGBA(30, 36, 56, 0x78)); text_c(W / 2, H - 92, msg, 0, RGBA(255, 255, 255, 0x80)); }
+    if (msg_t > 0) {
+        msg_t--;
+        float w = text_w(msg, 0) + 40;
+        pill(CW / 2 - w / 2, CH - 92, w, 38, RGBA(42, 58, 102, 0x80));
+        text_c(CW / 2, CH - 92 + 19 - line_h(0) / 2, msg, 0, RGBA(255, 255, 255, 0x80));
+    }
 }
 
-static void toast(const char *s) { strncpy(msg, s, 95); msg[95] = 0; msg_t = 120; }
+static void set_video(int v) {
+    cfg_prev = hd; cfg_video = v; cfg_pending = 1; cfg_save();
+    nlog(v ? "trocando para 1080i" : "trocando para 480i");
+    relaunch_self();
+}
 
 static void input(u32 p) {
     if (p & PAD_R1) { tab = (tab + 1) % NTABS; return; }
     if (p & PAD_L1) { tab = (tab + NTABS - 1) % NTABS; return; }
     if (tab == 0 && ngames) {
+        int old = sel_g;
         if (p & PAD_RIGHT) sel_g = (sel_g + 1) % ngames;
         if (p & PAD_LEFT) sel_g = (sel_g + ngames - 1) % ngames;
+        if (old != sel_g) grow = 0;
         if (p & PAD_CROSS) {
             if (file_exists("mass0:/APPS/neutrino/neutrino.elf")) play(&games[sel_g]);
             else toast("Neutrino nao encontrado em APPS/neutrino");
@@ -399,53 +593,85 @@ static void input(u32 p) {
         if (p & PAD_DOWN) sel_s = (sel_s + 1) % NSET;
         if (p & PAD_UP) sel_s = (sel_s + NSET - 1) % NSET;
         if (p & PAD_CROSS) {
-            if (sel_s == 0) { if (file_exists("mass0:/APPS/OPL/OPNPS2LD.ELF")) launch("mass0:/APPS/OPL/OPNPS2LD.ELF", 0, NULL); else toast("OPL nao encontrado em APPS/OPL"); }
-            if (sel_s == 1) {
-                const char *p = file_exists("mass0:/APPS/PS2Console/athena.elf") ? "mass0:/APPS/PS2Console/athena.elf" : "mc0:/PS2CONSOLE/athena.elf";
-                if (file_exists(p)) {
-                    // avisa o iniciador para ficar no antigo desta vez (senao ele abriria este de novo)
-                    int fd = fileXioOpen("mass0:/APPS/PS2Console/stay_athena.txt", 0x0002 | 0x0200 | 0x0400);
-                    if (fd >= 0) { fileXioWrite(fd, "1\n", 2); fileXioClose(fd); }
-                    launch(p, 0, NULL);
-                } else toast("Athena nao encontrado");
+            if (sel_s == 0) set_video(!hd);
+            if (sel_s == 1) { if (file_exists("mass0:/APPS/OPL/OPNPS2LD.ELF")) launch("mass0:/APPS/OPL/OPNPS2LD.ELF", 0, NULL); else toast("OPL nao encontrado em APPS/OPL"); }
+            if (sel_s == 2) {
+                const char *pth = file_exists(APPDIR "athena.elf") ? APPDIR "athena.elf" : "mc0:/PS2CONSOLE/athena.elf";
+                if (file_exists(pth)) { write_file(APPDIR "stay_athena.txt", "1\n", 0); launch(pth, 0, NULL); }
+                else toast("Athena nao encontrado");
             }
-            if (sel_s == 2) { scan_all(); sel_g = sel_a = 0; char t[64]; snprintf(t, sizeof t, "%d jogos, %d apps", ngames, napps); toast(t); }
-            if (sel_s == 3) { SifExitRpc(); LoadExecPS2("rom0:OSDSYS", 0, NULL); }
+            if (sel_s == 3) { cover_free(); cover_for = -1; scan_all(); sel_g = sel_a = 0; char t[64]; snprintf(t, sizeof t, "%d jogos, %d apps", ngames, napps); toast(t); }
+            if (sel_s == 4) { SifExitRpc(); LoadExecPS2("rom0:OSDSYS", 0, NULL); }
         }
     }
 }
 
+// contagem de 3 s depois de trocar a imagem: sem X, volta para a anterior
+static void confirm_video(void) {
+    for (int f = 180; f > 0; f--) {
+        u32 p = pad_read();
+        if (p & PAD_CROSS) { cfg_pending = 0; cfg_save(); nlog(hd ? "1080i confirmado" : "480i confirmado"); return; }
+        background(); topbar();
+        float w = 420, h = 150, x = CW / 2 - w / 2, y = CH / 2 - h / 2;
+        rrect(x, y, w, h, 18, RGBA(21, 33, 63, 0x80));
+        text_c(CW / 2, y + 18, "Manter esta imagem?", 1, RGBA(255, 255, 255, 0x80));
+        char c[48]; snprintf(c, sizeof c, "Volta sozinho em %d", (f + 59) / 60);
+        text_c(CW / 2, y + 30 + line_h(1), c, 0, RGBA(184, 194, 224, 0x80));
+        btn(CW / 2 - 50, y + h - 28, B_CROSS, "Manter");
+        present();
+    }
+    cfg_video = cfg_prev; cfg_pending = 0; cfg_save();
+    nlog("imagem nao confirmada: voltando");
+    relaunch_self();
+}
+
 int main(void) {
     iop_init();
-    video_init();
-    pad_init();
-
-    gsKit_clear(gs, RGBA(8, 12, 28, 0x80));
-    text(60, 200, "PS2 Console", 1, RGBA(255, 255, 255, 0x80));
-    text(60, 250, "Procurando o pendrive...", 0, RGBA(170, 190, 230, 0x70));
-    gsKit_queue_exec(gs); gsKit_sync_flip(gs);
 #ifndef DEMO
+    sceCdInit(SCECdINoD);
     wait_usb();
 #endif
-    scan_all();
-#ifndef DEMO
-    { char m[80]; snprintf(m, sizeof m, "abriu: %d jogos, %d apps", ngames, napps); nlog(m); }
+    cfg_load();
+    hd = cfg_video == 1;
+#ifdef DEMO_HD
+    hd = 1;
 #endif
+    pad_init();
+    // SELECT segurado ao abrir: volta para 480i
+    for (int k = 0; k < 40; k++) {
+        if (pad_read() & PAD_SELECT) { hd = 0; cfg_video = 0; cfg_pending = 0; cfg_save(); break; }
+        int d = 60000; while (d--) asm volatile("nop");
+    }
+    video_init();
 
-    unsigned long t = 0;
+    rect(0, 0, CW, CH, RGBA(8, 12, 28, 0x80));
+    text(48, CH / 2 - 30, "PS2 Console", 1, RGBA(255, 255, 255, 0x80));
+    text(48, CH / 2 + 14, "Procurando jogos...", 0, RGBA(170, 190, 230, 0x80));
+    present();
+    scan_all();
+    clock_read();
+#ifndef DEMO
+    { char m[80]; snprintf(m, sizeof m, "abriu: %d jogos, %d apps, %s", ngames, napps, hd ? "1080i" : "480i"); nlog(m); }
+#endif
+    if (cfg_pending) confirm_video();
+
+    unsigned long t = 0; u32 old = 0; int hold = 0;
     while (1) {
         u32 now = pad_read();
 #ifdef DEMO
-        // emulador: aperta botoes sozinho para testar todas as telas
         now = 0;
         if (t % 40 == 20) now = (t / 40) % 9 == 8 ? PAD_R1 : ((t / 400) % 3 == 0 ? PAD_RIGHT : PAD_DOWN);
 #endif
-        u32 press = now & ~pad_old; pad_old = now;
+        u32 press = now & ~old;
+        // segurar esquerda/direita/cima/baixo repete
+        u32 dirs = now & (PAD_LEFT | PAD_RIGHT | PAD_UP | PAD_DOWN);
+        if (dirs && dirs == (old & dirs)) { if (++hold > 22 && hold % 6 == 0) press |= dirs; } else hold = 0;
+        old = now;
         if (press) input(press);
-        gsKit_clear(gs, RGBA(0, 0, 0, 0x80));
+        if (tab == 0 && ngames && cover_for != sel_g && hold == 0 && grow > 0.9f) cover_load(sel_g);
+        if (++clock_frame % 1800 == 0) clock_read();
         frame();
-        gsKit_queue_exec(gs);
-        gsKit_sync_flip(gs);
+        present();
         t++;
 #ifndef DEMO
         if (t == 180) mark_ok();

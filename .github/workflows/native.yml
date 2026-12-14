@@ -26,6 +26,7 @@ jobs:
           make irx.c > /tmp/irx.log 2>&1; echo "irx: $?"; tail -5 /tmp/irx.log; head -c 300 irx.c; echo
           make > /tmp/b1.log 2>&1; echo "normal: $?"; tail -30 /tmp/b1.log
           rm -f src/*.o; make DEMO=1 > /tmp/b2.log 2>&1; echo "demo: $?"; tail -10 /tmp/b2.log
+          rm -f src/*.o; make DEMO=hd >> /tmp/b2.log 2>&1; echo "demohd: $?"
           nm $PS2SDK/ee/lib/libelf-loader.a 2>/dev/null | grep -i " T " | head; mkdir -p /tmp/out && cp /tmp/b1.log /tmp/b2.log /tmp/out/ ; cp *.elf /tmp/out/ 2>/dev/null; ls -la /tmp/out
       - uses: actions/upload-artifact@v4
         with:
@@ -58,7 +59,13 @@ jobs:
           export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1
           ("$RA" --appimage-extract-and-run -v --config "$PWD/ra.cfg" -L "$PWD/play_libretro.so" "$PWD/build/ps2console_demo.elf" > native/out/emu_log.txt 2>&1 &)
           prev=0; for s in 8 15 25 40 60 90 120 180 240 300; do sleep $((s - prev)); prev=$s; import -window root native/out/s_${s}.png; done
-          pkill -f RetroArch; sleep 2; ls -la native/out
+          pkill -f RetroArch; sleep 2
+          if [ -f build/ps2console_demohd.elf ]; then
+            ("$RA" --appimage-extract-and-run -v --config "$PWD/ra.cfg" -L "$PWD/play_libretro.so" "$PWD/build/ps2console_demohd.elf" > native/out/emu_hd_log.txt 2>&1 &)
+            prev=0; for s in 10 25 60 120; do sleep $((s - prev)); prev=$s; import -window root native/out/hd_${s}.png; done
+            pkill -f RetroArch; sleep 2
+          fi
+          ls -la native/out
       - name: Salvar resultado
         run: |
           if [ -f native/out/ps2console.elf ]; then
