@@ -1,0 +1,24 @@
+# PS2 Console nativo (C + gsKit). make            -> ps2console.elf
+#                                    make DEMO=1     -> ps2console_demo.elf (emulador: jogos falsos, botoes sozinhos)
+EE_BIN = ps2console.elf
+ifeq ($(DEMO),1)
+EE_BIN = ps2console_demo.elf
+EE_CFLAGS += -DDEMO
+endif
+EE_OBJS = src/main.o irx.o
+EE_INCS += -I$(GSKIT)/include -Isrc
+EE_LDFLAGS += -L$(GSKIT)/lib
+EE_LIBS = -lgskit -ldmakit -lpad -lfileXio -lpatches -lelf-loader -lc
+EE_CFLAGS += -O2 -Wall
+
+IRXS = iomanX fileXio usbd bdm bdmfs_fatfs usbmass_bd
+
+irx.c:
+	rm -f irx.c
+	for m in $(IRXS); do bin2c $(PS2SDK)/iop/irx/$$m.irx $$m.c $${m}_irx && cat $$m.c >> irx.c && rm $$m.c; done
+
+clean:
+	rm -f src/*.o irx.o irx.c *.elf
+
+include $(PS2SDK)/samples/Makefile.pref
+include $(PS2SDK)/samples/Makefile.eeglobal
