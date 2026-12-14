@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "6.2";
+const VERSION = "6.3";
 const W = 640, H = 448;
 const pad = Pads.get();
 const ui = globalThis.UI_FONT || new Font("default");
@@ -974,7 +974,6 @@ function settingsItems() {
         { label: "Apelido", desc: "Aparece no topo, ao lado do relogio", value: settings.nick, act: () => openKeyboard("Apelido", settings.nick, v => { settings.nick = v || settings.nick; saveSettings(); }) },
         { label: "Teste de hardware", desc: "Mede processador, memorias, pendrive, memory cards, rede e temperatura", value: "", act: () => { overlay = { kind: "hw", anim: 0, res: runHardwareTest() }; } },
         { label: "Temperatura", desc: "Painel com a temperatura agora e dos ultimos 4 minutos", value: tempOk ? (tempNow !== null ? tempNow.toFixed(1) + " C" : "ver") : "indisponivel", act: () => { overlay = { kind: "temp", anim: 0 }; } },
-        { label: "Athena corrigido v2 (teste)", desc: "Pula a interrupcao que da a tela azul. Instala na proxima abertura. Se travar: volte o athena_orig.elf", value: settings.athenaInstalled === ATHENA_INFO.commit ? "Instalado" : "Instalar", act: () => deferNet("athena") },
         { label: "Saida de video (experimental)", desc: "1080i agora como o OPL (1 buffer, 16 bits). Se sumir a imagem, espere 10 s: volta sozinho para 480i", value: VIDEO_NAMES[settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0)] + (settings.video_pending !== undefined ? " (reiniciar)" : ""), act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo(VIDEO_CYCLE[(VIDEO_CYCLE.indexOf(cur) + 1) % VIDEO_CYCLE.length]); } },
         { label: "Formato da TV", desc: "16:9 deixa quadrados certinhos em TV widescreen", value: settings.wide ? "16:9 (widescreen)" : "4:3", act: () => { settings.wide = !settings.wide; saveSettings(); } },
         { label: "Quadros por segundo", desc: "30 deixa o PS2 mais leve, frio e estavel. 60 e mais fluido", value: fps30() ? "30 (leve)" : "60", act: () => { settings.fps = fps30() ? 60 : 30; saveSettings(); } },
@@ -1345,7 +1344,7 @@ function videoAtBoot() {
 // novidades (mensagens que o Claude publica no ntfy)
 // =====================================================================
 const NEWS_URL = "http://ntfy.sh/ps2console-news-jp-4h8w2x/raw?poll=1&since=12h";
-let news = "";
+let news = settings.lastNews || "";
 function fetchNews() {
     try {
         const r = req(); r.timeout = 8000;
@@ -1374,7 +1373,7 @@ function ccItems() {
     return [
         { t: "Inicio", s: "Jogos", act: () => { overlay = null; tab = 0; tabAnim = 0; } },
         { t: "Ajustes", s: "Video, tema...", act: () => { overlay = null; tab = 4; tabAnim = 0; } },
-        { t: "Novidades", s: news ? cut(news, 16) : "ver", act: () => { fetchNews(); overlay = { kind: "news", anim: 0 }; } },
+        { t: "Novidades", s: news ? cut(news, 16) : "ver", act: () => { overlay = { kind: "news", anim: 0 }; } },
         { t: "Atualizar", s: "v" + VERSION, act: () => { overlay = null; exitRequest = { label: "Procurando atualizacao", run: restartApp }; } },
         { t: "Sistema", s: ip + (temp ? "  " + temp : ""), act: () => { overlay = { kind: "about", anim: 0 }; } },
         { t: "Abrir OPL", s: "Open PS2 Loader", act: () => { overlay = null; exitRequest = { label: "Open PS2 Loader", run: () => openOPL() }; } },
@@ -1726,6 +1725,25 @@ if (!settings.mig480p) {
 }
 log("info", VERSION + ": entrando no laco");
 logOffline = true;
+// Tela azul "upload_texture_handler": o Athena oficial, numa interrupcao falsa da placa de video,
+// le a posicao 65535 da fila de texturas. Essa posicao cai DENTRO dos buffers de rede (lwIP,
+// PBUF_POOL, conferido no mapa de memoria do Athena). Depois de um download grande eles ficam
+// cheios de bytes do download e o Athena usa esses bytes como endereco: tela azul. Se ali tiver
+// zero, ele so ignora. Entao a ULTIMA coisa de rede antes da tela e baixar 256 KB de zeros
+// (gravando no pendrive, que e lento: a rede enche os buffers como num download de verdade).
+// Depois disso nada mais usa a rede ate fechar o app.
+(function zeroNetBuffers() {
+    if (settings.zeroNet === false) return;
+    let ip = ""; try { ip = (Network.getConfig() || {}).ip || ""; } catch (e) {}
+    if (!ip || ip === "0.0.0.0") return;   // sem rede: os buffers nunca foram usados
+    try { fetchNews(); } catch (e) {}
+    const tmp = DIR + "zeros.tmp";
+    for (let k = 0; k < 2; k++) {
+        bootScreen("Preparando", "Limpando a memoria de rede" + (k ? " (2)" : "") + "...");
+        try { const r = req(); r.timeout = 20000; r.download(RAW + "console/zeros.txt", tmp); } catch (e) {}
+    }
+    try { os.remove(tmp); } catch (e) {}
+})();
 let idle = 0, saver = false, tabLogPending = 0;
 const temps = []; let tempOk = true, tempMax = 0, tempNow = null;
 function sampleTemp() {
