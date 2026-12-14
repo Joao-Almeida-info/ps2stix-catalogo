@@ -1,0 +1,7 @@
+Athena 3594854 (mesmo codigo da release oficial) compilado com ps2sdk e gsKit de antes de 1/ago/2026,
+a epoca em que a release oficial foi feita. Fica quase identico ao oficial (.bss igual, .text +1,4 KB),
+enquanto o SDK de dezembro (que travava no "Pasta") fica bem diferente.
+
+athena_ago_puro.elf      - sem mudancas
+athena_ago_correcao.elf  - com tools/athena_patch.py: ignora a interrupcao com a fila limpa (65535),
+                           causa da tela azul upload_texture_handler, e reabre sozinho apos erro.
