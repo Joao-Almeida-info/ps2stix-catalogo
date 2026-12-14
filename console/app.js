@@ -1046,6 +1046,7 @@ function runHardwareTest() {
     for (const port of [0, 1]) {
         try { const mc = System.getMCInfo(port); if (mc && mc.type) add("Memory card " + (port + 1), Math.round((mc.freemem || 0)) + " KB livres" + (mc.format ? "" : " (sem formatar)"), (mc.freemem || 0) > 500); else add("Memory card " + (port + 1), "vazio", null); } catch (e) { add("Memory card " + (port + 1), "nao leu", null); }
     }
+    add("Correcao da tela azul", slotStatus + (slotFix ? ("  zerada " + slotZeroed + "x" + (slotFirst !== null ? "  lixo visto 0x" + slotFirst.toString(16) : "  sem lixo")) : ""), slotFix ? true : null);
     try { const ip = (Network.getConfig() || {}).ip; add("Rede (cabo)", ip ? "IP " + ip : "sem IP", !!ip); } catch (e) { add("Rede (cabo)", "desligada", null); }
     add("Controle", "respondendo", true);
     try { writeText(DIR + "diagnostico.txt", R.map(r => (r[2] === false ? "[!] " : "[ok] ") + r[0] + ": " + r[1]).join("\n") + "\n"); } catch (e) {}
@@ -1732,8 +1733,48 @@ logOffline = true;
 // zero, ele so ignora. Entao a ULTIMA coisa de rede antes da tela e baixar 256 KB de zeros
 // (gravando no pendrive, que e lento: a rede enche os buffers como num download de verdade).
 // Depois disso nada mais usa a rede ate fechar o app.
+// Correcao direta (so no Athena oficial, conferido byte a byte antes): escreve zero na posicao
+// 65535 da fila. memcpy/memset sao chamados pelos enderecos do Athena oficial (achados pela
+// assinatura no binario da release), e o memcpy so e usado depois de conferir os tamanhos.
+const ATH_OFI = { memcpy: 0x4924d8, memset: 0x492818, slot: 0x6D0594, handler: 0x112150 };
+let slotFix = false, slotFirst = null, slotZeroed = 0, slotStatus = "nao testado";
+function athRead(addr, n) {
+    const b = new ArrayBuffer(n);
+    System.nativeCall(ATH_OFI.memcpy, [{ type: System.JS_BUFFER, value: b }, { type: System.T_PTR, value: addr }, { type: System.T_UINT, value: n }]);
+    return new Uint8Array(b);
+}
+function slotZero() {
+    if (!slotFix) return;
+    try {
+        const v = athRead(ATH_OFI.slot, 4);
+        const x = (v[0] | (v[1] << 8) | (v[2] << 16) | (v[3] << 24)) >>> 0;
+        if (x !== 0) {
+            if (slotFirst === null) slotFirst = x;
+            System.nativeCall(ATH_OFI.memset, [{ type: System.T_PTR, value: ATH_OFI.slot }, { type: System.T_INT, value: 0 }, { type: System.T_UINT, value: 4 }]);
+            slotZeroed++;
+        }
+    } catch (e) { slotFix = false; slotStatus = "erro: " + e; }
+}
+(function slotSetup() {
+    if (settings.slotFix === false) { slotStatus = "desligada"; return; }
+    const st = (readText(DIR + "slot_test.txt") || "").trim();
+    if (st === "testing") { settings.slotFix = false; saveSettings(); writeText(DIR + "slot_test.txt", "failed\n"); slotStatus = "travou antes: desligada"; log("warn", "correcao da fila travou: desligada"); return; }
+    // so se todos os Athenas conhecidos forem o oficial (1809076 bytes)
+    const sizes = [MC_DIR + "athena.elf", "mc1:/PS2CONSOLE/athena.elf", DIR + "athena.elf"].map(fileSize).filter(n => n > 0);
+    if (!sizes.length || sizes.some(n => n !== 1809076)) { slotStatus = "Athena diferente do oficial"; return; }
+    writeText(DIR + "slot_test.txt", "testing\n");
+    try {
+        const h = athRead(ATH_OFI.handler, 8), m = athRead(ATH_OFI.memset, 8);
+        const hex = a => Array.from(a).map(b => ("0" + b.toString(16)).slice(-2)).join("");
+        if (hex(h) === "0000828cffff0534" && hex(m) === "0300833025108000") { slotFix = true; slotStatus = "ativa"; }
+        else slotStatus = "bytes diferentes (" + hex(h) + ")";
+    } catch (e) { slotStatus = "erro: " + e; }
+    writeText(DIR + "slot_test.txt", "ok\n");
+    log("info", "correcao da fila: " + slotStatus);
+})();
 (function zeroNetBuffers() {
     if (settings.zeroNet === false) return;
+    if (slotFix) { try { fetchNews(); } catch (e) {} return; }   // a correcao direta ja resolve
     let ip = ""; try { ip = (Network.getConfig() || {}).ip || ""; } catch (e) {}
     if (!ip || ip === "0.0.0.0") return;   // sem rede: os buffers nunca foram usados
     try { fetchNews(); } catch (e) {}
@@ -1744,6 +1785,7 @@ logOffline = true;
     }
     try { os.remove(tmp); } catch (e) {}
 })();
+slotZero();
 let idle = 0, saver = false, tabLogPending = 0;
 const temps = []; let tempOk = true, tempMax = 0, tempNow = null;
 function sampleTemp() {
@@ -1764,6 +1806,7 @@ let panicT = 0, lastFrameMs = Date.now(), frameMs = [];
 while (true) {
     pad.update();
     t++;
+    if (t % 120 === 0) slotZero();
     { const now = Date.now(); frameMs.push(now - lastFrameMs); lastFrameMs = now; if (frameMs.length > 60) frameMs.shift(); }
     // emergencia: segurar SELECT + START por 2 s volta para 480i e reabre (para imagem quebrada)
     try {
