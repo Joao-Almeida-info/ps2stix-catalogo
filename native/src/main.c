@@ -77,7 +77,7 @@ static void make_alpha_tex(GSTEXTURE *t, const unsigned char *alpha, int w, int 
 
 static void video_init(void) {
     gs = gsKit_init_global();
-    gs->PSM = GS_PSM_CT24;
+    gs->PSM = GS_PSM_CT32;
     gs->PSMZ = GS_PSMZ_16S;
     gs->ZBuffering = GS_SETTING_OFF;
     gs->DoubleBuffering = GS_SETTING_ON;
