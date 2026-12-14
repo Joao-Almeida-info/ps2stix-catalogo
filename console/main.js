@@ -2,7 +2,7 @@
 // Liga a rede, baixa a versao mais nova do GitHub, manda logs pro Supabase e roda o app.
 // Este arquivo quase nunca muda: o resto se atualiza sozinho.
 
-const BOOT_VERSION = "3.9";
+const BOOT_VERSION = "4.0";
 
 // A versao nova do Athena nao tem mais System.boot_path: usamos a pasta atual
 function findAppDir() {
@@ -61,6 +61,9 @@ function setVideo(idx) {
     // 5 = 1080i com 960 de largura e cor de 32 bits, um buffer so (2 MB). O 1080i com 16 bits deu
     // sinal mas a imagem saiu listrada: o Athena desenha em 32 bits mesmo pedindo 16.
     if (idx === 5) { c.mode = Screen.DTV_1080i; c.width = 960; c.height = 1080; c.interlace = Screen.INTERLACED; c.field = Screen.FRAME; c.psm = Screen.CT32; c.zbuffering = false; c.double_buffering = false; }
+    // 6 = 1080i leve: desenha em 640x540 (cor de 32 bits, 2 buffers = 2,7 MB) e o chip de video
+    // estica para 1920x1080 entrelacado. O 960x1080 em 32 bits passava dos 4 MB (por isso sem imagem).
+    if (idx === 6) { c.mode = Screen.DTV_1080i; c.width = 640; c.height = 540; c.interlace = Screen.INTERLACED; c.field = Screen.FRAME; c.psm = Screen.CT32; c.zbuffering = false; c.double_buffering = true; }
     if (idx === 3) { c.mode = Screen.DTV_1080i; c.width = 1920; c.height = 1080; c.interlace = Screen.INTERLACED; c.field = Screen.FRAME; c.psm = Screen.CT16S; c.zbuffering = false; c.double_buffering = false; }
     Screen.setMode(c);
 }
@@ -351,7 +354,7 @@ try {
 // ---- confirma o modo de video novo (10 s); se ninguem confirmar, volta para 480i e reabre ----
 (function confirmVideo() {
     if (!VIDEO_PENDING) return;
-    const names = ["480i", "480p", "720p", "1080i (igual OPL)", "tela cheia", "1080i (960)"];
+    const names = ["480i", "480p", "720p", "1080i (igual OPL)", "tela cheia", "1080i (960)", "1080i leve"];
     const KX = Screen.getMode().width / 640, KY = Screen.getMode().height / 448;
     const pad = Pads.get();
     for (let i = 600; i > 0; i--) {

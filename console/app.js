@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "6.9";
+const VERSION = "7.0";
 // Modo isolado: a abertura normal nao usa internet (o iniciador nem liga a rede). A internet so
 // e usada quando a pessoa aperta Ajustes > Conectar e atualizar, que reabre com a rede ligada.
 // (Versao velha do iniciador nao define BOOT_ONLINE: ai continua como antes, conectado.)
@@ -44,7 +44,7 @@ function lerp(a, b, t) { return a + (b - a) * t; }
 function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
 function ease(t) { return 1 - Math.pow(1 - clamp(t, 0, 1), 3); }
 // escala da tela: tudo e desenhado em 640x448 e ampliado para 720p/1080i
-let KX = 1, KY = 1;
+let KX = 1, KY = 1, OFX = 0, OFY = 0;
 function textW(s, scale) {
     try { ui.scale = snap(Math.max(TXT_MIN, scale)) * Math.min(KX, KY); return ui.getTextSize(String(s)).width / KX; } catch (e) { return String(s).length * 9 * scale; }
 }
@@ -62,7 +62,7 @@ function print(x, y, s, scale, c) {
     const r = c & 255, g = (c >>> 8) & 255, b = (c >>> 16) & 255, a = (c >>> 24) & 255;
     const light = (r + g + b) / 3 >= 70;
     if (light && a > 6 && a < 100) c = Color.new(r, g, b, Math.min(128, 40 + a));
-    const px = Math.round(x * KX), py = Math.round(y * KY), str = String(s);
+    const px = Math.round(x * KX + OFX), py = Math.round(y * KY + OFY), str = String(s);
     ui.scale = scale * Math.min(KX, KY);
     try { ui.dropshadow = 0; } catch (e) {}
     // sombra (texto claro) e letra desenhada 2 vezes, 1 pixel ao lado: tracos finos como "i" e "l"
@@ -77,7 +77,7 @@ function printLite(x, y, s, scale, c) {
     ui.scale = scale * Math.min(KX, KY);
     try { ui.dropshadow = 0; } catch (e) {}
     ui.color = c;
-    ui.print(Math.round(x * KX), Math.round(y * KY), String(s));
+    ui.print(Math.round(x * KX + OFX), Math.round(y * KY + OFY), String(s));
 }
 function printLiteR(rx, y, s, scale, c) { printLite(rx - textW(s, scale), y, s, scale, c); }
 function printC(cx, y, s, scale, c) { print(cx - textW(s, scale) / 2, y, s, scale, c); }
@@ -90,7 +90,7 @@ function fmtSize(n) {
     if (n < 1073741824) return (n / 1048576).toFixed(1) + " MB";
     return (n / 1073741824).toFixed(2) + " GB";
 }
-function box(x, y, w, h, c) { Draw.rect(x * KX, y * KY, w * KX, h * KY, c); }
+function box(x, y, w, h, c) { Draw.rect(x * KX + OFX, y * KY + OFY, w * KX, h * KY, c); }
 function frame(x, y, w, h, t, c) {
     box(x - t, y - t, w + 2 * t, t, c); box(x - t, y + h, w + 2 * t, t, c);
     box(x - t, y, t, h, c); box(x + w, y, t, h, c);
@@ -671,7 +671,7 @@ const bokeh = [];
 for (let i = 0; i < 12; i++) bokeh.push({ x: Math.random() * W, y: 40 + Math.random() * 300, r: 18 + Math.random() * 60, vx: (Math.random() - 0.5) * 0.25, vy: (Math.random() - 0.5) * 0.12, a: 5 + Math.random() * 9 });
 
 function bgAt(y) {
-    const bands = 40, bh = Math.ceil(H / bands), i = clamp(Math.floor(y / bh), 0, bands - 1);
+    const bands = 14, bh = Math.ceil(H / bands), i = clamp(Math.floor(y / bh), 0, bands - 1);
     const k = 0.62 - Math.pow(i / bands, 1.3) * 0.55;
     return col(bg[0] * k, bg[1] * k, bg[2] * k);
 }
@@ -692,7 +692,7 @@ function drawBackground() {
     if (tab === 0 && games[sel]) { const g = games[sel].rgb; target = [(g[0] * 1.2 + target[0]) / 2, (g[1] * 1.2 + target[1]) / 2, (g[2] * 1.2 + target[2]) / 2]; }
     for (let i = 0; i < 3; i++) bg[i] = lerp(bg[i], target[i], animK(0.04));
     // degrade vertical: claro em cima, quase preto embaixo
-    const bands = 40, bh = Math.ceil(H / bands);
+    const bands = 14, bh = Math.ceil(H / bands);
     for (let i = 0; i < bands; i++) {
         const k = 0.62 - Math.pow(i / bands, 1.3) * 0.55;
         box(0, i * bh, W, bh + 1, col(bg[0] * k, bg[1] * k, bg[2] * k));
@@ -769,7 +769,7 @@ function iconColor(g, k) { const c = g.rgb; return col(c[0] * 1.7 * k + 20, c[1]
 function drawIcon(g, x, y, w, h, selected, maskFn) {
     const cov = coverFor(g, true);
     if (cov) {
-        try { cov.width = w * KX; cov.height = h * KY; cov.draw(x * KX, y * KY); } catch (e) {}
+        try { cov.width = w * KX; cov.height = h * KY; cov.draw(x * KX + OFX, y * KY + OFY); } catch (e) {}
         const dark = col(10, 12, 20, 128);
         roundCorners(x, y, w, h, 9, maskFn || (selected ? (() => dark) : bgAt));
     } else {
@@ -812,7 +812,7 @@ function drawHeroArt(g, a) {
     rrect(x - 5, y - 5, w + 10, h + 10, 18, col(0, 0, 0, a * 0.35));
     const cov = coverFor(g, true);
     if (cov) {
-        try { cov.width = w * KX; cov.height = h * KY; cov.draw(x * KX, y * KY); } catch (e) {}
+        try { cov.width = w * KX; cov.height = h * KY; cov.draw(x * KX + OFX, y * KY + OFY); } catch (e) {}
         roundCorners(x, y, w, h, 14, () => col(0, 0, 0, 128));
     } else {
         rrect(x, y, w, h, 14, iconColor(g, 0.9));
@@ -990,7 +990,8 @@ function settingsItems() {
         { label: "Apelido", desc: "Aparece no topo, ao lado do relogio", value: settings.nick, act: () => openKeyboard("Apelido", settings.nick, v => { settings.nick = v || settings.nick; saveSettings(); }) },
         { label: "Teste de hardware", desc: "Mede processador, memorias, pendrive, memory cards, rede e temperatura", value: "", act: () => { overlay = { kind: "hw", anim: 0, res: runHardwareTest() }; } },
         { label: "Temperatura", desc: "Painel com a temperatura agora e dos ultimos 4 minutos", value: tempOk ? (tempNow !== null ? tempNow.toFixed(1) + " C" : "ver") : "indisponivel", act: () => { overlay = { kind: "temp", anim: 0 }; } },
-        { label: "Saida de video (experimental)", desc: "1080i agora como o OPL (1 buffer, 16 bits). Se sumir a imagem, espere 10 s: volta sozinho para 480i", value: VIDEO_NAMES[settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0)] + (settings.video_pending !== undefined ? " (reiniciar)" : ""), act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo(VIDEO_CYCLE[(VIDEO_CYCLE.indexOf(cur) + 1) % VIDEO_CYCLE.length]); } },
+        { label: "Saida de video (experimental)", desc: "1080i leve: desenha em 640x540 e o PS2 estica para 1080i. Sem imagem? espere 10 s", value: VIDEO_NAMES[settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0)] + (settings.video_pending !== undefined ? " (reiniciar)" : ""), act: () => { const cur = settings.video_pending !== undefined ? settings.video_pending : (settings.video || 0); tryVideo(VIDEO_CYCLE[(VIDEO_CYCLE.indexOf(cur) + 1) % VIDEO_CYCLE.length]); } },
+        { label: "Esticar a tela (X e Y)", desc: "Esquerda/direita estica na largura, cima/baixo na altura. Sem limite", value: (settings.stretchX || 100) + "% x " + (settings.stretchY || 100) + "%", act: () => { overlay = { kind: "stretch", anim: 0, hold: 0 }; } },
         { label: "Formato da TV", desc: "16:9 deixa quadrados certinhos em TV widescreen", value: settings.wide ? "16:9 (widescreen)" : "4:3", act: () => { settings.wide = !settings.wide; saveSettings(); } },
         { label: "Quadros por segundo", desc: "30 deixa o PS2 mais leve, frio e estavel. 60 e mais fluido", value: fps30() ? "30 (leve)" : "60", act: () => { settings.fps = fps30() ? 60 : 30; saveSettings(); } },
         { label: "Tema de cor", desc: "Cor de fundo e de destaque", value: THEMES[settings.theme].name, act: () => { settings.theme = (settings.theme + 1) % THEMES.length; saveSettings(); } },
@@ -1202,6 +1203,15 @@ function drawOverlay() {
         print(p.x + 24, p.y + 372, "Verde ok, vermelho atencao. Salvo em diagnostico.txt", 0.62, col(150, 160, 190, a * 0.9));
         return "O voltar   X refazer";
     }
+    if (o.kind === "stretch") {
+        const p = drawPanel("Esticar a tela", 420, 170, o.anim);
+        printLite(p.x + 24, p.y + 60, "Largura (X): " + (settings.stretchX || 100) + "%", 0.66, col(255, 255, 255, 128));
+        printLite(p.x + 24, p.y + 95, "Altura (Y): " + (settings.stretchY || 100) + "%", 0.66, col(255, 255, 255, 128));
+        // cantos da tela: mostram ate onde a imagem vai
+        box(0, 0, 40, 3, col(255, 255, 255, 128)); box(0, 0, 3, 40, col(255, 255, 255, 128));
+        box(W - 40, H - 3, 40, 3, col(255, 255, 255, 128)); box(W - 3, H - 40, 3, 40, col(255, 255, 255, 128));
+        return "Setas esticar  Triang 100%  X salvar";
+    }
     if (o.kind === "temp") {
         const p = drawPanel("Temperatura do PS2", 560, 330, o.anim);
         const a = 128 * p.e;
@@ -1252,6 +1262,20 @@ function drawOverlay() {
 function inputOverlay() {
     const o = overlay;
     if (o.kind === "temp") { if (pad.justPressed(Pads.CIRCLE) || pad.justPressed(Pads.CROSS)) overlay = null; return; }
+    if (o.kind === "stretch") {
+        const L = pad.pressed(Pads.LEFT), R = pad.pressed(Pads.RIGHT), U = pad.pressed(Pads.UP), D = pad.pressed(Pads.DOWN);
+        if (L || R || U || D) o.hold++; else o.hold = 0;
+        const step = o.hold === 1 ? 1 : (o.hold > 20 && o.hold % 2 === 0 ? (o.hold > 90 ? 5 : 1) : 0);
+        if (step) {
+            let sx = settings.stretchX || 100, sy = settings.stretchY || 100;
+            if (R) sx += step; if (L) sx -= step; if (U) sy += step; if (D) sy -= step;
+            settings.stretchX = Math.max(1, sx); settings.stretchY = Math.max(1, sy);
+            applyStretch();
+        }
+        if (pad.justPressed(Pads.TRIANGLE)) { settings.stretchX = 100; settings.stretchY = 100; applyStretch(); }
+        if (pad.justPressed(Pads.CROSS) || pad.justPressed(Pads.CIRCLE)) { saveSettings(); overlay = null; }
+        return;
+    }
     if (o.kind === "hw") { if (pad.justPressed(Pads.CIRCLE)) overlay = null; else if (pad.justPressed(Pads.CROSS)) o.res = runHardwareTest(); return; }
     if (o.kind === "video") {
         if (pad.justPressed(Pads.CROSS)) videoDecide(true);
@@ -1332,14 +1356,25 @@ function drawLaunching(label) {
 // =====================================================================
 // saida de video (HDTV): 480i padrao, 480p progressivo; volta sozinho se a TV nao mostrar
 // =====================================================================
-const VIDEO_NAMES = ["480i (padrao)", "480p progressivo (HDTV)", "720p HD (experimental)", "1080i igual ao OPL (teste)", "480i tela cheia", "1080i nitido (teste)"];
-const VIDEO_CYCLE = [0, 5, 3, 1, 2];
+const VIDEO_NAMES = ["480i (padrao)", "480p progressivo (HDTV)", "720p HD (experimental)", "1080i antigo (listrado)", "480i tela cheia", "1080i antigo (sem imagem)", "1080i leve (como o OPL)"];
+const VIDEO_CYCLE = [0, 6, 1, 2];
 // trocar o modo com o app aberto trava o Athena (a fonte se perde). Entao o modo novo
 // fica "pendente" e o iniciador aplica na proxima abertura, antes de criar a fonte.
 function setupScale() {
+    KX = 1; KY = 1;
     try {
         if ((globalThis.VIDEO_NOW | 0) >= 2) { const m = Screen.getMode(); KX = (m.width || 640) / 640; KY = (m.height || 448) / 448; }
     } catch (e) { KX = 1; KY = 1; }
+    BASE_KX = KX; BASE_KY = KY;
+    applyStretch();
+}
+// Esticar a tela: X e Y livres, de 1 em 1% (segurando acelera). Sem limite; so nunca zero.
+let BASE_KX = 1, BASE_KY = 1;
+function applyStretch() {
+    const sx = settings.stretchX || 100, sy = settings.stretchY || 100;
+    KX = BASE_KX * Math.max(1, sx) / 100; KY = BASE_KY * Math.max(1, sy) / 100;
+    // estica a partir do centro da tela
+    OFX = (W * BASE_KX - W * KX) / 2; OFY = (H * BASE_KY - H * KY) / 2;
 }
 function videoDecide() { overlay = null; }
 function goOnline() {
@@ -1401,7 +1436,6 @@ function hb(stage) {
     log("info", "v " + TABS[tab] + " q" + t + " " + stage + " " + avg + "ms" + (overlay ? " " + overlay.kind : "") + (v ? " " + Math.round(v / 1024) + "K" : ""));
 }
 function tabTrail() {
-    hbUntil = t + 300;
     let v = null; try { v = Screen.getMemoryStats(Screen.VRAM_USED_TOTAL); } catch (e) {}
     let r = null; try { r = System.getMemoryStats().used; } catch (e) {}
     log("info", "indo para aba " + TABS[tab], { de: TABS[tabFrom], vram: v, ram: r, capas: coverCount, quadro: t });
@@ -1895,7 +1929,7 @@ while (true) {
     } else {
         if (pad.justPressed(Pads.R1)) { tabFrom = tab; tab = (tab + 1) % TABS.length; tabAnim = 0; tabLogPending = 2; tabTrail(); }
         if (pad.justPressed(Pads.L1)) { tabFrom = tab; tab = (tab + TABS.length - 1) % TABS.length; tabAnim = 0; tabLogPending = 2; tabTrail(); }
-        if (pad.justPressed(Pads.SELECT)) { overlay = { kind: "cc", sel: 0, anim: 0 }; hbUntil = t + 300; log("info", "abrindo SELECT", { quadro: t }); }
+        if (pad.justPressed(Pads.SELECT)) overlay = { kind: "cc", sel: 0, anim: 0 };
         else if (tab === 0) inputGames();
         else if (tab === 1) { const it = inputList(lists.apps, appItems()); if (it) launchApp(it.a); }
         else if (tab === 2) {
