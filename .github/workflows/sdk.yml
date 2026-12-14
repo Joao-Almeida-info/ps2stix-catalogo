@@ -1,0 +1,51 @@
+name: Athena - qual SDK bate com o oficial
+
+on:
+  push:
+    paths:
+      - .github/workflows/sdk.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        img: ["ghcr.io/ps2dev/ps2dev:v2.0.0", "ghcr.io/ps2homebrew/ps2homebrew:main"]
+    runs-on: ubuntu-latest
+    container: ${{ matrix.img }}
+    steps:
+      - name: Ferramentas
+        run: |
+          (apk add --no-cache build-base git python3 bash cmake > /dev/null 2>&1) || true
+          git --version; make --version | head -1
+      - name: Compilar o Athena puro (commit da release oficial)
+        run: |
+          git config --global --add safe.directory '*'
+          git clone -q https://github.com/DanielSant0s/AthenaEnv.git /tmp/athena && cd /tmp/athena && git checkout -q 3594854
+          chmod +x build-exports.sh && make clean all > /tmp/build.log 2>&1; echo "make: $?"; tail -15 /tmp/build.log
+          N=$(echo "${{ matrix.img }}" | sed 's/.*\///; s/[:]/_/g')
+          mkdir -p /tmp/out && cp bin/athena.elf /tmp/out/athena_$N.elf; ls -la /tmp/out
+          echo "N=$N" >> $GITHUB_ENV
+        env:
+          ATHENAENV_SRC: /tmp/athena/src
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.N }}
+          path: /tmp/out
+  salvar:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: art
+      - run: |
+          mkdir -p tools/sdk && find art -name "*.elf" -exec cp {} tools/sdk/ \; ; ls -la tools/sdk
+          git config user.name "github-actions" && git config user.email "actions@github.com"
+          git add tools/sdk && git commit -q -m "Athena compilado com SDKs diferentes" && git pull -q --rebase --autostash && git push || true
