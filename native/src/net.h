@@ -27,7 +27,7 @@ static char *upd_buf; static int upd_len;
 static char rmsg[240]; static volatile int rmsg_seq;      // mensagem remota para a tela
 static char ctl_play[96]; static volatile int ctl_play_seq; // "jogar <nome>" para a thread principal
 static char *logs_buf; static int logs_len; static volatile int logs_sent;
-static volatile int off_req;               // "desligar" pelo controle remoto
+static volatile int off_req, net_stop_req;               // "desligar" pelo controle remoto
 static volatile int upd_req;               // "Procurar atualizacao agora" (Ajustes)
 static char st_line[200];                  // resumo do estado para o comando "status"
 // "ls <pasta>" / "ver <arquivo>" pelo controle remoto: a rede pede, a thread principal le (fileXio), a rede envia
@@ -429,7 +429,6 @@ static void net_start(void) {
 }
 // antes de abrir outro programa: espera a rede parar e desliga ela de verdade
 // (reiniciar com a placa de rede ainda mandando dados deixava a tela verde)
-static volatile int net_stop_req;
 static void net_quiet(void) {
     if (net_state == 0 || net_state == 3) return;
     net_stop_req = 1;
