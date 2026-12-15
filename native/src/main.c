@@ -33,7 +33,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "0.9.2"
+#define VERSION "0.9.3"
 #define APPDIR "mass0:/APPS/PS2Console/"
 
 // ---------------------------------------------------------------- modulos do IOP
@@ -593,8 +593,8 @@ static void background(void) {
         float vh = bg->Width * CH / CW; if (vh > bg->Height) vh = bg->Height;
         if (cover_fade < 1) { cover_fade += 1.0f / 20; if (cover_fade > 1) cover_fade = 1; }
         float fa = 1 - (1 - cover_fade) * (1 - cover_fade);
-        tex_part(bg, 0, 0, CW, CH, 0.5f, 0.5f, bg->Width - 1, vh - 1, RGBA(170, 170, 170, (int)(0x80 * fa)));
-        rect(0, 0, CW, CH, RGBA(6, 8, 20, 0x58));   // veu uniforme: o texto le bem e nao forma faixas
+        tex_part(bg, 0, 0, CW, CH, 0.5f, 0.5f, bg->Width - 1, vh - 1, RGBA(230, 230, 230, (int)(0x80 * fa)));
+        rect(0, 0, CW, CH, RGBA(6, 8, 20, 0x34));   // veu uniforme: o texto le bem e nao forma faixas
         return;
     }
     static const float B[4][6] = {   // x, y, raio, r, g, b
