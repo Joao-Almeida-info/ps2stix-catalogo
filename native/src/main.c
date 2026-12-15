@@ -866,6 +866,11 @@ static void draw_games(void) {
         if (x < -100 || x > CW + 10) continue;
         float y = on ? 66 : 66 + (big - small) / 2;
         Game *g = &games[i];
+        if (on) {   // como no video do PS5: contorno branco fino com folga escura, que aparece junto com o crescimento
+            int oa = (int)(0x80 * grow) ; if (focus != 0) oa /= 2;
+            rrect(x - 5, y - 5, s + 10, s + 10, 19, RGBA(235, 238, 245, oa));
+            rrect(x - 3, y - 3, s + 6, s + 6, 17, RGBA(12, 14, 20, 0x80));
+        }
         if (on && focus == 0 && grow > 0.9f) glow_after = 1, gx = x, gy = y, gs = s;
         GSTEXTURE *ct = (on && cover_ok && cover_for == i) ? &cover : (g->thumbState == 1 ? &g->thumb : NULL);
         if (ct) {
