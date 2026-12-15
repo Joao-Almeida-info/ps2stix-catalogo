@@ -13,26 +13,11 @@ src/main.c:464:9: warning: this 'if' clause does not guard... [-Wmisleading-inde
 src/main.c:464:35: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
   464 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
       |                                   ^~
-src/main.c: In function 'frame':
-src/main.c:1130:5: error: implicit declaration of function 'keyboard' [-Wimplicit-function-declaration]
- 1130 |     keyboard();
-      |     ^~~~~~~~
-src/main.c: At top level:
-src/main.c:1254:13: warning: conflicting types for 'keyboard'; have 'void(void)'
- 1254 | static void keyboard(void) {
-      |             ^~~~~~~~
-src/main.c:1254:13: error: static declaration of 'keyboard' follows non-static declaration
-src/main.c:1130:5: note: previous implicit declaration of 'keyboard' with type 'void(void)'
- 1130 |     keyboard();
-      |     ^~~~~~~~
 src/main.c: In function 'main':
-src/main.c:1611:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
- 1611 |     int usb = 0;
+src/main.c:1612:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
+ 1612 |     int usb = 0;
       |         ^~~
 src/main.c: At top level:
-src/main.c:1254:13: warning: 'keyboard' defined but not used [-Wunused-function]
- 1254 | static void keyboard(void) {
-      |             ^~~~~~~~
 src/main.c:878:13: warning: 'outline_gleam' defined but not used [-Wunused-function]
   878 | static void outline_gleam(float x, float y, float s, float r) {
       |             ^~~~~~~~~~~~~
@@ -82,7 +67,54 @@ In file included from src/main.c:93:
 src/net.h:479:13: warning: 'net_start' defined but not used [-Wunused-function]
   479 | static void net_start(void) {}
       |             ^~~~~~~~~
-make: *** [/usr/local/ps2dev/ps2sdk/samples/Makefile.eeglobal:65: src/main.o] Error 1
+src/main.c: In function 'rm_rf':
+src/main.c:1429:124: warning: '%s' directive output may be truncated writing up to 219 bytes into a region of size 160 [-Wformat-truncation=]
+ 1429 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+      |                                                                                                                            ^~     ~
+src/main.c:1429:97: note: 'snprintf' output between 1 and 475 bytes into a destination of size 160
+ 1429 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+      |                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'topbar':
+src/main.c:815:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+  815 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                               ^
+src/main.c:815:42: note: directive argument in the range [0, 59]
+  815 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                          ^~~~~~~~~~~
+src/main.c:815:20: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+  815 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'frame':
+src/main.c:1297:76: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+ 1297 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                                                            ^
+In function 'control_center',
+    inlined from 'frame' at src/main.c:1130:5:
+src/main.c:1297:71: note: directive argument in the range [0, 59]
+ 1297 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                                                       ^~~~~~~~~~~
+src/main.c:1297:47: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+ 1297 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'frame':
+src/main.c:1265:38: warning: 'snprintf' output may be truncated before the last format character [-Wformat-truncation=]
+ 1265 |     snprintf(show, sizeof show, "%s%s", src, (anim_t / 30) & 1 ? "|" : " ");
+      |                                      ^
+In function 'keyboard',
+    inlined from 'frame' at src/main.c:1131:5:
+src/main.c:1265:5: note: 'snprintf' output between 2 and 201 bytes into a destination of size 200
+ 1265 |     snprintf(show, sizeof show, "%s%s", src, (anim_t / 30) & 1 ? "|" : " ");
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'main':
+src/main.c:1399:69: warning: 'snprintf' output may be truncated before the last format character [-Wformat-truncation=]
+ 1399 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(APPDIR "perfil_senha.txt", b, 0); pin_mode = 0; toast("Senha salva"); }
+      |                                                                     ^
+In function 'input',
+    inlined from 'main' at src/main.c:1668:20:
+src/main.c:1399:42: note: 'snprintf' output between 2 and 9 bytes into a destination of size 8
+ 1399 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(APPDIR "perfil_senha.txt", b, 0); pin_mode = 0; toast("Senha salva"); }
+      |                                          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+mips64r5900el-ps2-elf-gcc -T/usr/local/ps2dev/ps2sdk/ee/startup/linkfile -O2 -o ps2console_demo.elf src/main.o irx.o -L/usr/local/ps2dev/ps2sdk/ee/lib -Wl,-zmax-page-size=128 -L/usr/local/ps2dev/gsKit/lib -L/usr/local/ps2dev/ps2sdk/ports/lib -s  -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lpatches -lelf-loader -lnetman -lps2ip -lpoweroff -laudsrv -lm -lc
 mips64r5900el-ps2-elf-gcc -D_EE -G0 -O2 -Wall -gdwarf-2 -gz -DDEMO -DDEMO_HD -O2 -Wall -I/usr/local/ps2dev/ps2sdk/ee/include -I/usr/local/ps2dev/ps2sdk/common/include -I. -I/usr/local/ps2dev/gsKit/include -I/usr/local/ps2dev/ps2sdk/ports/include -Isrc -c src/main.c -o src/main.o
 src/main.c: In function 'read_file':
 src/main.c:86:5: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
@@ -98,26 +130,11 @@ src/main.c:464:9: warning: this 'if' clause does not guard... [-Wmisleading-inde
 src/main.c:464:35: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
   464 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
       |                                   ^~
-src/main.c: In function 'frame':
-src/main.c:1130:5: error: implicit declaration of function 'keyboard' [-Wimplicit-function-declaration]
- 1130 |     keyboard();
-      |     ^~~~~~~~
-src/main.c: At top level:
-src/main.c:1254:13: warning: conflicting types for 'keyboard'; have 'void(void)'
- 1254 | static void keyboard(void) {
-      |             ^~~~~~~~
-src/main.c:1254:13: error: static declaration of 'keyboard' follows non-static declaration
-src/main.c:1130:5: note: previous implicit declaration of 'keyboard' with type 'void(void)'
- 1130 |     keyboard();
-      |     ^~~~~~~~
 src/main.c: In function 'main':
-src/main.c:1611:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
- 1611 |     int usb = 0;
+src/main.c:1612:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
+ 1612 |     int usb = 0;
       |         ^~~
 src/main.c: At top level:
-src/main.c:1254:13: warning: 'keyboard' defined but not used [-Wunused-function]
- 1254 | static void keyboard(void) {
-      |             ^~~~~~~~
 src/main.c:878:13: warning: 'outline_gleam' defined but not used [-Wunused-function]
   878 | static void outline_gleam(float x, float y, float s, float r) {
       |             ^~~~~~~~~~~~~
@@ -167,4 +184,51 @@ In file included from src/main.c:93:
 src/net.h:479:13: warning: 'net_start' defined but not used [-Wunused-function]
   479 | static void net_start(void) {}
       |             ^~~~~~~~~
-make: *** [/usr/local/ps2dev/ps2sdk/samples/Makefile.eeglobal:65: src/main.o] Error 1
+src/main.c: In function 'rm_rf':
+src/main.c:1429:124: warning: '%s' directive output may be truncated writing up to 219 bytes into a region of size 160 [-Wformat-truncation=]
+ 1429 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+      |                                                                                                                            ^~     ~
+src/main.c:1429:97: note: 'snprintf' output between 1 and 475 bytes into a destination of size 160
+ 1429 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+      |                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'topbar':
+src/main.c:815:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+  815 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                               ^
+src/main.c:815:42: note: directive argument in the range [0, 59]
+  815 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                          ^~~~~~~~~~~
+src/main.c:815:20: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+  815 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'frame':
+src/main.c:1297:76: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+ 1297 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                                                            ^
+In function 'control_center',
+    inlined from 'frame' at src/main.c:1130:5:
+src/main.c:1297:71: note: directive argument in the range [0, 59]
+ 1297 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                                                       ^~~~~~~~~~~
+src/main.c:1297:47: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+ 1297 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'frame':
+src/main.c:1265:38: warning: 'snprintf' output may be truncated before the last format character [-Wformat-truncation=]
+ 1265 |     snprintf(show, sizeof show, "%s%s", src, (anim_t / 30) & 1 ? "|" : " ");
+      |                                      ^
+In function 'keyboard',
+    inlined from 'frame' at src/main.c:1131:5:
+src/main.c:1265:5: note: 'snprintf' output between 2 and 201 bytes into a destination of size 200
+ 1265 |     snprintf(show, sizeof show, "%s%s", src, (anim_t / 30) & 1 ? "|" : " ");
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'main':
+src/main.c:1399:69: warning: 'snprintf' output may be truncated before the last format character [-Wformat-truncation=]
+ 1399 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(APPDIR "perfil_senha.txt", b, 0); pin_mode = 0; toast("Senha salva"); }
+      |                                                                     ^
+In function 'input',
+    inlined from 'main' at src/main.c:1668:20:
+src/main.c:1399:42: note: 'snprintf' output between 2 and 9 bytes into a destination of size 8
+ 1399 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(APPDIR "perfil_senha.txt", b, 0); pin_mode = 0; toast("Senha salva"); }
+      |                                          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+mips64r5900el-ps2-elf-gcc -T/usr/local/ps2dev/ps2sdk/ee/startup/linkfile -O2 -o ps2console_demohd.elf src/main.o irx.o -L/usr/local/ps2dev/ps2sdk/ee/lib -Wl,-zmax-page-size=128 -L/usr/local/ps2dev/gsKit/lib -L/usr/local/ps2dev/ps2sdk/ports/lib -s  -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lpatches -lelf-loader -lnetman -lps2ip -lpoweroff -laudsrv -lm -lc
