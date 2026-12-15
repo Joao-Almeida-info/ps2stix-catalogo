@@ -669,7 +669,7 @@ static void draw_games(void) {
     text(48, 172 + line_h(1) + 2, sub, 0, RGBA(184, 194, 224, 0x80));
     // pilula "Jogar" (pontas perfeitamente redondas) + botao redondo de opcoes
     // botoes e cartoes menores (0.9), como no PS5
-    float py = 232, ph = 36, pw = 124;
+    float ph = 36, pw = 124, py = CH * 0.62f + 30 - ph - 18;   // logo acima dos cartoes (nao encosta no texto)
     {   // estilo PS5: o botao com foco fica branco com um anel em volta; sem foco fica grafite
         int fj = focus == 1 && fbtn == 0, fo = focus == 1 && fbtn == 1;
         float ox = 48 + pw + 12 + ph / 2;
