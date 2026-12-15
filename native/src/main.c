@@ -34,7 +34,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "0.9.6"
+#define VERSION "0.9.7"
 #define APPDIR "mass0:/APPS/PS2Console/"
 
 // ---------------------------------------------------------------- modulos do IOP
@@ -577,6 +577,34 @@ static void fix_fmcb(void) {
     nlog("boot direto: Athena do memory card em 1o, pendrive em 2o");
 #endif
 }
+// O que roda ao ligar (com R2) e o wLaunchELF do memory card, nao o FreeMcBoot desta config.
+// Entao o boot direto e pelo LaunchELF: se nada for apertado em 3 s, ele abre este app sozinho.
+static void fix_ule(void) {
+#ifndef DEMO
+    const char *CNF = "mc0:/SYS-CONF/LAUNCHELF.CNF", *NAT = "mass:/APPS/PS2Console/ps2console.elf";
+    static char b[8192], o[8400], back[8400];
+    int n = read_file(CNF, b, sizeof b);
+    if (n <= 0 || !strstr(b, "CNF_version")) return;
+    int w = 0, changed = 0, seenA = 0, seenT = 0; char *line = b;
+    while (line && *line) {
+        char *nl = strchr(line, '\n'); if (nl) *nl = 0;
+        int L = strlen(line); if (L && line[L - 1] == '\r') line[--L] = 0;
+        char key[40] = ""; sscanf(line, " %39[^ =]", key);
+        if (!strcmp(key, "LK_auto_E1")) { seenA = 1; char want[120]; snprintf(want, sizeof want, "LK_auto_E1 = %s", NAT); if (strcmp(line, want)) changed = 1; w += snprintf(o + w, sizeof o - w, "%s\r\n", want); }
+        else if (!strcmp(key, "LK_auto_Timer")) { seenT = 1; if (strcmp(line, "LK_auto_Timer = 3")) changed = 1; w += snprintf(o + w, sizeof o - w, "LK_auto_Timer = 3\r\n"); }
+        else w += snprintf(o + w, sizeof o - w, "%s\r\n", line);
+        line = nl ? nl + 1 : NULL;
+        if (w >= (int)sizeof o - 200) return;
+    }
+    if (!seenA || !seenT || !changed) return;
+    static char orig[8192]; int on = read_file(CNF, orig, sizeof orig);
+    if (!file_exists("mc0:/SYS-CONF/LAUNCHELF.BAK") && on > 0) write_file("mc0:/SYS-CONF/LAUNCHELF.BAK", orig, 0);
+    write_file(CNF, o, 0);
+    int bn = read_file(CNF, back, sizeof back);
+    if (bn != w || memcmp(back, o, w)) { write_file(CNF, orig, 0); nlog("boot direto: LAUNCHELF.CNF nao gravou, voltei o anterior"); return; }
+    nlog("boot direto: LaunchELF abre o PS2 Console sozinho em 3 s");
+#endif
+}
 static void mark_ok(void) { write_file(APPDIR "native_ok.txt", VERSION "\n", 0); nlog(hd ? "rodando bem (3s) em 1080i" : "rodando bem (3s)"); }
 
 static void play(Game *g) {
@@ -1056,7 +1084,7 @@ int main(void) {
         present();
         t++;
 #ifndef DEMO
-        if (t == 180) { mark_ok(); fix_fmcb(); }
+        if (t == 180) { mark_ok(); fix_fmcb(); fix_ule(); }
 #endif
     }
     return 0;
