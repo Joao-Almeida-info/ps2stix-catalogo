@@ -790,7 +790,6 @@ static void draw_list(const char **labels, int n, int sel) {
         text(64, y + (rh - 4) / 2 - line_h(0) / 2, t, 0, on ? RGBA(16, 24, 40, 0x80) : RGBA(235, 240, 255, 0x80));
     }
 }
-}
 
 static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2"};
 #define NSET 9
