@@ -404,10 +404,10 @@ static int cover_path(Game *g, char *out, int n) {
     for (int k = 0; k < 5; k++) { snprintf(out, n, fmt[k], g->id); if (file_exists(out)) return 1; }
     return 0;
 }
-static GSTEXTURE cover; static int cover_ok, cover_for = -1;
+static GSTEXTURE cover; static int cover_ok, cover_for = -1; static float cover_fade;
 static void cover_free(void) { img_free(&cover); cover_ok = 0; }
 static void cover_load(int i) {
-    cover_free(); cover_for = i;
+    cover_free(); cover_for = i; cover_fade = 0;
 #ifndef DEMO
     char p[128];
     if (cover_path(&games[i], p, sizeof p)) cover_ok = img_load(p, 256, &cover);
@@ -501,7 +501,10 @@ static void background(void) {
     if (tab == 0 && cover_ok && cover_for == sel_g) {
         // capa esticada na largura toda, recortando o alto dela
         float vh = cover.Width * CH / CW; if (vh > cover.Height) vh = cover.Height;
-        tex_part(&cover, 0, 0, CW, CH, 0, 0, cover.Width, vh, RGBA(150, 150, 150, 0x80));
+        // aparece devagar (fade de ~1/3 de segundo, com freada no fim)
+        if (cover_fade < 1) { cover_fade += 1.0f / 20; if (cover_fade > 1) cover_fade = 1; }
+        float fa = 1 - (1 - cover_fade) * (1 - cover_fade);
+        tex_part(&cover, 0, 0, CW, CH, 0, 0, cover.Width, vh, RGBA(150, 150, 150, (int)(0x80 * fa)));
         // escurece da esquerda (onde fica o texto) para a direita, num degrade so
         tex_part(&tex_hg, 0, 0, CW * 0.7f, CH, 0.5f, 4, 63, 0, RGBA(10, 10, 14, 0x78));
     } else {
