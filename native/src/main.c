@@ -523,7 +523,7 @@ static void make_blur(void) {
 // capa anterior: fica no fundo ate a nova aparecer por cima
 static GSTEXTURE snaps[2]; static int nsnaps; static unsigned snap_t;
 // ---- musica de cada jogo (como o PS5): musica/<ID>.pcm (22050 Hz, 16 bits, estereo), entra e sai com fade
-static int mus_fd = -1, mus_for = -1, mus_ok, mus_off = -1; static float mus_gain; static char mus_name[80]; static float mus_ang;
+static int mus_fd = -1, mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames; static float mus_gain; static char mus_name[80]; static float mus_ang;
 static void music_stop(void) {
 #ifdef DEMO
     return;
@@ -534,6 +534,12 @@ static void music_tick(int want) {   // want = jogo que deveria tocar (-1 = nenh
     if (mus_off < 0) mus_off = file_exists(APPDIR "musica_off.txt");
     if (mus_off) want = -1;
     if (mus_ok < 0) return;
+    /* Aguarda a selecao estabilizar antes de trocar arquivos e reiniciar o stream. */
+    if (want != mus_for) {
+        if (want != mus_pending) { mus_pending = want; mus_pending_frames = 0; }
+        if (++mus_pending_frames < 24) want = mus_for;
+        else { mus_pending = -2; mus_pending_frames = 0; }
+    } else { mus_pending = -2; mus_pending_frames = 0; }
     if (want != mus_for) {
         mus_gain -= 0.06f;                                   // apaga a anterior
         if (mus_gain <= 0 || mus_fd < 0) {
