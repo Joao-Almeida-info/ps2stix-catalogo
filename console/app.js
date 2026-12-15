@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "8.2";
+const VERSION = "8.3";
 // Modo isolado: a abertura normal nao usa internet (o iniciador nem liga a rede). A internet so
 // e usada quando a pessoa aperta Ajustes > Conectar e atualizar, que reabre com a rede ligada.
 // (Versao velha do iniciador nao define BOOT_ONLINE: ai continua como antes, conectado.)
@@ -1792,9 +1792,15 @@ function bootScreen(msg, sub) {
         Screen.clear(col(8, 12, 28));
         print(60, 170, msg, 0.85, col(255, 255, 255));
         if (sub) print(60, 210, sub, 0.62, col(170, 190, 230));
-        // 8 bolinhas: a acesa anda a cada passo/parte (se parar de andar por minutos, travou)
-        for (let d = 0; d < 8; d++) circle(64 + d * 22, 262, 6, d === bootTick % 8 ? col(255, 255, 255) : col(255, 255, 255, 40));
-        print(60, 290, "A bolinha acesa anda a cada parte baixada", 0.62, col(150, 160, 190, 100));
+        // anel estilo PS5: 32 tracinhos em circulo, um arco claro com rastro que gira a cada parte
+        // (so retangulos pequenos: o Draw.circle travava este Athena). Se parar de girar por minutos, travou.
+        const N = 32, cx = 90, cy = 262, R = 24, head = (bootTick * 3) % N;
+        for (let d = 0; d < N; d++) {
+            const a = d / N * 6.2832, back = (head - d + N) % N;
+            const alpha = back < 10 ? Math.round(128 - back * 11) : 18;
+            boxRaw(cx + Math.cos(a) * R - 2, cy + Math.sin(a) * R - 2, 4, 4, col(255, 255, 255, alpha));
+        }
+        print(130, 256, "O circulo gira a cada parte baixada", 0.62, col(150, 160, 190, 100));
         Screen.flip();
     } catch (e) {}
 }
