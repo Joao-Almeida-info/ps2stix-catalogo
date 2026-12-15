@@ -377,6 +377,7 @@ static void net_thread(void *arg) {
     check_update();
     // 3) controle remoto a cada ~15 s
     for (;;) {
+        if (net_stop_req) { net_busy = 0; for (;;) SleepThread(); }
         ctl_poll();
         if (upd_req) { upd_req = 0; if (upd_state == 0 || upd_state == 3) { upd_state = 0; check_update(); } }
         for (int k = 0; k < 20 && fs_req_seq && !fs_out_ready; k++) usleep(100 * 1000);   // da tempo da tela ler
@@ -386,7 +387,7 @@ static void net_thread(void *arg) {
             fs_out_ready = 0;
         }
         net_busy = 0;
-        for (int k = 0; k < 30 && !upd_req; k++) usleep(500 * 1000);   // ~15 s, ou na hora se pedirem atualizacao
+        for (int k = 0; k < 30 && !upd_req && !net_stop_req; k++) usleep(500 * 1000);   // ~15 s, ou na hora se pedirem atualizacao
         net_busy = 1;
     }
 }
@@ -424,9 +425,16 @@ static void net_start(void) {
     net_state = 1;
     StartThread(tid, NULL);
 }
-// antes de abrir outro programa: espera a rede ficar parada (no maximo ~1 s)
+// antes de abrir outro programa: espera a rede parar e desliga ela de verdade
+// (reiniciar com a placa de rede ainda mandando dados deixava a tela verde)
+static volatile int net_stop_req;
 static void net_quiet(void) {
-    for (int k = 0; k < 60 && net_state == 2 && net_busy; k++) usleep(16 * 1000);
+    if (net_state == 0 || net_state == 3) return;
+    net_stop_req = 1;
+    for (int k = 0; k < 120 && net_busy; k++) usleep(16 * 1000);
+    ps2ipDeinit();
+    NetManDeinit();
+    net_state = 0;
 }
 #else
 static volatile int upd_req, off_req;
