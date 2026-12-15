@@ -32,7 +32,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "0.6"
+#define VERSION "0.7"
 #define APPDIR "mass0:/APPS/PS2Console/"
 
 // ---------------------------------------------------------------- modulos do IOP
@@ -98,7 +98,7 @@ static void cfg_save(void) {
 static GSGLOBAL *gs;
 static int hd;                 // 1 = 1080i (hires)
 static float CW, CH, SX, SY;   // tamanho da tela "logica" e escala para pixels
-static GSTEXTURE tex_s, tex_l, tex_ico;
+static GSTEXTURE tex_s, tex_l, tex_ico, tex_hg, tex_vg;   // hg/vg: degrades suaves (sem faixas, sem linhas)
 #define RGBA(r, g, b, a) GS_SETREG_RGBAQ((r) >> 1, (g) >> 1, (b) >> 1, (a), 0x00)   // tudo e desenhado com textura: 128 = cor cheia
 
 static void alpha_tex32(GSTEXTURE *t, const unsigned char *alpha, int w, int h, int linear) {
@@ -151,6 +151,13 @@ static void video_init(void) {
     if (hd) { alpha_tex8(&tex_s, fhs_alpha, FHS_W, FHS_H); alpha_tex8(&tex_l, fhl_alpha, FHL_W, FHL_H); }
     else { alpha_tex32(&tex_s, fnt_s_alpha, FNT_S_W, FNT_S_H, 1); alpha_tex32(&tex_l, fnt_l_alpha, FNT_L_W, FNT_L_H, 1); }
     alpha_tex32(&tex_ico, ico_alpha, ICO_W, ICO_H, 1);
+    {   // degrade de 64 passos: esticado com filtro linear fica liso (as faixas sobrepostas faziam linhas na TV)
+        static unsigned char h[64 * 8], v[8 * 64];
+        for (int y = 0; y < 8; y++) for (int x = 0; x < 64; x++) h[y * 64 + x] = (unsigned char)(255 - x * 255 / 63);
+        for (int y = 0; y < 64; y++) for (int x = 0; x < 8; x++) v[y * 8 + x] = (unsigned char)(y * 255 / 63);
+        alpha_tex32(&tex_hg, h, 64, 8, 1);
+        alpha_tex32(&tex_vg, v, 8, 64, 1);
+    }
 }
 
 static void present(void) {
@@ -495,15 +502,14 @@ static void background(void) {
         // capa esticada na largura toda, recortando o alto dela
         float vh = cover.Width * CH / CW; if (vh > cover.Height) vh = cover.Height;
         tex_part(&cover, 0, 0, CW, CH, 0, 0, cover.Width, vh, RGBA(150, 150, 150, 0x80));
-        for (int i = 0; i < 16; i++)       // escurece da esquerda (onde fica o texto) para a direita
-            rect(i * CW * 0.6f / 16, 0, CW * 0.6f / 16 + 1, CH, RGBA(10, 10, 14, 0x78 - i * 6));
+        // escurece da esquerda (onde fica o texto) para a direita, num degrade so
+        tex_part(&tex_hg, 0, 0, CW * 0.7f, CH, 0.5f, 4, 63, 0, RGBA(10, 10, 14, 0x78));
     } else {
-        for (int i = 0; i < 16; i++) {     // sem capa: grafite com luz suave no alto a direita
-            float k = i / 15.0f;
-            rect(CW * (0.4f + 0.6f * k), 0, CW * 0.6f / 15 + 1, CH * 0.6f, RGBA((int)(14 + 16 * k), (int)(14 + 16 * k), (int)(18 + 22 * k), 0x80));
-        }
+        // sem capa: grafite com luz suave no alto a direita (degrade invertido)
+        tex_part(&tex_hg, CW * 0.35f, 0, CW * 0.65f, CH * 0.6f, 63.5f, 4, -63, 0, RGBA(34, 34, 46, 0x80));
     }
-    for (int i = 0; i < 12; i++) rect(0, CH * 0.5f + i * CH * 0.5f / 12, CW, CH * 0.5f / 12 + 1, RGBA(10, 10, 14, 0x10 + i * 0x0a));
+    // base escurecendo para baixo
+    tex_part(&tex_vg, 0, CH * 0.45f, CW, CH * 0.55f, 4, 0.5f, 0, 63, RGBA(10, 10, 14, 0x7C));
 }
 
 static void topbar(void) {
