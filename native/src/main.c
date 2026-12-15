@@ -33,7 +33,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "0.8"
+#define VERSION "0.9"
 #define APPDIR "mass0:/APPS/PS2Console/"
 
 // ---------------------------------------------------------------- modulos do IOP
@@ -407,13 +407,38 @@ static int cover_path(Game *g, char *out, int n) {
     for (int k = 0; k < 5; k++) { snprintf(out, n, fmt[k], g->id); if (file_exists(out)) return 1; }
     return 0;
 }
-static GSTEXTURE cover; static int cover_ok, cover_for = -1; static float cover_fade;
-static void cover_free(void) { img_free(&cover); cover_ok = 0; }
+static GSTEXTURE cover, blur; static int cover_ok, cover_for = -1; static float cover_fade;
+static void cover_free(void) { img_free(&cover); img_free(&blur); cover_ok = 0; }
+// fundo desfocado (como o PS5): a capa reduzida para 24 px de largura e suavizada.
+// Esticada na tela com filtro linear vira um degrade de cores, sem os quadradinhos da capa pequena.
+static void make_blur(void) {
+    int w = cover.Width, h = cover.Height, bw = 24, bh = 24 * h / w; if (bh < 8) bh = 8; if (bh > 48) bh = 48;
+    u8 *src = (u8 *)cover.Mem, *a = malloc(bw * bh * 4), *d = memalign(128, bw * bh * 4);
+    if (!a || !d) { free(a); free(d); return; }
+    for (int y = 0; y < bh; y++) for (int x = 0; x < bw; x++) {
+        int x0 = x * w / bw, x1 = (x + 1) * w / bw, y0 = y * h / bh, y1 = (y + 1) * h / bh, acc[3] = {0, 0, 0}, n = 0;
+        for (int yy = y0; yy < y1; yy++) for (int xx = x0; xx < x1; xx++) { u8 *q = src + (yy * w + xx) * 4; acc[0] += q[0]; acc[1] += q[1]; acc[2] += q[2]; n++; }
+        if (!n) n = 1;
+        u8 *o = a + (y * bw + x) * 4; o[0] = acc[0] / n; o[1] = acc[1] / n; o[2] = acc[2] / n; o[3] = 0x80;
+    }
+    for (int y = 0; y < bh; y++) for (int x = 0; x < bw; x++) {   // mais um desfoque 3x3
+        int acc[3] = {0, 0, 0}, n = 0;
+        for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+            int xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= bw || yy >= bh) continue;
+            u8 *q = a + (yy * bw + xx) * 4; acc[0] += q[0]; acc[1] += q[1]; acc[2] += q[2]; n++;
+        }
+        u8 *o = d + (y * bw + x) * 4; o[0] = acc[0] / n; o[1] = acc[1] / n; o[2] = acc[2] / n; o[3] = 0x80;
+    }
+    free(a);
+    memset(&blur, 0, sizeof blur);
+    blur.Width = bw; blur.Height = bh; blur.PSM = GS_PSM_CT32; blur.Mem = (u32 *)d; blur.Filter = GS_FILTER_LINEAR; blur.Delayed = 1;
+}
 static void cover_load(int i) {
     cover_free(); cover_for = i; cover_fade = 0;
 #ifndef DEMO
     char p[128];
     if (cover_path(&games[i], p, sizeof p)) cover_ok = img_load(p, 256, &cover);
+    if (cover_ok) make_blur();
 #endif
 }
 // uma miniatura por quadro, so quando esta parado (para nao pesar)
@@ -483,6 +508,41 @@ static void relaunch_self(void) {
     net_quiet();
     LoadELFFromFileWithPartitionNoReset(APPDIR "ps2console.elf", NULL, 0, NULL);
 }
+// FreeMcBoot: ligar sem botao caia no navegador. O 1o item (pendrive) falha cedo demais no boot e o
+// FreeMcBoot desiste da lista. Poe primeiro o Athena do memory card (o mesmo do R2, que funciona e
+// pula sozinho para este app) e o pendrive em 2o.
+static void fix_fmcb(void) {
+#ifndef DEMO
+    const char *CNF = "mc0:/SYS-CONF/FREEMCB.CNF", *MASS = "mass:/APPS/PS2Console/ps2console.elf", *MC = "mc?:/PS2CONSOLE/athena.elf";
+    if (!file_exists("mc0:/PS2CONSOLE/athena.elf")) return;
+    static char b[16384], o[16600];
+    int n = read_file(CNF, b, sizeof b);
+    if (n <= 0 || !strstr(b, "CNF_version")) return;
+    int changed = 0, w = 0; char *line = b;
+    while (line && *line) {
+        char *nl = strchr(line, '\n'); if (nl) *nl = 0;
+        char key[32] = ""; sscanf(line, " %31[^ =\r]", key);
+        const char *val = NULL;
+        if (!strcmp(key, "LK_Auto_E1")) val = MC;
+        else if (!strcmp(key, "LK_Auto_E2")) val = MASS;
+        if (val) {
+            char want[160]; snprintf(want, sizeof want, "%s = %s", key, val);
+            char cur[200]; snprintf(cur, sizeof cur, "%s", line); int L = strlen(cur); if (L && cur[L - 1] == '\r') cur[L - 1] = 0;
+            if (strcmp(cur, want)) changed = 1;
+            w += snprintf(o + w, sizeof o - w, "%s\n", want);
+        } else w += snprintf(o + w, sizeof o - w, "%s\n", line);
+        line = nl ? nl + 1 : NULL;
+        if (w >= (int)sizeof o - 200) return;
+    }
+    if (!changed) return;
+    // reler para conferir; se nao gravou certo, volta o original
+    static char orig[16384]; read_file(CNF, orig, sizeof orig);
+    write_file(CNF, o, 0);
+    static char back[16600]; int bn = read_file(CNF, back, sizeof back);
+    if (bn != w || memcmp(back, o, w)) { write_file(CNF, orig, 0); nlog("boot direto: FREEMCB.CNF nao gravou, voltei o anterior"); return; }
+    nlog("boot direto: Athena do memory card em 1o, pendrive em 2o");
+#endif
+}
 static void mark_ok(void) { write_file(APPDIR "native_ok.txt", VERSION "\n", 0); nlog(hd ? "rodando bem (3s) em 1080i" : "rodando bem (3s)"); }
 
 static void play(Game *g) {
@@ -497,7 +557,7 @@ static const char *TABS[] = {"Jogos", "Apps", "Ajustes"};
 #define NTABS 3
 static int tab, sel_g, sel_a, sel_s;
 static float cam, grow;
-static int focus, fbtn, opt_open, opt_sel;   // foco: 0 = fileira de jogos, 1 = botoes (Jogar / ...); menu de opcoes
+static int focus, fbtn, opt_open, opt_sel, tab_fade;   // foco: 0 = fileira de jogos, 1 = botoes (Jogar / ...); menu de opcoes
 static char msg[96]; static int msg_t;
 static void toast(const char *s) { strncpy(msg, s, 95); msg[95] = 0; msg_t = 150; }
 
@@ -506,11 +566,12 @@ static void background(void) {
     rect(0, 0, CW, CH, RGBA(14, 14, 18, 0x80));
     if (tab == 0 && cover_ok && cover_for == sel_g) {
         // capa esticada na largura toda, recortando o alto dela
-        float vh = cover.Width * CH / CW; if (vh > cover.Height) vh = cover.Height;
+        GSTEXTURE *bg = blur.Mem ? &blur : &cover;
+        float vh = bg->Width * CH / CW; if (vh > bg->Height) vh = bg->Height;
         // aparece devagar (fade de ~1/3 de segundo, com freada no fim)
         if (cover_fade < 1) { cover_fade += 1.0f / 20; if (cover_fade > 1) cover_fade = 1; }
         float fa = 1 - (1 - cover_fade) * (1 - cover_fade);
-        tex_part(&cover, 0, 0, CW, CH, 0, 0, cover.Width, vh, RGBA(150, 150, 150, (int)(0x80 * fa)));
+        tex_part(bg, 0, 0, CW, CH, 0.5f, 0.5f, bg->Width - 1, vh - 1, RGBA(170, 170, 170, (int)(0x80 * fa)));
         // escurece da esquerda (onde fica o texto) para a direita, num degrade so
         tex_part(&tex_hg, 0, 0, CW * 0.7f, CH, 0.5f, 4, 63, 0, RGBA(10, 10, 14, 0x78));
     } else {
@@ -628,7 +689,7 @@ static void hints(int kind) {
     float y = CH - 26, x = 48;
     if (kind == 0 && opt_open) { x = btn(x, y, B_CROSS, "Escolher"); x = btn(x, y, B_CIRCLE, "Fechar"); return; }
     x = btn(x, y, B_CROSS, kind == 0 ? (focus == 1 && fbtn == 1 ? "Opcoes" : "Jogar") : (kind == 1 ? "Abrir" : "Escolher"));
-    if (kind == 0) x = btn(x, y, B_TRI, "Opcoes");
+    if (kind == 0 && !(focus == 1 && fbtn == 1)) x = btn(x, y, B_TRI, "Opcoes");
     if (kind == 0 && focus == 1) x = btn(x, y, B_CIRCLE, "Voltar");
     x = shoulder(x, y, "L1"); x = shoulder(x, y, "R1");
     text(x + 2, y - line_h(0) / 2, "Abas", 0, RGBA(235, 240, 255, 0x80));
@@ -655,6 +716,7 @@ static void frame(void) {
         pill(CW / 2 - w / 2, CH - 92, w, 38, RGBA(50, 50, 58, 0x80));
         text_c(CW / 2, CH - 92 + 19 - line_h(0) / 2, msg, 0, RGBA(255, 255, 255, 0x80));
     }
+    if (tab_fade > 0) { rect(0, 52, CW, CH - 52, RGBA(14, 14, 18, tab_fade * 10)); tab_fade--; }   // troca de aba suave
     overlays();
 }
 
@@ -724,8 +786,8 @@ static void set_video(int v) {
 }
 
 static void input(u32 p) {
-    if (p & PAD_R1) { tab = (tab + 1) % NTABS; opt_open = 0; return; }
-    if (p & PAD_L1) { tab = (tab + NTABS - 1) % NTABS; opt_open = 0; return; }
+    if (p & PAD_R1) { tab = (tab + 1) % NTABS; opt_open = 0; tab_fade = 12; return; }
+    if (p & PAD_L1) { tab = (tab + NTABS - 1) % NTABS; opt_open = 0; tab_fade = 12; return; }
     if (tab == 0 && ngames && opt_open) {
         if (p & PAD_DOWN) opt_sel = (opt_sel + 1) % NOPT;
         if (p & PAD_UP) opt_sel = (opt_sel + NOPT - 1) % NOPT;
@@ -885,7 +947,7 @@ int main(void) {
         present();
         t++;
 #ifndef DEMO
-        if (t == 180) mark_ok();
+        if (t == 180) { mark_ok(); fix_fmcb(); }
 #endif
     }
     return 0;

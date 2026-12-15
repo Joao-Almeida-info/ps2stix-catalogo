@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "8.4";
+const VERSION = "8.5";
 // Modo isolado: a abertura normal nao usa internet (o iniciador nem liga a rede). A internet so
 // e usada quando a pessoa aperta Ajustes > Conectar e atualizar, que reabre com a rede ligada.
 // (Versao velha do iniciador nao define BOOT_ONLINE: ai continua como antes, conectado.)
@@ -1653,8 +1653,9 @@ function directBoot() {
     const r2 = get("LK_R2_E1");
     const fallback = (r2 && r2 !== "OSDSYS" && r2.indexOf("PS2CONSOLE") < 0) ? r2 : "OSDSYS";
     log("info", "boot direto: antes", { auto1: get("LK_Auto_E1"), auto2: get("LK_Auto_E2"), auto3: get("LK_Auto_E3"), r2: r2, livreKB: free, nativoNoCard: onMc, athenaNoCard: fileSize(MC_DIR + "athena.elf"), cnfNoCard2: fileSize("mc1:/SYS-CONF/FREEMCB.CNF"), cnfExtra: lines.filter(x => /^(pad_delay|hacked_OSDSYS|Debug_|LK_Auto|CNF_version|Skip)/i.test(x)).join(" | ") });
-    const want = [["LK_Auto_E1", onMc ? "mc?:/PS2CONSOLE/ps2console.elf" : NATIVE_FMCB],
-                  ["LK_Auto_E2", onMc ? NATIVE_FMCB : MC_ELF],
+    // o pendrive em 1o falhava no boot (caia no navegador): o Athena do card vai na frente
+    const want = [["LK_Auto_E1", onMc ? "mc?:/PS2CONSOLE/ps2console.elf" : MC_ELF],
+                  ["LK_Auto_E2", NATIVE_FMCB],
                   ["LK_Auto_E3", fallback],
                   ["LK_R1_E1", MC_ELF]];
     if (want.every(([k, v]) => get(k) === v)) return;   // ja esta
