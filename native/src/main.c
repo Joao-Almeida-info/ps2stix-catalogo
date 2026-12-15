@@ -464,6 +464,7 @@ static void clock_read(void) {
     int h = bcd(c.hour), m = bcd(c.minute);
     { static int logged; if (!logged) { char lm[64]; snprintf(lm, sizeof lm, "relogio do PS2 %02d:%02d dia %d", h, m, bcd(c.day)); nlog(lm); logged = 1; } }
     // mesma conta do Athena: time() da libcglue + diferenca medida pela internet (clock_offset.txt)
+    if (net_clock_ok) { long u = (long)time(NULL) + net_clock_off - 3 * 3600; clock_min = (int)(((u / 60) % 1440 + 1440) % 1440); return; }   // hora exata da internet
     long t = (long)((time(NULL) / 60) % 1440);
     char b[32]; int off;
     if (read_file(APPDIR "clock_offset.txt", b, sizeof b) > 0 && sscanf(b, "%d", &off) == 1) t += off - 180;   // horario de Brasilia
@@ -934,7 +935,7 @@ int main(void) {
         if (press) input(press);
         if (tab == 0 && ngames && cover_for != sel_g && hold == 0 && grow > 0.9f) cover_load(sel_g);
         else if (hold == 0 && t > 30 && (t & 1)) thumbs_tick();
-        if (++clock_frame % 1800 == 0) clock_read();
+        if (++clock_frame % 120 == 0) clock_read();
         if (upd_state == 2) install_update();
         if (logs_sent == 1) { logs_sent = 2; write_file(APPDIR "pending_logs.txt", "", 0); }
         {   // "jogar <nome>" pelo controle remoto

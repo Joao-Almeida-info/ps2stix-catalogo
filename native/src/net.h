@@ -28,6 +28,17 @@ static char rmsg[240]; static volatile int rmsg_seq;      // mensagem remota par
 static char ctl_play[96]; static volatile int ctl_play_seq; // "jogar <nome>" para a thread principal
 static char *logs_buf; static int logs_len; static volatile int logs_sent;
 static char st_line[200];                  // resumo do estado para o comando "status"
+static volatile long net_clock_off; static volatile int net_clock_ok;   // segundos: hora da internet - time() do PS2
+static long days_civil(int y, int m, int d) { y -= m <= 2; long era = (y >= 0 ? y : y - 399) / 400; long yoe = y - era * 400;
+    long doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1; long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy; return era * 146097 + doe - 719468; }
+static void take_date(const char *h) {   // cabecalho "date: Mon, 15 Dec 2026 02:03:04 gmt" (ja em minusculas)
+    const char *p = strstr(h, "\r\ndate: "); if (!p) return;
+    int d, y, H, M, S; char mon[4];
+    if (sscanf(p + 8, "%*[^,], %d %3s %d %d:%d:%d", &d, mon, &y, &H, &M, &S) != 6) return;
+    const char *ms = "janfebmaraprmayjunjulaugsepoctnovdec"; const char *f = strstr(ms, mon); if (!f) return;
+    long t = days_civil(y, (f - ms) / 3 + 1, d) * 86400L + H * 3600 + M * 60 + S;
+    net_clock_off = t - (long)time(NULL); net_clock_ok = 1;
+}
 
 // ---------------------------------------------------------------- HTTP simples (HTTP/1.0, sem TLS)
 static int tcp_open(const char *host) {
@@ -81,6 +92,7 @@ static int http(const char *host, const char *path, const char *body, int blen, 
     char h[2048]; int hl = hdr_end < (int)sizeof h - 1 ? hdr_end : (int)sizeof h - 1;
     for (int i = 0; i < hl; i++) h[i] = tolower((unsigned char)b[i]);
     h[hl] = 0;
+    take_date(h);
     if ((code == 301 || code == 302 || code == 307) && !body) {
         static int depth;
         char *l = strstr(h, "\r\nlocation: http://");
@@ -326,7 +338,8 @@ static void net_quiet(void) {
     for (int k = 0; k < 60 && net_state == 2 && net_busy; k++) usleep(16 * 1000);
 }
 #else
-static volatile int net_state, upd_state, upd_prog, upd_total, rmsg_seq, ctl_play_seq, logs_sent;
+static volatile int net_state, upd_state, upd_prog, upd_total, rmsg_seq, ctl_play_seq, logs_sent, net_clock_ok;
+static volatile long net_clock_off;
 static char upd_ver[16], rmsg[240], ctl_play[96], net_ip[20], st_line[200];
 static char *upd_buf; static int upd_len;
 static void net_start(void) {}
