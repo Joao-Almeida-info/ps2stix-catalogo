@@ -174,6 +174,22 @@ static void tex_part(GSTEXTURE *t, float x, float y, float w, float h, float u, 
     gsKit_TexManager_bind(gs, t);
     gsKit_prim_sprite_texture(gs, t, x * SX, y * SY, u, v, (x + w) * SX, (y + h) * SY, u + uw, v + vh, 2, c);
 }
+// imagem recortada com cantos arredondados de verdade: um leque de triangulos (sem pontas saindo)
+static void tex_rrect(GSTEXTURE *t, float x, float y, float w, float h, float r, float u0, float v0, float uw, float vh, u64 c) {
+    float px[32], py[32]; int n = 0;
+    const float cx[4] = {x + w - r, x + r, x + r, x + w - r}, cy[4] = {y + r, y + r, y + h - r, y + h - r};
+    for (int k = 0; k < 4; k++) for (int j = 0; j <= 6; j++) {
+        float a = (k * 90 + j * 15) * 0.0174533f;
+        px[n] = cx[k] + cosf(a) * r; py[n] = cy[k] - sinf(a) * r; n++;
+    }
+    gsKit_TexManager_bind(gs, t);
+    float mx = x + w / 2, my = y + h / 2, mu = u0 + uw / 2, mv = v0 + vh / 2;
+    for (int i = 0; i < n; i++) {
+        int j = (i + 1) % n;
+        float ui = u0 + (px[i] - x) / w * uw, vi = v0 + (py[i] - y) / h * vh, uj = u0 + (px[j] - x) / w * uw, vj = v0 + (py[j] - y) / h * vh;
+        gsKit_prim_triangle_texture(gs, t, mx * SX, my * SY, mu, mv, px[i] * SX, py[i] * SY, ui, vi, px[j] * SX, py[j] * SY, uj, vj, 2, c);
+    }
+}
 // retangulo: usa o miolo (opaco) do circulo do atlas, assim tudo passa pelo mesmo caminho de cor
 static void rect(float x, float y, float w, float h, u64 c) { tex_part(&tex_ico, x, y, w, h, 60, 60, 8, 8, c); }
 // circulo perfeito (com borda suave) a partir do circulo de 128 do atlas
@@ -622,9 +638,11 @@ static void draw_games(void) {
         if (on) rrect(x - 3, y - 3, s + 6, s + 6, 17, focus == 0 ? RGBA(255, 255, 255, 0x80) : RGBA(120, 120, 130, 0x80));
         GSTEXTURE *ct = (on && cover_ok && cover_for == i) ? &cover : (g->thumbState == 1 ? &g->thumb : NULL);
         if (ct) {
-            float side = ct->Width < ct->Height ? ct->Width : ct->Height;   // quadrado do alto da capa
-            rrect(x, y, s, s, 14, RGBA(0, 0, 0, 0x80));
-            tex_part(ct, x + 3, y + 3, s - 6, s - 6, 0, 0, side, side, RGBA(255, 255, 255, 0x80));
+            // quadrado da capa sem a faixa "PlayStation 2" do alto, com os cantos redondos
+            float side = ct->Width < ct->Height ? ct->Width : ct->Height;
+            float v0 = ct->Height - side; if (v0 > ct->Height * 0.12f) v0 = ct->Height * 0.12f;
+            float u0 = (ct->Width - side) / 2;
+            tex_rrect(ct, x, y, s, s, 14, u0, v0, side, side, RGBA(255, 255, 255, 0x80));
         } else {
             rrect(x, y, s, s, 14, RGBA(g->r, g->g, g->b, 0x80));
             text_c(x + s / 2, y + s / 2 - line_h(on) / 2, g->ini, on, RGBA(255, 255, 255, 0x80));
