@@ -582,25 +582,29 @@ static int focus, fbtn, opt_open, opt_sel, tab_fade, tab_dir;   // foco: 0 = fil
 static char msg[96]; static int msg_t;
 static void toast(const char *s) { strncpy(msg, s, 95); msg[95] = 0; msg_t = 150; }
 
+// Fundo: o 1080i do PS2 so tem 16 bits de cor, entao degrades escuros viravam blocos.
+// Agora so cores chapadas: capa + veu escuro uniforme, ou (Apps/Ajustes) um azul escuro com
+// "bolhas" de luz grandes e translucidas andando devagar, como a tela inicial do PS5.
 static void background(void) {
-    // azul escuro, mais claro a direita (onde fica a arte), base quase preta
-    rect(0, 0, CW, CH, RGBA(14, 14, 18, 0x80));
+    static unsigned bt; bt++;
+    rect(0, 0, CW, CH, RGBA(8, 12, 30, 0x80));
     if (tab == 0 && cover_ok && cover_for == sel_g) {
-        // capa esticada na largura toda, recortando o alto dela
-        GSTEXTURE *bg = &cover;   // 0.9.2: sem desfoque (ficou borrado demais)
+        GSTEXTURE *bg = &cover;
         float vh = bg->Width * CH / CW; if (vh > bg->Height) vh = bg->Height;
-        // aparece devagar (fade de ~1/3 de segundo, com freada no fim)
         if (cover_fade < 1) { cover_fade += 1.0f / 20; if (cover_fade > 1) cover_fade = 1; }
         float fa = 1 - (1 - cover_fade) * (1 - cover_fade);
         tex_part(bg, 0, 0, CW, CH, 0.5f, 0.5f, bg->Width - 1, vh - 1, RGBA(170, 170, 170, (int)(0x80 * fa)));
-        // escurece da esquerda (onde fica o texto) para a direita, num degrade so
-        tex_part(&tex_hg, 0, 0, CW * 0.7f, CH, 0.5f, 4, 63, 0, RGBA(10, 10, 14, 0x78));
-    } else {
-        // sem capa: grafite com luz suave no alto a direita (degrade invertido)
-        tex_part(&tex_hg, CW * 0.35f, 0, CW * 0.65f, CH * 0.6f, 63.5f, 4, -63, 0, RGBA(34, 34, 46, 0x80));
+        rect(0, 0, CW, CH, RGBA(6, 8, 20, 0x58));   // veu uniforme: o texto le bem e nao forma faixas
+        return;
     }
-    // base escurecendo para baixo
-    tex_part(&tex_vg, 0, CH * 0.45f, CW, CH * 0.55f, 4, 0.5f, 0, 63, RGBA(10, 10, 14, 0x7C));
+    static const float B[4][6] = {   // x, y, raio, r, g, b
+        {0.82f, 0.18f, 230, 40, 90, 220}, {0.62f, 0.78f, 260, 70, 40, 190}, {0.12f, 0.95f, 200, 20, 110, 200}, {0.95f, 0.70f, 150, 110, 60, 230}};
+    for (int i = 0; i < 4; i++) {
+        float t = bt * 0.004f + i * 1.7f;
+        float x = CW * B[i][0] + sinf(t) * 30, y = CH * B[i][1] + cosf(t * 0.8f) * 20;
+        circle(x, y, B[i][2], RGBA((int)B[i][3], (int)B[i][4], (int)B[i][5], 0x1C));
+        circle(x, y, B[i][2] * 0.6f, RGBA((int)B[i][3], (int)B[i][4], (int)B[i][5], 0x14));
+    }
 }
 
 static void topbar(void) {
