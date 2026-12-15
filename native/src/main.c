@@ -35,7 +35,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "1.1"
+#define VERSION "1.2"
 #define APPDIR "mass0:/APPS/PS2Console/"
 
 // ---------------------------------------------------------------- modulos do IOP
@@ -721,13 +721,20 @@ static void rr_point(float x, float y, float w, float h, float r, float d, float
 }
 // brilho que corre em volta da capa (como no PS5): uma "cauda" de pontinhos claros
 static void glow_ring(float x, float y, float s, float r) {
-    float P = 4 * (s - 2 * r) + 6.2832f * r, head = fmodf(anim_t * 2.2f, P);
-    for (int k = 0; k < 18; k++) {
-        float px, py; rr_point(x, y, s, s, r, head - k * 3.2f, &px, &py);
-        int al = 0x80 - k * 7; if (al < 8) al = 8;
-        circle(px, py, 3.4f - k * 0.12f, RGBA(170, 210, 255, al));
+    // faixa de luz continua correndo pela borda: ponta forte, cauda apagando, halo em volta
+    float P = 4 * (s - 2 * r) + 6.2832f * r, head = fmodf(anim_t * 1.6f, P), L = P * 0.30f;
+    for (float d = 0; d < L; d += 4.0f) {         // halo largo e fraco
+        float px, py; rr_point(x, y, s, s, r, head - d, &px, &py);
+        float k = 1 - d / L;
+        circle(px, py, 7 + 3 * k, RGBA(120, 180, 255, (int)(0x18 * k)));
+    }
+    for (float d = 0; d < L; d += 1.3f) {         // linha de luz
+        float px, py; rr_point(x, y, s, s, r, head - d, &px, &py);
+        float k = 1 - d / L;
+        circle(px, py, 1.6f + 1.4f * k, RGBA(200 + (int)(55 * k), 230 + (int)(25 * k), 255, (int)(0x80 * k * k) + 6));
     }
 }
+
 static const char *OPT[] = {"Jogar", "Abrir no OPL", "Recarregar jogos e capas", "Fechar"};
 #define NOPT 4
 static void overlays(void);
@@ -827,6 +834,9 @@ static void draw_list(const char **labels, int n, int sel) {
 static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2"};
 #define NSET 9
 static int info_open, offl = -1;
+static int cc_open, cc_sel; static float cc_k;   // central de controle
+static const char *CC[] = {"Jogos", "Imagem", "Atualizar", "Reiniciar", "Desligar"};
+#define NCC 5
 
 static void hints_(int kind);
 static void hints(int kind) { TS = 0.78f; hints_(kind); TS = 1; }   // dicas menores, como no PS5
@@ -837,6 +847,8 @@ static void hints_(int kind) {
     if (kind == 0 && !(focus == 1 && fbtn == 1)) x = btn(x, y, B_TRI, "Opcoes");
     if (kind == 0 && focus == 1) x = btn(x, y, B_CIRCLE, "Voltar");
     x = shoulder(x, y, "L1"); x = shoulder(x, y, "R1");
+    text(x + 2, y - line_h(0) / 2, "Abas", 0, RGBA(235, 240, 255, 0x80)); x += text_w("Abas", 0) + 26;
+    x = shoulder(x, y, "SEL"); text(x + 2, y - line_h(0) / 2, "Central", 0, RGBA(235, 240, 255, 0x80)); return;
     text(x + 2, y - line_h(0) / 2, "Abas", 0, RGBA(235, 240, 255, 0x80));
 }
 
@@ -881,6 +893,7 @@ static void frame(void) {
     }
     if (tab_fade > 0) { DX = 0; rect(0, 52, CW, CH - 52, RGBA(14, 14, 18, tab_fade * 8)); tab_fade--; }   // troca de aba suave
     DX = 0;
+    control_center();
     overlays();
     if (intro_fade > 0) { rect(0, 0, CW, CH, RGBA(8, 12, 30, intro_fade * 5)); intro_fade--; }
 }
@@ -951,6 +964,38 @@ static void overlays(void) {
     }
 }
 
+static void control_center(void) {
+    cc_k += ((cc_open ? 1.0f : 0.0f) - cc_k) * 0.3f;
+    if (cc_k < 0.02f) return;
+    float k = cc_k, off = (1 - k) * 160;
+    rect(0, 0, CW, CH, RGBA(0, 0, 0, (int)(0x50 * k)));
+    // cartoes
+    float cw = 230, chh = 110, y = CH - 240 + off, x0 = 48;
+    char a[3][64], b[3][64];
+    snprintf(a[0], 64, "Jogo"); snprintf(b[0], 64, "%s", ngames ? games[sel_g].title : "Nenhum");
+    snprintf(a[1], 64, "Internet"); snprintf(b[1], 64, "%s", net_state == 2 ? net_ip : (net_state == 1 ? "Conectando" : "Desligada"));
+    char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+    snprintf(a[2], 64, "PS2 Console %s", VERSION); snprintf(b[2], 64, "%s", hc);
+    for (int i = 0; i < 3; i++) {
+        float x = x0 + i * (cw + 14);
+        rrect(x, y, cw, chh, 16, RGBA(40, 40, 52, 0x80));
+        text(x + 16, y + 14, a[i], 0, RGBA(154, 166, 200, 0x80));
+        char t[64]; fit(t, b[i], cw - 32, 1); TS = 0.85f; text(x + 16, y + 20 + line_h(0), t, 1, RGBA(255, 255, 255, 0x80)); TS = 1;
+    }
+    // barra de icones
+    float by = CH - 110 + off;
+    rrect(36, by, CW - 72, 74, 20, RGBA(28, 28, 36, 0x80));
+    for (int i = 0; i < NCC; i++) {
+        float cx = 48 + 50 + i * 120, cy = by + 30;
+        int on = i == cc_sel;
+        if (on) circle(cx, cy, 24, RGBA(255, 255, 255, 0x80));
+        circle(cx, cy, 21, on ? RGBA(255, 255, 255, 0x80) : RGBA(60, 60, 72, 0x80));
+        char ini[2] = {CC[i][0], 0};
+        text_c(cx, cy - line_h(0) / 2, ini, 0, on ? RGBA(16, 24, 40, 0x80) : RGBA(255, 255, 255, 0x80));
+        TS = 0.7f; text_c(cx, cy + 24, CC[i], 0, RGBA(200, 208, 230, 0x80)); TS = 1;
+    }
+}
+
 static void set_video(int v) {
     cfg_prev = hd; cfg_video = v; cfg_pending = 1; cfg_save();
     nlog(v ? "trocando para 1080i" : "trocando para 480i");
@@ -958,6 +1003,21 @@ static void set_video(int v) {
 }
 
 static void input(u32 p) {
+    if (p & PAD_SELECT) { cc_open = !cc_open; cc_sel = 0; opt_open = 0; return; }
+    if (cc_open) {
+        if (p & PAD_RIGHT) cc_sel = (cc_sel + 1) % NCC;
+        if (p & PAD_LEFT) cc_sel = (cc_sel + NCC - 1) % NCC;
+        if (p & (PAD_CIRCLE | PAD_TRIANGLE)) cc_open = 0;
+        if (p & PAD_CROSS) {
+            cc_open = 0;
+            if (cc_sel == 0) { tab = 0; tab_fade = 14; tab_dir = -1; }
+            if (cc_sel == 1) set_video(!hd);
+            if (cc_sel == 2) { upd_req = 1; toast(net_state == 2 ? "Procurando atualizacao..." : "Sem internet agora"); }
+            if (cc_sel == 3) relaunch_self();
+            if (cc_sel == 4) { busy("Desligando..."); net_quiet(); poweroffShutdown(); }
+        }
+        return;
+    }
     if (p & PAD_R1) { tab = (tab + 1) % NTABS; opt_open = 0; tab_fade = 14; tab_dir = 1; return; }
     if (p & PAD_L1) { tab = (tab + NTABS - 1) % NTABS; opt_open = 0; tab_fade = 14; tab_dir = -1; return; }
     if (tab == 0 && ngames && opt_open) {
