@@ -28,6 +28,9 @@ static char rmsg[240]; static volatile int rmsg_seq;      // mensagem remota par
 static char ctl_play[96]; static volatile int ctl_play_seq; // "jogar <nome>" para a thread principal
 static char *logs_buf; static int logs_len; static volatile int logs_sent;
 static char st_line[200];                  // resumo do estado para o comando "status"
+// "ls <pasta>" / "ver <arquivo>" pelo controle remoto: a rede pede, a thread principal le (fileXio), a rede envia
+static char fs_req[200]; static volatile int fs_req_seq;
+static char fs_out[3200]; static volatile int fs_out_ready;
 static volatile long net_clock_off; static volatile int net_clock_ok;   // segundos: hora da internet - time() do PS2
 static long days_civil(int y, int m, int d) { y -= m <= 2; long era = (y >= 0 ? y : y - 399) / 400; long yoe = y - era * 400;
     long doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1; long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy; return era * 146097 + doe - 719468; }
@@ -263,6 +266,8 @@ static void ctl_poll(void) {
                 post_log("status", d);
             } else if (!strcmp(low, "atualizar") || !strcmp(low, "update")) {
                 if (upd_state == 0 || upd_state == 3) { upd_state = 0; check_update(); }
+            } else if (!strncmp(low, "ls ", 3) || !strncmp(low, "ver ", 4)) {
+                snprintf(fs_req, sizeof fs_req, "%s", m); fs_req_seq++;
             } else if (!strncmp(low, "jogar ", 6)) {
                 snprintf(ctl_play, sizeof ctl_play, "%s", low + 6); ctl_play_seq++;
             } else { snprintf(rmsg, sizeof rmsg, "%s", m); rmsg_seq++; }   // texto solto: mostra na tela
@@ -322,6 +327,12 @@ static void net_thread(void *arg) {
     // 3) controle remoto a cada ~15 s
     for (;;) {
         ctl_poll();
+        for (int k = 0; k < 20 && fs_req_seq && !fs_out_ready; k++) usleep(100 * 1000);   // da tempo da tela ler
+        if (fs_out_ready) {
+            char *d = malloc(7000);
+            if (d) { char e[6600]; json_esc(e, sizeof e, fs_out); snprintf(d, 7000, "{\"pedido\":\"%s\",\"saida\":\"%s\"}", "", e); post_log(fs_req, d); free(d); }
+            fs_out_ready = 0;
+        }
         net_busy = 0;
         usleep(15 * 1000 * 1000);
         net_busy = 1;
@@ -366,7 +377,8 @@ static void net_quiet(void) {
     for (int k = 0; k < 60 && net_state == 2 && net_busy; k++) usleep(16 * 1000);
 }
 #else
-static volatile int net_state, upd_state, upd_prog, upd_total, rmsg_seq, ctl_play_seq, logs_sent, net_clock_ok;
+static volatile int net_state, upd_state, upd_prog, upd_total, rmsg_seq, ctl_play_seq, logs_sent, net_clock_ok, fs_req_seq, fs_out_ready;
+static char fs_req[200], fs_out[3200];
 static volatile long net_clock_off;
 static char upd_ver[16], rmsg[240], ctl_play[96], net_ip[20], st_line[200];
 static char *upd_buf; static int upd_len;

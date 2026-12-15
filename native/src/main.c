@@ -24,6 +24,7 @@
 #include <ctype.h>
 #include <unistd.h>
 #include <math.h>
+#include <strings.h>
 
 extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char *partition, int argc, char *argv[]);
 
@@ -33,7 +34,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "0.9.3"
+#define VERSION "0.9.4"
 #define APPDIR "mass0:/APPS/PS2Console/"
 
 // ---------------------------------------------------------------- modulos do IOP
@@ -881,6 +882,24 @@ static void input(u32 p) {
     }
 }
 
+// "ls <pasta>": nomes e tamanhos; "ver <arquivo>": ate 3 KB do texto
+static void fs_run(void) {
+    char path[200]; const char *sp = strchr(fs_req, ' '); snprintf(path, sizeof path, "%s", sp ? sp + 1 : "");
+    int n = 0; fs_out[0] = 0;
+    if (!strncasecmp(fs_req, "ls", 2)) {
+        int fd = fileXioDopen(path);
+        if (fd < 0) snprintf(fs_out, sizeof fs_out, "nao abriu (%d)", fd);
+        else { iox_dirent_t e;
+            while (fileXioDread(fd, &e) > 0 && n < (int)sizeof fs_out - 80)
+                n += snprintf(fs_out + n, sizeof fs_out - n, "%s%s %u | ", e.name, (e.stat.mode & FIO_S_IFDIR) ? "/" : "", e.stat.size);
+            fileXioDclose(fd); }
+    } else {
+        int r = read_file(path, fs_out, sizeof fs_out);
+        if (r < 0) snprintf(fs_out, sizeof fs_out, "nao abriu");
+    }
+    fs_out_ready = 1;
+}
+
 // grava o nativo novo que a rede baixou (so a thread principal mexe em arquivo)
 static int write_all(const char *p, const char *b, int n) {
     int fd = fileXioOpen(p, 0x0002 | 0x0200 | 0x0400);
@@ -978,6 +997,9 @@ int main(void) {
         else if (hold == 0 && t > 30 && (t & 1)) thumbs_tick();
         if (++clock_frame % 120 == 0) clock_read();
         if (upd_state == 2) install_update();
+        {   // pedido remoto de pasta/arquivo
+            static int seen; if (fs_req_seq != seen && !fs_out_ready) { seen = fs_req_seq; fs_run(); }
+        }
         if (logs_sent == 1) { logs_sent = 2; write_file(APPDIR "pending_logs.txt", "", 0); }
         {   // "jogar <nome>" pelo controle remoto
             static int seen; if (ctl_play_seq != seen) { seen = ctl_play_seq;
