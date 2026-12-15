@@ -52,6 +52,10 @@ src/main.c:403:9: warning: this 'if' clause does not guard... [-Wmisleading-inde
 src/main.c:403:35: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
   403 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
       |                                   ^~
+src/main.c: At top level:
+src/main.c:435:13: warning: 'make_blur' defined but not used [-Wunused-function]
+  435 | static void make_blur(void) {
+      |             ^~~~~~~~~
 src/main.c: In function 'scan_apps':
 src/main.c:337:57: warning: '%s' directive output may be truncated writing up to 255 bytes into a region of size 148 [-Wformat-truncation=]
   337 |         char d[160]; snprintf(d, sizeof d, "mass0:/APPS/%s/", e.name);
@@ -83,23 +87,23 @@ src/main.c:320:9: note: 'snprintf' output 1 or more bytes (assuming 164) into a 
   320 |         snprintf(g->file, sizeof g->file, "%s%s", path, e.name);
       |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'topbar':
-src/main.c:622:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
-  622 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+src/main.c:625:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+  625 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                                               ^
-src/main.c:622:42: note: directive argument in the range [0, 59]
-  622 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+src/main.c:625:42: note: directive argument in the range [0, 59]
+  625 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                                          ^~~~~~~~~~~
-src/main.c:622:20: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
-  622 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+src/main.c:625:20: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+  625 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'main':
-src/main.c:552:55: warning: '%s' directive output may be truncated writing up to 16383 bytes into a region of size 200 [-Wformat-truncation=]
-  552 |             char cur[200]; snprintf(cur, sizeof cur, "%s", line); int L = strlen(cur); if (L && cur[L - 1] == '\r') cur[L - 1] = 0;
+src/main.c:551:55: warning: '%s' directive output may be truncated writing up to 16383 bytes into a region of size 200 [-Wformat-truncation=]
+  551 |             char cur[200]; snprintf(cur, sizeof cur, "%s", line); int L = strlen(cur); if (L && cur[L - 1] == '\r') cur[L - 1] = 0;
       |                                                       ^~
 In function 'fix_fmcb',
-    inlined from 'main' at src/main.c:989:36:
-src/main.c:552:28: note: 'snprintf' output between 1 and 16384 bytes into a destination of size 200
-  552 |             char cur[200]; snprintf(cur, sizeof cur, "%s", line); int L = strlen(cur); if (L && cur[L - 1] == '\r') cur[L - 1] = 0;
+    inlined from 'main' at src/main.c:992:36:
+src/main.c:551:28: note: 'snprintf' output between 1 and 16384 bytes into a destination of size 200
+  551 |             char cur[200]; snprintf(cur, sizeof cur, "%s", line); int L = strlen(cur); if (L && cur[L - 1] == '\r') cur[L - 1] = 0;
       |                            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 mips64r5900el-ps2-elf-gcc -D_EE -G0 -O2 -Wall -gdwarf-2 -gz -O2 -Wall -I/usr/local/ps2dev/ps2sdk/ee/include -I/usr/local/ps2dev/ps2sdk/common/include -I. -I/usr/local/ps2dev/gsKit/include -I/usr/local/ps2dev/ps2sdk/ports/include -Isrc -c irx.c -o irx.o
 mips64r5900el-ps2-elf-gcc -T/usr/local/ps2dev/ps2sdk/ee/startup/linkfile -O2 -o ps2console.elf src/main.o irx.o -L/usr/local/ps2dev/ps2sdk/ee/lib -Wl,-zmax-page-size=128 -L/usr/local/ps2dev/gsKit/lib -L/usr/local/ps2dev/ps2sdk/ports/lib -s  -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lpatches -lelf-loader -lnetman -lps2ip -lm -lc
