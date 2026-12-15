@@ -1188,6 +1188,7 @@ int main(void) {
         else if (hold == 0 && t > 30 && (t & 1)) thumbs_tick();
         if (++clock_frame % 120 == 0) clock_read();
         if (upd_state == 2) install_update();
+        if (off_req && upd_state != 1) { busy("Desligando..."); net_quiet(); poweroffShutdown(); }
         if (pk_state == 1) pk_write();
         { static int was; if (inst_state == 2 && was != 2) { scan_all(); toast("Instalador do FreeMcBoot pronto em Apps"); } was = inst_state; }
         {   // pedido remoto de pasta/arquivo

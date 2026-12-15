@@ -27,6 +27,7 @@ static char *upd_buf; static int upd_len;
 static char rmsg[240]; static volatile int rmsg_seq;      // mensagem remota para a tela
 static char ctl_play[96]; static volatile int ctl_play_seq; // "jogar <nome>" para a thread principal
 static char *logs_buf; static int logs_len; static volatile int logs_sent;
+static volatile int off_req;               // "desligar" pelo controle remoto
 static volatile int upd_req;               // "Procurar atualizacao agora" (Ajustes)
 static char st_line[200];                  // resumo do estado para o comando "status"
 // "ls <pasta>" / "ver <arquivo>" pelo controle remoto: a rede pede, a thread principal le (fileXio), a rede envia
@@ -314,6 +315,8 @@ static void ctl_poll(void) {
                 if (upd_state == 0 || upd_state == 3) { upd_state = 0; check_update(); }
             } else if (!strncmp(low, "ls ", 3) || !strncmp(low, "ver ", 4) || !strncmp(low, "str ", 4)) {
                 snprintf(fs_req, sizeof fs_req, "%s", m); fs_req_seq++;
+            } else if (!strcmp(low, "desligar")) {
+                post_log("desligando pelo controle remoto", NULL); off_req = 1;
             } else if (!strcmp(low, "baixar fmcb")) {
                 install_pkg("fmcb", "mass0:/APPS/FMCB/");
             } else if (!strncmp(low, "jogar ", 6)) {
@@ -426,7 +429,7 @@ static void net_quiet(void) {
     for (int k = 0; k < 60 && net_state == 2 && net_busy; k++) usleep(16 * 1000);
 }
 #else
-static volatile int upd_req;
+static volatile int upd_req, off_req;
 static volatile int net_state, upd_state, upd_prog, upd_total, rmsg_seq, ctl_play_seq, logs_sent, net_clock_ok, fs_req_seq, fs_out_ready, pk_state, inst_state, inst_k, inst_n;
 static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len;
 static char fs_req[200], fs_out[1700];
