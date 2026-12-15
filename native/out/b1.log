@@ -52,21 +52,17 @@ src/main.c:429:9: warning: this 'if' clause does not guard... [-Wmisleading-inde
 src/main.c:429:35: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
   429 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
       |                                   ^~
-src/main.c: At top level:
-src/main.c:793:1: error: expected identifier or '(' before '}' token
-  793 | }
-      | ^
 src/main.c: In function 'main':
-src/main.c:1078:29: error: implicit declaration of function 'install_update'; did you mean 'install_pkg'? [-Wimplicit-function-declaration]
- 1078 |         if (upd_state == 2) install_update();
+src/main.c:1077:29: error: implicit declaration of function 'install_update'; did you mean 'install_pkg'? [-Wimplicit-function-declaration]
+ 1077 |         if (upd_state == 2) install_update();
       |                             ^~~~~~~~~~~~~~
       |                             install_pkg
-src/main.c:1079:28: error: implicit declaration of function 'pk_write'; did you mean 'pwrite'? [-Wimplicit-function-declaration]
- 1079 |         if (pk_state == 1) pk_write();
+src/main.c:1078:28: error: implicit declaration of function 'pk_write'; did you mean 'pwrite'? [-Wimplicit-function-declaration]
+ 1078 |         if (pk_state == 1) pk_write();
       |                            ^~~~~~~~
       |                            pwrite
-src/main.c:1082:92: error: implicit declaration of function 'fs_run' [-Wimplicit-function-declaration]
- 1082 |             static int seen; if (fs_req_seq != seen && !fs_out_ready) { seen = fs_req_seq; fs_run(); }
+src/main.c:1081:92: error: implicit declaration of function 'fs_run' [-Wimplicit-function-declaration]
+ 1081 |             static int seen; if (fs_req_seq != seen && !fs_out_ready) { seen = fs_req_seq; fs_run(); }
       |                                                                                            ^~~~~~
 src/main.c: At top level:
 src/main.c:603:13: warning: 'fix_ule' defined but not used [-Wunused-function]
