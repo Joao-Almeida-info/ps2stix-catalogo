@@ -723,17 +723,15 @@ static void background(void) {
             tex_part(bg, 0, 0, CW, CH, 0.5f, 0.5f, bg->Width - 1, vh - 1, RGBA(230, 230, 230, (int)(0x80 * fa)));
         }
         if (cover_ok && fa >= 1 && prev_ok) { img_free(&prevc); prev_ok = 0; }
-        if (carousel) {   // carrossel: imagens do jogo trocando com fade e zoom lento (como o PS5)
+        if (carousel) {   // carrossel: uma imagem por vez (duas grandes juntas faltavam memoria de video e piscava)
             snap_t++;
-            unsigned per = 420; int a = (snap_t / per) % nsnaps, b = (a + 1) % nsnaps; float ph = (snap_t % per) / (float)per;
-            for (int j = 0; j < 2; j++) {
-                int idx = j ? b : a; float al = fa;
-                if (j) { if (nsnaps < 2 || ph < 0.9f) break; al = (ph - 0.9f) / 0.1f; }
-                GSTEXTURE *t = &snaps[idx];
-                float z = 1 + 0.06f * (j ? 0 : ph), w = CW * z, h = CH * z;
-                float vh = t->Width * CH / CW; if (vh > t->Height) vh = t->Height; float v0 = (t->Height - vh) / 2;
-                tex_part(t, (CW - w) / 2, (CH - h) / 2, w, h, 0.5f, v0 + 0.5f, t->Width - 1, vh - 1, RGBA(230, 230, 230, (int)(0x80 * al)));
-            }
+            unsigned per = 420; int a = (snap_t / per) % nsnaps; float ph = (snap_t % per) / (float)per;
+            float al = fa;
+            if (nsnaps > 1) { if (ph < 0.06f) al *= ph / 0.06f; else if (ph > 0.94f) al *= (1 - ph) / 0.06f; }   // apaga e acende suave
+            GSTEXTURE *t = &snaps[a];
+            float z = 1 + 0.06f * ph, w = CW * z, h = CH * z;   // zoom bem devagar
+            float vh = t->Width * CH / CW; if (vh > t->Height) vh = t->Height; float v0 = (t->Height - vh) / 2;
+            tex_part(t, (CW - w) / 2, (CH - h) / 2, w, h, 0.5f, v0 + 0.5f, t->Width - 1, vh - 1, RGBA(230, 230, 230, (int)(0x80 * al)));
         }
         rect(0, 0, CW, CH, RGBA(6, 8, 20, 0x34));   // veu uniforme: o texto le bem e nao forma faixas
         return;
