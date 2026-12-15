@@ -13,26 +13,11 @@ src/main.c:430:9: warning: this 'if' clause does not guard... [-Wmisleading-inde
 src/main.c:430:35: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
   430 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
       |                                   ^~
-src/main.c: In function 'frame':
-src/main.c:896:5: error: implicit declaration of function 'control_center' [-Wimplicit-function-declaration]
-  896 |     control_center();
-      |     ^~~~~~~~~~~~~~
-src/main.c: At top level:
-src/main.c:967:13: warning: conflicting types for 'control_center'; have 'void(void)'
-  967 | static void control_center(void) {
-      |             ^~~~~~~~~~~~~~
-src/main.c:967:13: error: static declaration of 'control_center' follows non-static declaration
-src/main.c:896:5: note: previous implicit declaration of 'control_center' with type 'void(void)'
-  896 |     control_center();
-      |     ^~~~~~~~~~~~~~
 src/main.c: In function 'main':
-src/main.c:1191:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
- 1191 |     int usb = 0;
+src/main.c:1192:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
+ 1192 |     int usb = 0;
       |         ^~~
 src/main.c: At top level:
-src/main.c:967:13: warning: 'control_center' defined but not used [-Wunused-function]
-  967 | static void control_center(void) {
-      |             ^~~~~~~~~~~~~~
 src/main.c:630:13: warning: 'mark_ok' defined but not used [-Wunused-function]
   630 | static void mark_ok(void) { write_file(APPDIR "native_ok.txt", VERSION "\n", 0); nlog(hd ? "rodando bem (3s) em 1080i" : "rodando bem (3s)"); }
       |             ^~~~~~~
@@ -76,7 +61,29 @@ src/net.h:439:13: warning: 'net_start' defined but not used [-Wunused-function]
 src/net.h:434:27: warning: 'inst_name' defined but not used [-Wunused-variable]
   434 | static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len;
       |                           ^~~~~~~~~
-make: *** [/usr/local/ps2dev/ps2sdk/samples/Makefile.eeglobal:65: src/main.o] Error 1
+src/main.c: In function 'topbar':
+src/main.c:696:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+  696 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                               ^
+src/main.c:696:42: note: directive argument in the range [0, 59]
+  696 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                          ^~~~~~~~~~~
+src/main.c:696:20: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+  696 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'frame':
+src/main.c:978:76: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+  978 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                                                            ^
+In function 'control_center',
+    inlined from 'frame' at src/main.c:897:5:
+src/main.c:978:71: note: directive argument in the range [0, 59]
+  978 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                                                       ^~~~~~~~~~~
+src/main.c:978:47: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+  978 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+mips64r5900el-ps2-elf-gcc -T/usr/local/ps2dev/ps2sdk/ee/startup/linkfile -O2 -o ps2console_demo.elf src/main.o irx.o -L/usr/local/ps2dev/ps2sdk/ee/lib -Wl,-zmax-page-size=128 -L/usr/local/ps2dev/gsKit/lib -L/usr/local/ps2dev/ps2sdk/ports/lib -s  -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lpatches -lelf-loader -lnetman -lps2ip -lpoweroff -lm -lc
 mips64r5900el-ps2-elf-gcc -D_EE -G0 -O2 -Wall -gdwarf-2 -gz -DDEMO -DDEMO_HD -O2 -Wall -I/usr/local/ps2dev/ps2sdk/ee/include -I/usr/local/ps2dev/ps2sdk/common/include -I. -I/usr/local/ps2dev/gsKit/include -I/usr/local/ps2dev/ps2sdk/ports/include -Isrc -c src/main.c -o src/main.o
 src/main.c: In function 'read_file':
 src/main.c:82:5: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
@@ -92,26 +99,11 @@ src/main.c:430:9: warning: this 'if' clause does not guard... [-Wmisleading-inde
 src/main.c:430:35: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
   430 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
       |                                   ^~
-src/main.c: In function 'frame':
-src/main.c:896:5: error: implicit declaration of function 'control_center' [-Wimplicit-function-declaration]
-  896 |     control_center();
-      |     ^~~~~~~~~~~~~~
-src/main.c: At top level:
-src/main.c:967:13: warning: conflicting types for 'control_center'; have 'void(void)'
-  967 | static void control_center(void) {
-      |             ^~~~~~~~~~~~~~
-src/main.c:967:13: error: static declaration of 'control_center' follows non-static declaration
-src/main.c:896:5: note: previous implicit declaration of 'control_center' with type 'void(void)'
-  896 |     control_center();
-      |     ^~~~~~~~~~~~~~
 src/main.c: In function 'main':
-src/main.c:1191:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
- 1191 |     int usb = 0;
+src/main.c:1192:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
+ 1192 |     int usb = 0;
       |         ^~~
 src/main.c: At top level:
-src/main.c:967:13: warning: 'control_center' defined but not used [-Wunused-function]
-  967 | static void control_center(void) {
-      |             ^~~~~~~~~~~~~~
 src/main.c:630:13: warning: 'mark_ok' defined but not used [-Wunused-function]
   630 | static void mark_ok(void) { write_file(APPDIR "native_ok.txt", VERSION "\n", 0); nlog(hd ? "rodando bem (3s) em 1080i" : "rodando bem (3s)"); }
       |             ^~~~~~~
@@ -155,4 +147,26 @@ src/net.h:439:13: warning: 'net_start' defined but not used [-Wunused-function]
 src/net.h:434:27: warning: 'inst_name' defined but not used [-Wunused-variable]
   434 | static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len;
       |                           ^~~~~~~~~
-make: *** [/usr/local/ps2dev/ps2sdk/samples/Makefile.eeglobal:65: src/main.o] Error 1
+src/main.c: In function 'topbar':
+src/main.c:696:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+  696 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                               ^
+src/main.c:696:42: note: directive argument in the range [0, 59]
+  696 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                          ^~~~~~~~~~~
+src/main.c:696:20: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+  696 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'frame':
+src/main.c:978:76: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+  978 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                                                            ^
+In function 'control_center',
+    inlined from 'frame' at src/main.c:897:5:
+src/main.c:978:71: note: directive argument in the range [0, 59]
+  978 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                                                       ^~~~~~~~~~~
+src/main.c:978:47: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+  978 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+mips64r5900el-ps2-elf-gcc -T/usr/local/ps2dev/ps2sdk/ee/startup/linkfile -O2 -o ps2console_demohd.elf src/main.o irx.o -L/usr/local/ps2dev/ps2sdk/ee/lib -Wl,-zmax-page-size=128 -L/usr/local/ps2dev/gsKit/lib -L/usr/local/ps2dev/ps2sdk/ports/lib -s  -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lpatches -lelf-loader -lnetman -lps2ip -lpoweroff -lm -lc
