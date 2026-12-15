@@ -10,8 +10,8 @@ EE_BIN = ps2console_demohd.elf
 EE_CFLAGS += -DDEMO -DDEMO_HD
 endif
 EE_OBJS = src/main.o irx.o
-EE_INCS += -I$(GSKIT)/include -Isrc
-EE_LDFLAGS += -L$(GSKIT)/lib -s
+EE_INCS += -I$(GSKIT)/include -I$(PS2SDK)/ports/include -Isrc
+EE_LDFLAGS += -L$(GSKIT)/lib -L$(PS2SDK)/ports/lib -s
 EE_LIBS = -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lpatches -lelf-loader -lc
 EE_CFLAGS += -O2 -Wall
 

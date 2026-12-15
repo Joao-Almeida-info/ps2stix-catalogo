@@ -22,7 +22,7 @@ jobs:
         run: |
           set +e
           cd native
-          ls $PS2SDK/iop/irx/ | grep -E "iomanX|fileXio|usbd|bdm|usbmass" | head
+          ls $PS2SDK/ports/lib | head -30
           make irx.c > /tmp/irx.log 2>&1; echo "irx: $?"; tail -5 /tmp/irx.log; head -c 300 irx.c; echo
           make > /tmp/b1.log 2>&1; echo "normal: $?"; tail -30 /tmp/b1.log
           rm -f src/*.o; make DEMO=1 > /tmp/b2.log 2>&1; echo "demo: $?"; tail -10 /tmp/b2.log
@@ -45,7 +45,9 @@ jobs:
         run: |
           set +e
           mkdir -p native/out
-          cp build/*.log native/out/ 2>/dev/null; cp build/ps2console.elf native/out/ 2>/dev/null
+          cp build/*.log native/out/ 2>/dev/null
+          # so troca o programa publicado se a compilacao deu certo (senao fica o anterior, com o info.json dele)
+          if [ -f build/ps2console.elf ]; then cp build/ps2console.elf native/out/; echo NOVO > /tmp/novo; fi
           ls -la build
           [ -f build/ps2console_demo.elf ] || { echo "sem demo"; exit 0; }
           sudo apt-get update -qq
@@ -68,7 +70,7 @@ jobs:
           ls -la native/out
       - name: Salvar resultado
         run: |
-          if [ -f native/out/ps2console.elf ]; then
+          if [ -f /tmp/novo ] && [ -f native/out/ps2console.elf ]; then
             V=$(grep -o '#define VERSION "[^"]*"' native/src/main.c | cut -d'"' -f2)
             printf '{ "version": "%s", "size": %d }\n' "$V" $(stat -c %s native/out/ps2console.elf) > native/out/info.json
             cat native/out/info.json
