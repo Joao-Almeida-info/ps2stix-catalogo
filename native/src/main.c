@@ -17,6 +17,7 @@
 #include <dmaKit.h>
 #include <elf-loader.h>
 #include <osd_config.h>
+#include <libpwroff.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,12 +35,12 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "0.9.8"
+#define VERSION "1.0"
 #define APPDIR "mass0:/APPS/PS2Console/"
 
 // ---------------------------------------------------------------- modulos do IOP
 #define IRX(n) extern unsigned char n##_irx[]; extern unsigned int size_##n##_irx;
-IRX(iomanX) IRX(fileXio) IRX(usbd) IRX(bdm) IRX(bdmfs_fatfs) IRX(usbmass_bd)
+IRX(iomanX) IRX(fileXio) IRX(usbd) IRX(bdm) IRX(bdmfs_fatfs) IRX(usbmass_bd) IRX(poweroff)
 
 static void load_irx(unsigned char *buf, unsigned int size) { int ret = 0; SifExecModuleBuffer(buf, size, 0, NULL, &ret); }
 
@@ -55,6 +56,8 @@ static void iop_init(void) {
     load_irx(iomanX_irx, size_iomanX_irx);
     load_irx(fileXio_irx, size_fileXio_irx);
     fileXioInit();
+    load_irx(poweroff_irx, size_poweroff_irx);
+    poweroffInit();
     SifLoadModule("rom0:SIO2MAN", 0, NULL);
     SifLoadModule("rom0:PADMAN", 0, NULL);
     SifLoadModule("rom0:MCMAN", 0, NULL);
@@ -356,6 +359,22 @@ static void scan_apps(void) {
         fileXioDclose(fd2);
     }
     fileXioDclose(fd);
+    // programas do memory card (o wLaunchELF do R2, OPL, configurador do FreeMcBoot)
+    static const char *MC[][2] = {{"wLaunchELF", "mc0:/BOOT/BOOT.ELF"}, {"Open PS2 Loader (memory card)", "mc0:/OPL/OPNPS2LD.ELF"},
+        {"Open PS2 Loader (memory card)", "mc0:/APPS/OPNPS2LD.ELF"}, {"Configurar o FreeMcBoot", "mc0:/SYS-CONF/FMCB_CFG.ELF"}};
+    for (int i = 0; i < 4 && napps < 64; i++) {
+        if (i == 2 && napps && !strcmp(apps[napps - 1].title, MC[1][0])) continue;
+        if (!file_exists(MC[i][1])) continue;
+        App *a = &apps[napps++];
+        snprintf(a->title, sizeof a->title, "%s", MC[i][0]); snprintf(a->path, sizeof a->path, "%s", MC[i][1]);
+    }
+    // nomes bonitos para as pastas conhecidas
+    for (int i = 0; i < napps; i++) {
+        if (!strcasecmp(apps[i].title, "OPL")) strcpy(apps[i].title, "Open PS2 Loader");
+        else if (!strcasecmp(apps[i].title, "WLE")) strcpy(apps[i].title, "wLaunchELF (pendrive)");
+        else if (!strcasecmp(apps[i].title, "FMCB")) strcpy(apps[i].title, "Instalar o FreeMcBoot");
+        else if (!strcasecmp(apps[i].title, "AthenaTeste")) strcpy(apps[i].title, "Athena (teste)");
+    }
 }
 
 // codigo do jogo dentro do ISO (para achar a capa): procura "SLUS_123.45" no diretorio raiz
@@ -760,17 +779,22 @@ static void draw_list(const char **labels, int n, int sel) {
     int nv = (int)((CH - 150) / rh); if (nv > n) nv = n;
     rrect(36, top - 8, CW - 72, nv * rh + 16, 14, RGBA(30, 30, 36, 0x80));
     int first = sel - nv / 2; if (first > n - nv) first = n - nv; if (first < 0) first = 0;
+    // o destaque branco desliza ate o item escolhido (por aba)
+    static float py[3] = {-1, -1, -1}; float target = top + (sel - first) * rh;
+    float *cy = &py[tab % 3]; if (*cy < 0 || tab_fade > 0) *cy = target; *cy += (target - *cy) * 0.35f;
+    pill(44, *cy, CW - 88, rh - 4, RGBA(255, 255, 255, 0x80));
     for (int i = first; i < first + nv; i++) {
         float y = top + (i - first) * rh;
-        int on = i == sel;
-        if (on) pill(44, y, CW - 88, rh - 4, RGBA(255, 255, 255, 0x80));
+        int on = fabsf(y - *cy) < rh / 2;   // texto escuro so onde o destaque esta
         char t[128]; fit(t, labels[i], CW - 140, 0);
         text(64, y + (rh - 4) / 2 - line_h(0) / 2, t, 0, on ? RGBA(16, 24, 40, 0x80) : RGBA(235, 240, 255, 0x80));
     }
 }
+}
 
-static const char *SET[] = {"", "Abrir o OPL", "Abrir o PS2 Console antigo (Athena)", "Recarregar jogos e apps", "Voltar ao navegador do PS2"};
-#define NSET 5
+static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2"};
+#define NSET 9
+static int info_open, offl = -1;
 
 static void hints_(int kind);
 static void hints(int kind) { TS = 0.78f; hints_(kind); TS = 1; }   // dicas menores, como no PS5
@@ -796,10 +820,25 @@ static void frame(void) {
         else { const char *l[64]; for (int i = 0; i < napps; i++) l[i] = apps[i].title; draw_list(l, napps, sel_a); }
         hints(1);
     } else {
-        char v[64]; snprintf(v, sizeof v, "Imagem: %s (X troca)", hd ? "1080i como o OPL" : "480i");
-        const char *l[NSET]; l[0] = v; for (int i = 1; i < NSET; i++) l[i] = SET[i];
+        char v[64]; snprintf(v, sizeof v, "Imagem: %s", hd ? "1080i (como o OPL)" : "480i");
+        if (offl < 0) offl = file_exists(APPDIR "offline.txt");
+        char nt[64]; snprintf(nt, sizeof nt, "Internet ao ligar: %s", offl ? "desligada" : "ligada");
+        const char *l[NSET]; for (int i = 0; i < NSET; i++) l[i] = SET[i]; l[0] = v; l[2] = nt;
         draw_list(l, NSET, sel_s);
-        text_r(CW - 48, CH - 26 - line_h(0) / 2, "PS2 Console nativo " VERSION, 0, RGBA(120, 132, 170, 0x80));
+        text_r(CW - 48, CH - 26 - line_h(0) / 2, "PS2 Console " VERSION, 0, RGBA(120, 132, 170, 0x80));
+        if (info_open) {   // cartao de informacoes
+            float w = 420, h = 210, x = CW / 2 - w / 2, y = CH / 2 - h / 2;
+            rect(0, 0, CW, CH, RGBA(0, 0, 0, 0x40));
+            rrect(x, y, w, h, 18, RGBA(36, 36, 46, 0x80));
+            text(x + 24, y + 18, "Sistema", 1, RGBA(255, 255, 255, 0x80));
+            char a[6][64]; static char rom[20]; if (!rom[0]) { read_file("rom0:ROMVER", rom, sizeof rom); rom[14] = 0; }
+            snprintf(a[0], 64, "PS2 Console %s", VERSION);
+            snprintf(a[1], 64, "Internet: %s", net_state == 2 ? net_ip : (net_state == 1 ? "conectando..." : "desligada"));
+            snprintf(a[2], 64, "ROM do PS2: %.4s (%.8s)", rom, rom + 6);
+            snprintf(a[3], 64, "Jogos: %d   Apps: %d", ngames, napps);
+            snprintf(a[4], 64, "Imagem: %s", hd ? "1080i" : "480i");
+            for (int i = 0; i < 5; i++) text(x + 24, y + 26 + line_h(1) + i * (line_h(0) + 4), a[i], 0, RGBA(200, 208, 230, 0x80));
+        }
         hints(2);
     }
     if (msg_t > 0) {
@@ -925,92 +964,23 @@ static void input(u32 p) {
     } else if (tab == 2) {
         if (p & PAD_DOWN) sel_s = (sel_s + 1) % NSET;
         if (p & PAD_UP) sel_s = (sel_s + NSET - 1) % NSET;
+        if (info_open) { if (p & (PAD_CROSS | PAD_CIRCLE)) info_open = 0; return; }
         if (p & PAD_CROSS) {
             if (sel_s == 0) set_video(!hd);
-            if (sel_s == 1) { if (file_exists("mass0:/APPS/OPL/OPNPS2LD.ELF")) launch("mass0:/APPS/OPL/OPNPS2LD.ELF", 0, NULL); else toast("OPL nao encontrado em APPS/OPL"); }
-            if (sel_s == 2) {
+            if (sel_s == 1) { upd_req = 1; toast(net_state == 2 ? "Procurando atualizacao..." : "Sem internet agora"); }
+            if (sel_s == 2) { if (file_exists(APPDIR "offline.txt")) { fileXioRemove(APPDIR "offline.txt"); offl = 0; toast("Internet volta a ligar ao abrir"); } else { write_file(APPDIR "offline.txt", "1\n", 0); offl = 1; toast("Internet desligada a partir da proxima vez"); } }
+            if (sel_s == 3) info_open = 1;
+            if (sel_s == 4) { cover_free(); cover_for = -1; for (int i = 0; i < ngames; i++) { img_free(&games[i].thumb); games[i].thumbState = 0; } scan_all(); sel_g = sel_a = 0; char t[64]; snprintf(t, sizeof t, "%d jogos, %d apps", ngames, napps); toast(t); }
+            if (sel_s == 5) {
                 const char *pth = file_exists(APPDIR "athena.elf") ? APPDIR "athena.elf" : "mc0:/PS2CONSOLE/athena.elf";
                 if (file_exists(pth)) { write_file(APPDIR "stay_athena.txt", "1\n", 0); launch(pth, 0, NULL); }
                 else toast("Athena nao encontrado");
             }
-            if (sel_s == 3) { cover_free(); cover_for = -1; for (int i = 0; i < ngames; i++) img_free(&games[i].thumb); scan_all(); sel_g = sel_a = 0; char t[64]; snprintf(t, sizeof t, "%d jogos, %d apps", ngames, napps); toast(t); }
-            if (sel_s == 4) { SifExitRpc(); LoadExecPS2("rom0:OSDSYS", 0, NULL); }
+            if (sel_s == 6) relaunch_self();
+            if (sel_s == 7) { busy("Saindo..."); net_quiet(); SifExitRpc(); LoadExecPS2("rom0:OSDSYS", 0, NULL); }
+            if (sel_s == 8) { busy("Desligando..."); net_quiet(); poweroffShutdown(); }
         }
     }
-}
-
-// "ls <pasta>": nomes e tamanhos; "ver <arquivo>": ate 3 KB do texto
-static void fs_run(void) {
-    char path[200]; const char *sp = strchr(fs_req, ' '); snprintf(path, sizeof path, "%s", sp ? sp + 1 : "");
-    int n = 0; fs_out[0] = 0;
-    if (!strncasecmp(fs_req, "ls", 2)) {
-        int fd = fileXioDopen(path);
-        if (fd < 0) snprintf(fs_out, sizeof fs_out, "nao abriu (%d)", fd);
-        else { iox_dirent_t e;
-            while (fileXioDread(fd, &e) > 0 && n < (int)sizeof fs_out - 300)
-                n += snprintf(fs_out + n, sizeof fs_out - n, "%s%s %u | ", e.name, (e.stat.mode & FIO_S_IFDIR) ? "/" : "", e.stat.size);
-            fileXioDclose(fd); }
-    } else if (!strncasecmp(fs_req, "str", 3)) {   // "str <arquivo> [byte N]": textos legiveis de um binario
-        int off = 0; char *sp2 = strrchr(path, ' '); if (sp2 && isdigit((unsigned char)sp2[1])) { off = atoi(sp2 + 1); *sp2 = 0; }
-        int fd = fileXioOpen(path, 1);
-        if (fd < 0) snprintf(fs_out, sizeof fs_out, "nao abriu");
-        else {
-            static char buf[32768]; fileXioLseek(fd, off, 0); int r = fileXioRead(fd, buf, sizeof buf); fileXioClose(fd);
-            int i = 0, end = off;
-            n = snprintf(fs_out, sizeof fs_out, "@%d: ", off);
-            while (i < r && n < (int)sizeof fs_out - 120) {
-                int j = i; while (j < r && buf[j] >= 32 && buf[j] < 127) j++;
-                if (j - i >= 5) { int L = j - i; if (L > 100) L = 100; n += snprintf(fs_out + n, sizeof fs_out - n, "%.*s|", L, buf + i); }
-                i = j + 1; end = off + i;
-            }
-            n += snprintf(fs_out + n, sizeof fs_out - n, " ->%d", end);
-        }
-    } else {   // "ver <arquivo> [a partir do byte N]"
-        int off = 0; char *sp2 = strrchr(path, ' '); if (sp2 && isdigit((unsigned char)sp2[1])) { off = atoi(sp2 + 1); *sp2 = 0; }
-        int fd = fileXioOpen(path, 1);
-        if (fd < 0) snprintf(fs_out, sizeof fs_out, "nao abriu");
-        else { fileXioLseek(fd, off, 0); int r = fileXioRead(fd, fs_out, sizeof fs_out - 1); fileXioClose(fd); fs_out[r > 0 ? r : 0] = 0; }
-    }
-    fs_out_ready = 1;
-}
-
-// grava um arquivo de pacote (cria as pastas no caminho)
-static void pk_write(void) {
-    char d[220]; snprintf(d, sizeof d, "%s", pk_dest);
-    for (char *p = d + 7; *p; p++) if (*p == '/') { *p = 0; fileXioMkdir(d, 0777); *p = '/'; }
-    int fd = fileXioOpen(pk_dest, 0x0002 | 0x0200 | 0x0400);
-    if (fd < 0) { pk_state = 3; return; }
-    int w = 0; while (w < pk_len) { int c = pk_len - w > 65536 ? 65536 : pk_len - w; int r = fileXioWrite(fd, pk_buf + w, c); if (r <= 0) break; w += r; }
-    fileXioClose(fd);
-    pk_state = w == pk_len ? 2 : 3;
-}
-
-// grava o nativo novo que a rede baixou (so a thread principal mexe em arquivo)
-static int write_all(const char *p, const char *b, int n) {
-    int fd = fileXioOpen(p, 0x0002 | 0x0200 | 0x0400);
-    if (fd < 0) return -1;
-    int w = 0;
-    while (w < n) { int c = n - w > 65536 ? 65536 : n - w; int r = fileXioWrite(fd, (void *)(b + w), c); if (r <= 0) break; w += r; }
-    fileXioClose(fd);
-    fd = fileXioOpen(p, 1); if (fd < 0) return -1;
-    int sz = fileXioLseek(fd, 0, 2); fileXioClose(fd);
-    return sz == n ? 0 : -1;
-}
-static void install_update(void) {
-    frame(); present();
-    char m[96];
-    if (write_all(APPDIR "ps2console_novo.elf", upd_buf, upd_len) || write_all(APPDIR "ps2console.elf", upd_buf, upd_len)) {
-        snprintf(m, sizeof m, "atualizacao %s: falhou ao gravar", upd_ver); nlog(m);
-        upd_state = 3; toast("Nao consegui gravar a atualizacao"); return;
-    }
-    fileXioRemove(APPDIR "ps2console_novo.elf");
-    { char v[24]; snprintf(v, sizeof v, "%s\n", upd_ver); write_file(APPDIR "native_version.txt", v, 0); }
-    write_file(APPDIR "native_ok.txt", "", 0);
-    // copia do memory card (boot direto do FreeMcBoot) tambem fica nova
-    int fd = fileXioOpen("mc0:/PS2CONSOLE/ps2console.elf", 1);
-    if (fd >= 0) { fileXioClose(fd); if (write_all("mc0:/PS2CONSOLE/ps2console.elf", upd_buf, upd_len)) nlog("copia do memory card nao atualizou"); }
-    snprintf(m, sizeof m, "atualizado sozinho pela internet: %s -> %s", VERSION, upd_ver); nlog(m);
-    relaunch_self();
 }
 
 // contagem de 3 s depois de trocar a imagem: sem X, volta para a anterior

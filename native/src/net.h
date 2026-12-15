@@ -27,6 +27,7 @@ static char *upd_buf; static int upd_len;
 static char rmsg[240]; static volatile int rmsg_seq;      // mensagem remota para a tela
 static char ctl_play[96]; static volatile int ctl_play_seq; // "jogar <nome>" para a thread principal
 static char *logs_buf; static int logs_len; static volatile int logs_sent;
+static volatile int upd_req;               // "Procurar atualizacao agora" (Ajustes)
 static char st_line[200];                  // resumo do estado para o comando "status"
 // "ls <pasta>" / "ver <arquivo>" pelo controle remoto: a rede pede, a thread principal le (fileXio), a rede envia
 static char fs_req[200]; static volatile int fs_req_seq;
@@ -374,6 +375,7 @@ static void net_thread(void *arg) {
     // 3) controle remoto a cada ~15 s
     for (;;) {
         ctl_poll();
+        if (upd_req) { upd_req = 0; if (upd_state == 0 || upd_state == 3) { upd_state = 0; check_update(); } }
         for (int k = 0; k < 20 && fs_req_seq && !fs_out_ready; k++) usleep(100 * 1000);   // da tempo da tela ler
         if (fs_out_ready) {
             char *d = malloc(7000);
@@ -381,7 +383,7 @@ static void net_thread(void *arg) {
             fs_out_ready = 0;
         }
         net_busy = 0;
-        usleep(15 * 1000 * 1000);
+        for (int k = 0; k < 30 && !upd_req; k++) usleep(500 * 1000);   // ~15 s, ou na hora se pedirem atualizacao
         net_busy = 1;
     }
 }
@@ -424,6 +426,7 @@ static void net_quiet(void) {
     for (int k = 0; k < 60 && net_state == 2 && net_busy; k++) usleep(16 * 1000);
 }
 #else
+static volatile int upd_req;
 static volatile int net_state, upd_state, upd_prog, upd_total, rmsg_seq, ctl_play_seq, logs_sent, net_clock_ok, fs_req_seq, fs_out_ready, pk_state, inst_state, inst_k, inst_n;
 static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len;
 static char fs_req[200], fs_out[1700];
