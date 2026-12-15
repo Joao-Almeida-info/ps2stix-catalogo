@@ -53,8 +53,8 @@ for gid, words in GAMES.items():
         im = fit(get(b), 256, 256); f = f"capas2/{gid}.png"; im.save(os.path.join(OUT, f), optimize=True); print(gid, "capa", b, im.size)
     for k, src in enumerate([best(snp, words), best(tit, words)]):
         if not src: continue
-        im = get(src).resize((320, 224), Image.LANCZOS); f = f"snaps/{gid}_{k + 1}.jpg"
-        im.save(os.path.join(OUT, f), quality=88); print(gid, "print", src)
+        im = get(src); im.thumbnail((512, 384), Image.LANCZOS); f = f"snaps/{gid}_{k + 1}.jpg"
+        im.save(os.path.join(OUT, f), quality=94); print(gid, "print", src, im.size)
 for base, _, files in os.walk(OUT):
     for f in files:
         p = os.path.join(base, f); man.append(f"{os.path.getsize(p)} {os.path.relpath(p, OUT).replace(os.sep, '/')}")

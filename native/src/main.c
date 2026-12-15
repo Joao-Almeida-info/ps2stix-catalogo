@@ -35,7 +35,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "1.4"
+#define VERSION "1.5"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 
@@ -171,7 +171,7 @@ static void video_init(void) {
         alpha_tex32(&tex_hg, h, 64, 8, 1);
         static unsigned char sh[128 * 128];   // reflexo: faixa diagonal (x+y = 128) bem suave
         for (int y = 0; y < 128; y++) for (int x = 0; x < 128; x++) {
-            float d = (x + y - 128) / 12.0f; float a = expf(-d * d) * 190 + expf(-d * d / 9) * 45;
+            float d = (x + y - 128) / 10.0f; float a = expf(-d * d) * 230 + expf(-d * d / 16) * 55;
             sh[y * 128 + x] = a > 255 ? 255 : (int)a;
         }
         alpha_tex32(&tex_sh, sh, 128, 128, 1);
@@ -509,7 +509,7 @@ static void snaps_load(int i) {
     if (!games[i].id[0]) return;
     for (int k = 0; k < 2; k++) {
         char p[160]; snprintf(p, sizeof p, APPDIR "snaps/%s_%d.jpg", games[i].id, k + 1);
-        if (img_load(p, 320, &snaps[nsnaps])) nsnaps++;
+        if (img_load(p, 512, &snaps[nsnaps])) nsnaps++;
     }
 #endif
 }
@@ -703,24 +703,25 @@ static void background(void) {
     if (tab == 0 && (cover_ok || prev_ok)) {
         if (cover_fade < 1 && cover_ok) { cover_fade += 1.0f / 20; if (cover_fade > 1) cover_fade = 1; }
         float fa = 1 - (1 - cover_fade) * (1 - cover_fade);
+        int carousel = nsnaps > 0 && cover_ok;
         if (prev_ok && (!cover_ok || fa < 1)) {
             float vh = prevc.Width * CH / CW; if (vh > prevc.Height) vh = prevc.Height;
             tex_part(&prevc, 0, 0, CW, CH, 0.5f, 0.5f, prevc.Width - 1, vh - 1, RGBA(230, 230, 230, 0x80));
         }
-        if (cover_ok) {
+        if (cover_ok && !carousel) {
             GSTEXTURE *bg = &cover;
             float vh = bg->Width * CH / CW; if (vh > bg->Height) vh = bg->Height;
             tex_part(bg, 0, 0, CW, CH, 0.5f, 0.5f, bg->Width - 1, vh - 1, RGBA(230, 230, 230, (int)(0x80 * fa)));
-            if (fa >= 1 && prev_ok) { img_free(&prevc); prev_ok = 0; }
         }
-        if (nsnaps && cover_ok && fa >= 1) {   // carrossel: imagens do jogo trocando com fade e zoom lento (como o PS5)
+        if (cover_ok && fa >= 1 && prev_ok) { img_free(&prevc); prev_ok = 0; }
+        if (carousel) {   // carrossel: imagens do jogo trocando com fade e zoom lento (como o PS5)
             snap_t++;
             unsigned per = 420; int a = (snap_t / per) % nsnaps, b = (a + 1) % nsnaps; float ph = (snap_t % per) / (float)per;
             for (int j = 0; j < 2; j++) {
-                int idx = j ? b : a; float al = 1;
+                int idx = j ? b : a; float al = fa;
                 if (j) { if (nsnaps < 2 || ph < 0.9f) break; al = (ph - 0.9f) / 0.1f; }
                 GSTEXTURE *t = &snaps[idx];
-                float z = 1 + 0.06f * (j ? 0 : ph), w = CW * z, h = CH * z;   // zoom bem devagar
+                float z = 1 + 0.06f * (j ? 0 : ph), w = CW * z, h = CH * z;
                 float vh = t->Width * CH / CW; if (vh > t->Height) vh = t->Height; float v0 = (t->Height - vh) / 2;
                 tex_part(t, (CW - w) / 2, (CH - h) / 2, w, h, 0.5f, v0 + 0.5f, t->Width - 1, vh - 1, RGBA(230, 230, 230, (int)(0x80 * al)));
             }
@@ -796,13 +797,15 @@ static void glow_ring(float x, float y, float s, float r) {
 }
 
 // reflexo do PS5: uma faixa de luz diagonal que passa pela capa (do canto de cima/esquerda para baixo/direita)
+static unsigned sheen_t0;   // quando a capa foi escolhida
 static void sheen(float x, float y, float s, float r) {
-    // reflexo do PS5: uma faixa de luz suave atravessa a capa na diagonal, recortada nos cantos redondos
-    unsigned per = 240, f = anim_t % per;
-    if (f > 50) return;
-    float k = f / 50.0f; k = k * k * (3 - 2 * k);    // comeca e termina devagar
-    float o = 64 - k * 64;                            // janela de 64 dentro da textura de 128: a faixa anda de cima/esq para baixo/dir
-    tex_rrect(&tex_sh, x, y, s, s, r, o, o, 64, 64, RGBA(255, 255, 255, 0x58));
+    // PS5: ao focar o jogo, um reflexo de luz cruza a capa uma vez, na diagonal, rapido e suave
+    unsigned f = (anim_t - sheen_t0) % 480;           // repete a cada ~8 s enquanto ficar parado
+    if (f > 34) return;
+    float k = f / 34.0f; k = 1 - (1 - k) * (1 - k) * (1 - k);   // sai rapido e freia no fim
+    float o = 64 - k * 64;
+    int al = (int)(0x70 * (f < 6 ? f / 6.0f : 1) * (f > 28 ? (34 - f) / 6.0f : 1));
+    tex_rrect(&tex_sh, x, y, s, s, r, o, o, 64, 64, RGBA(255, 255, 255, al));
 }
 static const char *OPT[] = {"Jogar", "", "Abrir no OPL", "Recarregar jogos e capas", "Fechar"};
 #define NOPT 5
@@ -1143,7 +1146,7 @@ static void input(u32 p) {
             if (p & PAD_RIGHT) fbtn = 1;
             if (p & PAD_LEFT) fbtn = 0;
         }
-        if (old != sel_g) grow = 0;
+        if (old != sel_g) { grow = 0; sheen_t0 = anim_t + 10; }
         if ((p & PAD_CROSS) && focus == 1 && fbtn == 1) { opt_open = 1; opt_sel = 0; }
         else if (p & PAD_CROSS) {
             if (file_exists("mass0:/APPS/neutrino/neutrino.elf")) play(&games[sel_g]);
