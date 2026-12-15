@@ -888,6 +888,7 @@ static const char *OPT[] = {"Jogar", "", "Abrir no OPL", "Recarregar jogos e cap
 #define NOPT 5
 static void overlays(void);
 static void control_center(void);
+static void keyboard(void);
 static void draw_media(void);
 // disco de vinil girando com a capa do jogo no meio (selo), como um "tocando agora"
 static void tex_disc(GSTEXTURE *t, float cx, float cy, float r, float ang, float u0, float v0, float sd, u64 c) {
