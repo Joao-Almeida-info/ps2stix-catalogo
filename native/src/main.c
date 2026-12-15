@@ -764,6 +764,24 @@ static void glow_ring(float x, float y, float s, float r) {
     }
 }
 
+// reflexo do PS5: uma faixa de luz diagonal que passa pela capa (do canto de cima/esquerda para baixo/direita)
+static void sheen(float x, float y, float s, float r) {
+    unsigned per = 200, f = anim_t % per;          // passa a cada ~3 s, leva ~0,7 s
+    if (f > 42) return;
+    float t = -s * 0.6f + (f / 42.0f) * s * 2.6f;   // posicao da faixa (soma x+y relativa)
+    const float W[2] = {s * 0.38f, s * 0.14f}; const int A[2] = {0x14, 0x26};
+    for (int b = 0; b < 2; b++) {
+        float w = W[b];
+        for (float dy = 0; dy < s; dy += 2) {
+            float in = 0;                                   // canto arredondado
+            if (dy < r) in = r - sqrtf(r * r - (r - dy) * (r - dy));
+            else if (dy > s - r) in = r - sqrtf(r * r - (dy - (s - r)) * (dy - (s - r)));
+            float a0 = t - w - dy, a1 = t - dy;            // trecho da linha dentro da faixa
+            if (a0 < in) a0 = in; if (a1 > s - in) a1 = s - in;
+            if (a1 > a0) rect(x + a0, y + dy, a1 - a0, 2, RGBA(255, 255, 255, A[b]));
+        }
+    }
+}
 static const char *OPT[] = {"Jogar", "", "Abrir no OPL", "Recarregar jogos e capas", "Fechar"};
 #define NOPT 5
 static void overlays(void);
@@ -802,7 +820,7 @@ static void draw_games(void) {
             text_c(x + s / 2, y + s / 2 - line_h(on) / 2, g->ini, on, RGBA(255, 255, 255, 0x80));
         }
     }
-    if (glow_after) glow_ring(gx, gy, gs, 17);
+    if (glow_after) sheen(gx + 3, gy + 3, gs - 6, 14);   // reflexo passando pela capa (como o PS5)
     Game *g = &games[sel_g];
     char t[128]; fit(t, g->title, CW - 96, 1);
     text(48, 172, t, 1, RGBA(255, 255, 255, 0x80));
