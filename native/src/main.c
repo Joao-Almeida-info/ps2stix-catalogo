@@ -31,7 +31,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "0.3"
+#define VERSION "0.4"
 #define APPDIR "mass0:/APPS/PS2Console/"
 
 // ---------------------------------------------------------------- modulos do IOP
@@ -120,7 +120,7 @@ static void alpha_tex8(GSTEXTURE *t, const unsigned char *alpha, int w, int h) {
     memset(t, 0, sizeof(*t));
     t->Width = w; t->Height = h; t->PSM = GS_PSM_T8; t->Mem = (u32 *)px;
     t->Clut = clut; t->ClutPSM = GS_PSM_CT32; t->ClutStorageMode = GS_CLUT_STORAGE_CSM1;
-    t->Filter = GS_FILTER_NEAREST;
+    t->Filter = GS_FILTER_LINEAR;
     t->Delayed = 1;
 }
 
@@ -148,7 +148,7 @@ static void video_init(void) {
     gsKit_set_primalpha(gs, GS_SETREG_ALPHA(0, 1, 0, 1, 0), 0);
     gsKit_set_test(gs, GS_ZTEST_OFF);
     if (hd) { alpha_tex8(&tex_s, fhs_alpha, FHS_W, FHS_H); alpha_tex8(&tex_l, fhl_alpha, FHL_W, FHL_H); }
-    else { alpha_tex32(&tex_s, fnt_s_alpha, FNT_S_W, FNT_S_H, 0); alpha_tex32(&tex_l, fnt_l_alpha, FNT_L_W, FNT_L_H, 0); }
+    else { alpha_tex32(&tex_s, fnt_s_alpha, FNT_S_W, FNT_S_H, 1); alpha_tex32(&tex_l, fnt_l_alpha, FNT_L_W, FNT_L_H, 1); }
     alpha_tex32(&tex_ico, ico_alpha, ICO_W, ICO_H, 1);
 }
 
@@ -190,26 +190,30 @@ static void rrect(float x, float y, float w, float h, float r, u64 c) {
 // texto: tamanho 0 (pequeno) ou 1 (grande); atlas certo para cada resolucao (sempre nitido)
 typedef const short glyph_t[6];
 static glyph_t *glyphs(int big) { return hd ? (big ? fhl_glyph : fhs_glyph) : (big ? fnt_l_glyph : fnt_s_glyph); }
+// as letras foram geradas na escala B (1 no 480i, 2,25 no 1080i): desenha em X e em Y na escala da tela
+// (antes saiam com o dobro da altura: cada linha do PS2 aparece 2 vezes na TV)
+static float FB(void) { return hd ? 2.25f : 1.0f; }
 static float text_w(const char *s, int big) {
     glyph_t *g = glyphs(big);
     int w = 0;
     for (; *s; s++) { int c = (unsigned char)*s; if (c < 32 || c > 126) c = '?'; w += g[c - 32][4]; }
-    return w / SX;
+    return w / FB();
 }
-static float line_h(int big) { return (hd ? (big ? FHL_LINE : FHS_LINE) : (big ? FNT_L_LINE : FNT_S_LINE)) / SY; }
+static float line_h(int big) { return (hd ? (big ? FHL_LINE : FHS_LINE) : (big ? FNT_L_LINE : FNT_S_LINE)) / FB(); }
 static void text(float x, float y, const char *s, int big, u64 col) {
     glyph_t *g = glyphs(big);
     GSTEXTURE *t = big ? &tex_l : &tex_s;
     gsKit_TexManager_bind(gs, t);
+    float kx = SX / FB(), ky = SY / FB();
     float px = (int)(x * SX), py = (int)(y * SY);
     for (; *s; s++) {
         int c = (unsigned char)*s; if (c < 32 || c > 126) c = '?';
         const short *q = g[c - 32];
         if (c != ' ') {
-            float gx = px + q[5];
-            gsKit_prim_sprite_texture(gs, t, gx, py, q[0], q[1], gx + q[2], py + q[3], q[0] + q[2], q[1] + q[3], 2, col);
+            float gx = (int)(px + q[5] * kx);
+            gsKit_prim_sprite_texture(gs, t, gx, py, q[0], q[1], gx + q[2] * kx, py + q[3] * ky, q[0] + q[2], q[1] + q[3], 2, col);
         }
-        px += q[4];
+        px += q[4] * kx;
     }
 }
 static void text_r(float rx, float y, const char *s, int big, u64 col) { text(rx - text_w(s, big), y, s, big, col); }
@@ -250,7 +254,7 @@ static App apps[64]; static int napps;
 
 static void colorize(Game *g) {
     unsigned h = 5381; for (const char *p = g->title; *p; p++) h = h * 33 + (unsigned char)*p;
-    static const u8 pal[8][3] = {{192, 57, 43}, {122, 63, 160}, {46, 125, 107}, {181, 101, 29}, {61, 79, 168}, {156, 47, 85}, {40, 110, 170}, {150, 120, 30}};
+    static const u8 pal[8][3] = {{120, 40, 36}, {78, 44, 104}, {30, 82, 72}, {112, 66, 26}, {40, 54, 110}, {100, 34, 60}, {28, 72, 110}, {96, 78, 24}};
     const u8 *c = pal[h % 8]; g->r = c[0]; g->g = c[1]; g->b = c[2];
     int n = 0; g->ini[0] = g->ini[1] = g->ini[2] = 0;
     for (const char *p = g->title; *p && n < 2; p++)
@@ -373,8 +377,27 @@ static void cover_load(int i) {
         memset(&cover, 0, sizeof cover);
         cover.Delayed = 1;
         int r = (k % 2 == 0) ? gsKit_texture_png(gs, &cover, p) : gsKit_texture_jpeg(gs, &cover, p);
-        if (r == 0 && cover.Mem && cover.Width > 0 && cover.Width <= 1024 && cover.Height <= 1024) { cover.Filter = GS_FILTER_LINEAR; cover_ok = 1; }
-        else { if (cover.Mem) free(cover.Mem); memset(&cover, 0, sizeof cover); }
+        if (r == 0 && cover.Mem && cover.Width > 0 && (cover.PSM == GS_PSM_CT24 || cover.PSM == GS_PSM_CT32)) {
+            int bpp = cover.PSM == GS_PSM_CT24 ? 3 : 4, w = cover.Width, h = cover.Height, step = 1;
+            while (w / step > 256 || h / step > 256) step++;
+            if (step > 1) {   // reduz tirando a media de cada bloco step x step
+                int nw = w / step, nh = h / step;
+                u8 *src = (u8 *)cover.Mem, *dst = memalign(128, nw * nh * 4);
+                for (int y = 0; y < nh; y++) for (int x = 0; x < nw; x++) {
+                    int acc[4] = {0, 0, 0, 0};
+                    for (int yy = 0; yy < step; yy++) for (int xx = 0; xx < step; xx++) {
+                        u8 *p = src + ((y * step + yy) * w + x * step + xx) * bpp;
+                        for (int k = 0; k < bpp; k++) acc[k] += p[k];
+                    }
+                    u8 *d = dst + (y * nw + x) * 4;
+                    for (int k = 0; k < 3; k++) d[k] = acc[k] / (step * step);
+                    d[3] = 0x80;
+                }
+                free(cover.Mem); cover.Mem = (u32 *)dst; cover.Width = nw; cover.Height = nh; cover.PSM = GS_PSM_CT32;
+            }
+            cover.Filter = GS_FILTER_LINEAR; cover_ok = 1;
+        }
+        if (!cover_ok) { if (cover.Mem) free(cover.Mem); memset(&cover, 0, sizeof cover); }
     }
 #endif
 }
@@ -448,17 +471,17 @@ static void toast(const char *s) { strncpy(msg, s, 95); msg[95] = 0; msg_t = 150
 
 static void background(void) {
     // azul escuro, mais claro a direita (onde fica a arte), base quase preta
-    rect(0, 0, CW, CH, RGBA(10, 16, 38, 0x80));
-    for (int i = 0; i < 24; i++) {          // claro no alto a direita, escurecendo para a esquerda e para baixo
-        float k = i / 23.0f, x = CW * (0.30f + 0.70f * k);
-        rect(x, 0, CW * 0.70f / 23 + 1, CH * 0.62f, RGBA((int)(10 + 14 * k), (int)(16 + 22 * k), (int)(38 + 52 * k), 0x80));
+    rect(0, 0, CW, CH, RGBA(8, 10, 18, 0x80));
+    for (int i = 0; i < 24; i++) {          // um pouco mais claro no alto a direita (luz de fundo, como no PS5)
+        float k = i / 23.0f, x = CW * (0.35f + 0.65f * k);
+        rect(x, 0, CW * 0.65f / 23 + 1, CH * 0.62f, RGBA((int)(8 + 10 * k), (int)(10 + 14 * k), (int)(18 + 28 * k), 0x80));
     }
-    for (int i = 0; i < 8; i++) rect(0, CH * 0.62f - (8 - i) * 6, CW, 6, RGBA(10, 16, 38, 0x10 + i * 0x0c));
+    for (int i = 0; i < 8; i++) rect(0, CH * 0.62f - (8 - i) * 6, CW, 6, RGBA(8, 10, 18, 0x10 + i * 0x0c));
     if (tab == 0 && cover_ok && cover_for == sel_g) {
         float h = CH * 0.62f, w = h * cover.Width / cover.Height;
         tex_part(&cover, CW - w, 0, w, h, 0, 0, cover.Width, cover.Height, RGBA(110, 110, 110, 0x50));
     }
-    rect(0, CH * 0.62f, CW, CH * 0.38f, RGBA(8, 12, 26, 0x80));
+    rect(0, CH * 0.62f, CW, CH * 0.38f, RGBA(6, 8, 14, 0x80));
 }
 
 static void topbar(void) {
@@ -512,7 +535,7 @@ static void draw_games(void) {
     float py = 236, ph = 44;
     pill(48, py, 150, ph, RGBA(255, 255, 255, 0x80));
     text_c(48 + 75, py + ph / 2 - line_h(1) / 2, "Jogar", 1, RGBA(16, 24, 40, 0x80));
-    circle(48 + 150 + 12 + ph / 2, py + ph / 2, ph / 2, RGBA(42, 58, 102, 0x80));
+    circle(48 + 150 + 12 + ph / 2, py + ph / 2, ph / 2, RGBA(44, 50, 68, 0x80));
     for (int k = -1; k <= 1; k++) circle(48 + 150 + 12 + ph / 2 + k * 8, py + ph / 2, 2.6f, RGBA(255, 255, 255, 0x80));
     // cartoes de informacao
     float cy = CH * 0.62f + 16, cw = (CW - 96 - 2 * 14) / 3, chh = 76;
@@ -521,7 +544,7 @@ static void draw_games(void) {
     snprintf(val[0], 32, "Neutrino"); snprintf(val[1], 32, "%s", g->folder); snprintf(val[2], 32, "%d de %d", sel_g + 1, ngames);
     for (int k = 0; k < 3; k++) {
         float x = 48 + k * (cw + 14);
-        rrect(x, cy, cw, chh, 12, RGBA(21, 33, 63, 0x80));
+        rrect(x, cy, cw, chh, 12, RGBA(24, 28, 40, 0x80));
         text(x + 14, cy + 8, lab[k], 0, RGBA(154, 166, 200, 0x80));
         text(x + 14, cy + 10 + line_h(0), val[k], 1, RGBA(255, 255, 255, 0x80));
     }
@@ -530,7 +553,7 @@ static void draw_games(void) {
 static void draw_list(const char **labels, int n, int sel) {
     float top = 76, rh = 38;
     int nv = (int)((CH - 150) / rh); if (nv > n) nv = n;
-    rrect(36, top - 8, CW - 72, nv * rh + 16, 14, RGBA(21, 33, 63, 0x80));
+    rrect(36, top - 8, CW - 72, nv * rh + 16, 14, RGBA(24, 28, 40, 0x80));
     int first = sel - nv / 2; if (first > n - nv) first = n - nv; if (first < 0) first = 0;
     for (int i = first; i < first + nv; i++) {
         float y = top + (i - first) * rh;
@@ -569,7 +592,7 @@ static void frame(void) {
     if (msg_t > 0) {
         msg_t--;
         float w = text_w(msg, 0) + 40;
-        pill(CW / 2 - w / 2, CH - 92, w, 38, RGBA(42, 58, 102, 0x80));
+        pill(CW / 2 - w / 2, CH - 92, w, 38, RGBA(44, 50, 68, 0x80));
         text_c(CW / 2, CH - 92 + 19 - line_h(0) / 2, msg, 0, RGBA(255, 255, 255, 0x80));
     }
 }
@@ -620,7 +643,7 @@ static void confirm_video(void) {
         if (p & PAD_CROSS) { cfg_pending = 0; cfg_save(); nlog(hd ? "1080i confirmado" : "480i confirmado"); return; }
         background(); topbar();
         float w = 420, h = 150, x = CW / 2 - w / 2, y = CH / 2 - h / 2;
-        rrect(x, y, w, h, 18, RGBA(21, 33, 63, 0x80));
+        rrect(x, y, w, h, 18, RGBA(24, 28, 40, 0x80));
         text_c(CW / 2, y + 18, "Manter esta imagem?", 1, RGBA(255, 255, 255, 0x80));
         char c[48]; snprintf(c, sizeof c, "Volta sozinho em %d", (f + 59) / 60);
         text_c(CW / 2, y + 30 + line_h(1), c, 0, RGBA(184, 194, 224, 0x80));
