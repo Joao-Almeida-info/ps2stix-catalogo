@@ -538,6 +538,7 @@ static void topbar(void) {
 
 static const char *OPT[] = {"Jogar", "Abrir no OPL", "Recarregar jogos e capas", "Fechar"};
 #define NOPT 4
+static void overlays(void);
 static void draw_games(void) {
     if (!ngames) {
         text(48, 150, "Nenhum jogo encontrado", 1, RGBA(255, 255, 255, 0x80));
