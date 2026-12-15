@@ -65,11 +65,11 @@ src/main.c:316:13: warning: 'scan_folder' defined but not used [-Wunused-functio
   316 | static void scan_folder(const char *dir) {
       |             ^~~~~~~~~~~
 In file included from src/main.c:90:
-src/net.h:439:13: warning: 'net_start' defined but not used [-Wunused-function]
-  439 | static void net_start(void) {}
+src/net.h:447:13: warning: 'net_start' defined but not used [-Wunused-function]
+  447 | static void net_start(void) {}
       |             ^~~~~~~~~
-src/net.h:434:27: warning: 'inst_name' defined but not used [-Wunused-variable]
-  434 | static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len;
+src/net.h:442:27: warning: 'inst_name' defined but not used [-Wunused-variable]
+  442 | static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len;
       |                           ^~~~~~~~~
 src/main.c: In function 'topbar':
 src/main.c:725:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
@@ -93,6 +93,7 @@ src/main.c:1053:71: note: directive argument in the range [0, 59]
 src/main.c:1053:47: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
  1053 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+mips64r5900el-ps2-elf-gcc -D_EE -G0 -O2 -Wall -gdwarf-2 -gz -DDEMO -O2 -Wall -I/usr/local/ps2dev/ps2sdk/ee/include -I/usr/local/ps2dev/ps2sdk/common/include -I. -I/usr/local/ps2dev/gsKit/include -I/usr/local/ps2dev/ps2sdk/ports/include -Isrc -c irx.c -o irx.o
 mips64r5900el-ps2-elf-gcc -T/usr/local/ps2dev/ps2sdk/ee/startup/linkfile -O2 -o ps2console_demo.elf src/main.o irx.o -L/usr/local/ps2dev/ps2sdk/ee/lib -Wl,-zmax-page-size=128 -L/usr/local/ps2dev/gsKit/lib -L/usr/local/ps2dev/ps2sdk/ports/lib -s  -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lpatches -lelf-loader -lnetman -lps2ip -lpoweroff -lm -lc
 mips64r5900el-ps2-elf-gcc -D_EE -G0 -O2 -Wall -gdwarf-2 -gz -DDEMO -DDEMO_HD -O2 -Wall -I/usr/local/ps2dev/ps2sdk/ee/include -I/usr/local/ps2dev/ps2sdk/common/include -I. -I/usr/local/ps2dev/gsKit/include -I/usr/local/ps2dev/ps2sdk/ports/include -Isrc -c src/main.c -o src/main.o
 src/main.c: In function 'read_file':
@@ -161,11 +162,11 @@ src/main.c:316:13: warning: 'scan_folder' defined but not used [-Wunused-functio
   316 | static void scan_folder(const char *dir) {
       |             ^~~~~~~~~~~
 In file included from src/main.c:90:
-src/net.h:439:13: warning: 'net_start' defined but not used [-Wunused-function]
-  439 | static void net_start(void) {}
+src/net.h:447:13: warning: 'net_start' defined but not used [-Wunused-function]
+  447 | static void net_start(void) {}
       |             ^~~~~~~~~
-src/net.h:434:27: warning: 'inst_name' defined but not used [-Wunused-variable]
-  434 | static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len;
+src/net.h:442:27: warning: 'inst_name' defined but not used [-Wunused-variable]
+  442 | static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len;
       |                           ^~~~~~~~~
 src/main.c: In function 'topbar':
 src/main.c:725:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
