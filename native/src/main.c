@@ -35,7 +35,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "1.0"
+#define VERSION "1.0.1"
 #define APPDIR "mass0:/APPS/PS2Console/"
 
 // ---------------------------------------------------------------- modulos do IOP
@@ -577,8 +577,8 @@ static void fix_fmcb(void) {
         char *nl = strchr(line, '\n'); if (nl) *nl = 0;
         char key[32] = ""; sscanf(line, " %31[^ =\r]", key);
         const char *val = NULL;
-        if (!strcmp(key, "LK_Auto_E1")) val = MC;
-        else if (!strcmp(key, "LK_Auto_E2")) val = MASS;
+        if (!strcmp(key, "LK_Auto_E1")) val = MASS;      // 1.0.1: FreeMcBoot de verdade abre o pendrive; o Athena do card travava
+        else if (!strcmp(key, "LK_Auto_E2")) val = MC;
         if (val) {
             char want[160]; snprintf(want, sizeof want, "%s = %s", key, val);
             char cur[200]; snprintf(cur, sizeof cur, "%s", line); int L = strlen(cur); if (L && cur[L - 1] == '\r') cur[L - 1] = 0;
@@ -588,14 +588,14 @@ static void fix_fmcb(void) {
         line = nl ? nl + 1 : NULL;
         if (w >= (int)sizeof o - 200) return;
     }
-    if (!has_e2 && w < (int)sizeof o - 200) { w += snprintf(o + w, sizeof o - w, "LK_Auto_E2 = %s\n", MASS); changed = 1; }
+    if (!has_e2 && w < (int)sizeof o - 200) { w += snprintf(o + w, sizeof o - w, "LK_Auto_E2 = %s\n", MC); changed = 1; }
     if (!changed) return;
     // reler para conferir; se nao gravou certo, volta o original
     static char orig[16384]; read_file(CNF, orig, sizeof orig);
     write_file(CNF, o, 0);
     static char back[16600]; int bn = read_file(CNF, back, sizeof back);
     if (bn != w || memcmp(back, o, w)) { write_file(CNF, orig, 0); nlog("boot direto: FREEMCB.CNF nao gravou, voltei o anterior"); return; }
-    nlog("boot direto: Athena do memory card em 1o, pendrive em 2o");
+    nlog("boot direto: pendrive em 1o, Athena do memory card em 2o");
 #endif
 }
 // O que roda ao ligar (com R2) e o wLaunchELF do memory card, nao o FreeMcBoot desta config.
