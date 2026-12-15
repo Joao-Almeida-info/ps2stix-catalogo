@@ -1099,7 +1099,7 @@ int main(void) {
         present();
         t++;
 #ifndef DEMO
-        if (t == 180) { mark_ok(); fix_fmcb(); fix_ule(); }
+        if (t == 180) { mark_ok(); fix_fmcb(); }
 #endif
     }
     return 0;
