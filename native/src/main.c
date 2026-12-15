@@ -34,7 +34,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "0.9.4"
+#define VERSION "0.9.5"
 #define APPDIR "mass0:/APPS/PS2Console/"
 
 // ---------------------------------------------------------------- modulos do IOP
@@ -87,15 +87,20 @@ static void nlog(const char *m) {
 
 // ---------------------------------------------------------------- configuracao (video)
 static int cfg_video, cfg_pending, cfg_prev;
-static void cfg_load(void) {
+#define MC_CFG "mc0:/PS2CONSOLE/native.cfg"   // copia no memory card: le na hora, sem esperar o pendrive
+static int cfg_read(const char *path) {
     char b[128];
+    if (read_file(path, b, sizeof b) <= 0) return 0;
+    return sscanf(b, "video=%d pending=%d prev=%d", &cfg_video, &cfg_pending, &cfg_prev) >= 1;
+}
+static void cfg_load(void) {
     cfg_video = cfg_pending = cfg_prev = 0;
-    if (read_file(APPDIR "native.cfg", b, sizeof b) <= 0) return;
-    sscanf(b, "video=%d pending=%d prev=%d", &cfg_video, &cfg_pending, &cfg_prev);
+    cfg_read(APPDIR "native.cfg");
 }
 static void cfg_save(void) {
     char b[64]; snprintf(b, sizeof b, "video=%d pending=%d prev=%d\n", cfg_video, cfg_pending, cfg_prev);
     write_file(APPDIR "native.cfg", b, 0);
+    if (file_exists("mc0:/PS2CONSOLE/athena.elf")) write_file(MC_CFG, b, 0);
 }
 
 // ---------------------------------------------------------------- video
@@ -171,6 +176,7 @@ static void present(void) {
 }
 
 // desenho em coordenadas logicas (CW x CH)
+static unsigned anim_t;
 static float DX;   // deslocamento horizontal do conteudo (animacao de troca de aba)
 static void tex_part(GSTEXTURE *t, float x, float y, float w, float h, float u, float v, float uw, float vh, u64 c) {
     x += DX;
@@ -782,7 +788,6 @@ static int text_wrap(float x, float y, float maxw, const char *s, int maxl, u64 
     }
     return nl;
 }
-static unsigned anim_t;
 static void spinner(float cx, float cy, float R) {   // anel estilo PS5: arco claro com rastro girando
     int N = 28, head = (anim_t / 2) % N;
     for (int d = 0; d < N; d++) {
@@ -947,29 +952,53 @@ static void confirm_video(void) {
     relaunch_self();
 }
 
+// abertura: fundo com bolhas + nome + circulo girando, enquanto o pendrive acorda
+static void background(void);
+static void spinner(float cx, float cy, float R);
+static void splash(const char *sub) {
+    anim_t++;
+    int keep = tab; tab = 1; background(); tab = keep;   // bolhas (sem capa)
+    text_c(CW / 2, CH / 2 - 46, "PS2 Console", 1, RGBA(255, 255, 255, 0x80));
+    spinner(CW / 2, CH / 2 + 30, 16);
+    if (sub) text_c(CW / 2, CH / 2 + 62, sub, 0, RGBA(170, 190, 230, 0x80));
+    present();
+}
+
 int main(void) {
     iop_init();
+    int usb = 0;
 #ifndef DEMO
     sceCdInit(SCECdINoD);
-    wait_usb();
+    cfg_video = cfg_pending = cfg_prev = 0;
+    int mc = cfg_read(MC_CFG);
+    if (!mc) { usb = wait_usb(); cfg_load(); }   // 1a vez: so o pendrive sabe a imagem
+#else
+    cfg_load(); usb = 1;
 #endif
-    cfg_load();
     hd = cfg_video == 1;
 #ifdef DEMO_HD
     hd = 1;
 #endif
     pad_init();
     // SELECT segurado ao abrir: volta para 480i
-    for (int k = 0; k < 40; k++) {
-        if (pad_read() & PAD_SELECT) { hd = 0; cfg_video = 0; cfg_pending = 0; cfg_save(); break; }
-        usleep(25 * 1000);
+    for (int k = 0; k < 12; k++) {
+        if (pad_read() & PAD_SELECT) { hd = 0; cfg_video = 0; cfg_pending = 0; break; }
+        usleep(20 * 1000);
     }
     video_init();
-
-    rect(0, 0, CW, CH, RGBA(8, 12, 28, 0x80));
-    text(48, CH / 2 - 30, "PS2 Console", 1, RGBA(255, 255, 255, 0x80));
-    text(48, CH / 2 + 14, "Procurando jogos...", 0, RGBA(170, 190, 230, 0x80));
-    present();
+    splash(NULL);
+#ifndef DEMO
+    if (!usb) {   // espera o pendrive com a tela ja acesa (ate ~6 s)
+        for (int f = 0; f < 360; f++) {
+            splash(f > 90 ? "Procurando o pendrive..." : NULL);
+            if (f % 4 == 0) { int fd = fileXioDopen("mass0:/"); if (fd >= 0) { fileXioDclose(fd); usb = 1; break; } }
+        }
+        for (int f = 0; f < 18; f++) splash(NULL);
+        if (!mc) cfg_load();
+    }
+    cfg_save();   // garante a copia no memory card
+#endif
+    splash("Procurando jogos...");
     scan_all();
     clock_read();
 #ifndef DEMO
