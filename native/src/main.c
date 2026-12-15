@@ -35,7 +35,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "1.5"
+#define VERSION "1.6"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 
@@ -814,6 +814,15 @@ static void sheen(float x, float y, float s, float r) {
     int al = (int)(0x70 * (f < 6 ? f / 6.0f : 1) * (f > 28 ? (34 - f) / 6.0f : 1));
     tex_rrect(&tex_sh, x, y, s, s, r, o, o, 64, 64, RGBA(255, 255, 255, al));
 }
+// brilho que corre pelo contorno da capa: uma luz branca suave e longa dando a volta devagar
+static void outline_gleam(float x, float y, float s, float r) {
+    float P = 4 * (s - 2 * r) + 6.2832f * r, head = fmodf(anim_t * (P / 200.0f), P), L = P * 0.35f;
+    for (float d = 0; d < L; d += 1.0f) {
+        float px, py; rr_point(x, y, s, s, r, head - d, &px, &py);
+        float k = d / L, w = k < 0.5f ? k * 2 : (1 - k) * 2;   // claro no meio, suave nas pontas
+        circle(px, py, 1.7f, RGBA(255, 255, 255, (int)(0x70 * w * w)));
+    }
+}
 static const char *GSM_NAME[] = {"original", "480p", "480p (compativel)", "1080i", "1080i (compativel)"};
 static const char *OPT[] = {"Jogar", "", "Abrir no OPL", "Recarregar jogos e capas", "Fechar"};
 #define NOPT 5
@@ -839,8 +848,11 @@ static void draw_games(void) {
         if (x < -100 || x > CW + 10) continue;
         float y = on ? 66 : 66 + (big - small) / 2;
         Game *g = &games[i];
-        if (on) rrect(x - 3, y - 3, s + 6, s + 6, 17, focus == 0 ? RGBA(255, 255, 255, 0x80) : RGBA(120, 120, 130, 0x80));
-        if (on && focus == 0 && grow > 0.9f) glow_after = 1, gx = x - 3, gy = y - 3, gs = s + 6;
+        if (on) {   // como no PS5 (video): contorno claro e fino, com uma folga escura ate a capa
+            rrect(x - 5, y - 5, s + 10, s + 10, 19, focus == 0 ? RGBA(214, 218, 228, 0x80) : RGBA(110, 112, 122, 0x80));
+            rrect(x - 3, y - 3, s + 6, s + 6, 17, RGBA(16, 18, 26, 0x80));
+        }
+        if (on && focus == 0 && grow > 0.9f) glow_after = 1, gx = x - 5, gy = y - 5, gs = s + 10;
         GSTEXTURE *ct = (on && cover_ok && cover_for == i) ? &cover : (g->thumbState == 1 ? &g->thumb : NULL);
         if (ct) {
             // quadrado da capa sem a faixa "PlayStation 2" do alto, com os cantos redondos
@@ -853,8 +865,16 @@ static void draw_games(void) {
             text_c(x + s / 2, y + s / 2 - line_h(on) / 2, g->ini, on, RGBA(255, 255, 255, 0x80));
         }
     }
-    if (glow_after) sheen(gx + 3, gy + 3, gs - 6, 14);   // reflexo passando pela capa (como o PS5)
+    if (glow_after) outline_gleam(gx, gy, gs, 19);   // brilho correndo pelo contorno (como no video do PS5)
     Game *g = &games[sel_g];
+    {   // como no PS5: selo da plataforma + nome do jogo embaixo das outras capas
+        float bx = 48 + big + 22, by = 66 + big - 2 - (big - small) / 2 + 6;
+        TS = 0.7f;
+        rrect(bx, by, 36, 18, 5, RGBA(235, 238, 245, 0x80)); rrect(bx + 1.5f, by + 1.5f, 33, 15, 4, RGBA(28, 30, 40, 0x80));
+        text_c(bx + 18, by + 9 - line_h(0) / 2, "PS2", 0, RGBA(235, 238, 245, 0x80));
+        char nm[96]; fit(nm, g->title, CW - bx - 120, 0); text(bx + 44, by + 9 - line_h(0) / 2, nm, 0, RGBA(235, 240, 255, 0x80));
+        TS = 1;
+    }
     char t[128]; fit(t, g->title, CW - 96, 1);
     text(48, 172, t, 1, RGBA(255, 255, 255, 0x80));
     char sub[64]; snprintf(sub, sizeof sub, "PS2  -  %s  -  %.1f GB", g->folder, g->gb);
@@ -866,12 +886,12 @@ static void draw_games(void) {
         int fj = focus == 1 && fbtn == 0, fo = focus == 1 && fbtn == 1;
         float ox = 48 + pw + 12 + ph / 2;
         if (fj) pill(48 - 4, py - 4, pw + 8, ph + 8, RGBA(255, 255, 255, 0x50));
-        pill(48, py, pw, ph, focus == 0 || fj ? RGBA(255, 255, 255, 0x80) : RGBA(58, 58, 66, 0x80));
+        pill(48, py, pw, ph, fj ? RGBA(255, 255, 255, 0x80) : RGBA(70, 74, 88, 0x60));
         TS = 0.8f;
-        text_c(48 + pw / 2, py + ph / 2 - line_h(1) / 2, "Jogar", 1, focus == 0 || fj ? RGBA(16, 24, 40, 0x80) : RGBA(255, 255, 255, 0x80));
+        text_c(48 + pw / 2, py + ph / 2 - line_h(1) / 2, "Jogar", 1, fj ? RGBA(16, 24, 40, 0x80) : RGBA(255, 255, 255, 0x80));
         TS = 1;
         if (fo) circle(ox, py + ph / 2, ph / 2 + 4, RGBA(255, 255, 255, 0x50));
-        circle(ox, py + ph / 2, ph / 2, fo ? RGBA(255, 255, 255, 0x80) : RGBA(58, 58, 66, 0x80));
+        circle(ox, py + ph / 2, ph / 2, fo ? RGBA(255, 255, 255, 0x80) : RGBA(70, 74, 88, 0x60));
         for (int k = -1; k <= 1; k++) circle(ox + k * 7, py + ph / 2, 2.2f, fo ? RGBA(16, 24, 40, 0x80) : RGBA(255, 255, 255, 0x80));
     }
     // cartoes de informacao
@@ -881,7 +901,7 @@ static void draw_games(void) {
     snprintf(val[0], 32, "Neutrino"); snprintf(val[1], 32, "%s", g->folder); snprintf(val[2], 32, "%d de %d", sel_g + 1, ngames);
     for (int k = 0; k < 3; k++) {
         float x = 48 + k * (cw + 12);
-        rrect(x, cy, cw, chh, 12, RGBA(30, 30, 36, 0x80));
+        rrect(x, cy, cw, chh, 12, RGBA(40, 44, 58, 0x58));   // cartoes translucidos (como no PS5)
         TS = 0.78f; text(x + 12, cy + 6, lab[k], 0, RGBA(154, 166, 200, 0x80));
         float ly = cy + 8 + line_h(0); TS = 0.72f; text(x + 12, ly, val[k], 1, RGBA(255, 255, 255, 0x80)); TS = 1;
     }
@@ -914,8 +934,9 @@ static void draw_list(const char **labels, int n, int sel) {
     }
 }
 
-static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2"};
-#define NSET 9
+static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil"};
+#define NSET 10
+static int pin_mode; static char pin_buf[8]; static int pin_n;
 static int info_open, offl = -1;
 static int cc_open, cc_sel; static float cc_k;   // central de controle
 static const char *CC[] = {"Jogos", "Imagem", "Atualizar", "Reiniciar", "Desligar"};
@@ -956,6 +977,13 @@ static void frame(void) {
         const char *l[NSET]; for (int i = 0; i < NSET; i++) l[i] = SET[i]; l[0] = v; l[2] = nt;
         draw_list(l, NSET, sel_s);
         text_r(CW - 48, CH - 26 - line_h(0) / 2, "PS2 Console " VERSION, 0, RGBA(120, 132, 170, 0x80));
+        if (pin_mode) {
+            rect(0, 0, CW, CH, RGBA(0, 0, 0, 0x50));
+            rrect(CW / 2 - 220, CH / 2 - 80, 440, 160, 18, RGBA(36, 36, 46, 0x80));
+            text_c(CW / 2, CH / 2 - 60, "Aperte 4 botoes para a senha", 0, RGBA(255, 255, 255, 0x80));
+            for (int k = 0; k < 4; k++) circle(CW / 2 - 36 + k * 24, CH / 2 + 4, 7, k < pin_n ? RGBA(255, 255, 255, 0x80) : RGBA(90, 100, 120, 0x80));
+            text_c(CW / 2, CH / 2 + 40, "SELECT tira a senha", 0, RGBA(160, 170, 200, 0x80));
+        }
         if (info_open) {   // cartao de informacoes
             float w = 420, h = 210, x = CW / 2 - w / 2, y = CH / 2 - h / 2;
             rect(0, 0, CW, CH, RGBA(0, 0, 0, 0x40));
@@ -1112,7 +1140,7 @@ static void set_video(int v) {
 }
 
 static void input(u32 p) {
-    if (p & PAD_SELECT) { cc_open = !cc_open; cc_sel = 0; opt_open = 0; return; }
+    if ((p & PAD_SELECT) && !pin_mode) { cc_open = !cc_open; cc_sel = 0; opt_open = 0; return; }
     if (cc_open) {
         if (p & PAD_RIGHT) cc_sel = (cc_sel + 1) % NCC;
         if (p & PAD_LEFT) cc_sel = (cc_sel + NCC - 1) % NCC;
@@ -1178,6 +1206,13 @@ static void input(u32 p) {
         if (p & PAD_DOWN) sel_s = (sel_s + 1) % NSET;
         if (p & PAD_UP) sel_s = (sel_s + NSET - 1) % NSET;
         if (info_open) { if (p & (PAD_CROSS | PAD_CIRCLE)) info_open = 0; return; }
+        if (pin_mode) {   // gravando a senha: 4 botoes (X O triangulo quadrado); SELECT apaga a senha
+            if (p & PAD_SELECT) { fileXioRemove(APPDIR "perfil_senha.txt"); pin_mode = 0; toast("Senha removida"); return; }
+            char c = (p & PAD_CROSS) ? 'X' : (p & PAD_CIRCLE) ? 'O' : (p & PAD_TRIANGLE) ? 'T' : (p & PAD_SQUARE) ? 'Q' : 0;
+            if (c) { pin_buf[pin_n++] = c; pin_buf[pin_n] = 0; }
+            if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(APPDIR "perfil_senha.txt", b, 0); pin_mode = 0; toast("Senha salva"); }
+            return;
+        }
         if (p & PAD_CROSS) {
             if (sel_s == 0) set_video(!hd);
             if (sel_s == 1) { upd_req = 1; toast(net_state == 2 ? "Procurando atualizacao..." : "Sem internet agora"); }
@@ -1192,6 +1227,7 @@ static void input(u32 p) {
             if (sel_s == 6) relaunch_self();
             if (sel_s == 7) { busy("Saindo..."); net_quiet(); SifExitRpc(); LoadExecPS2("rom0:OSDSYS", 0, NULL); }
             if (sel_s == 8) { busy("Desligando..."); net_quiet(); poweroffShutdown(); }
+            if (sel_s == 9) { pin_mode = 1; pin_n = 0; pin_buf[0] = 0; return; }
         }
     }
 }
@@ -1313,17 +1349,62 @@ static void confirm_video(void) {
 static void background(void);
 static void spinner(float cx, float cy, float R);
 static int splash_f;
+static void boot_bg(float k) {   // k: 0..1 (escurece no fim)
+    rect(0, 0, CW, CH, RGBA((int)(8 + 6 * k), (int)(34 + 10 * k), (int)(58 + 12 * k), 0x80));
+    static const float BK[4][3] = {{0.30f, 0.22f, 70}, {0.62f, 0.18f, 46}, {0.66f, 0.62f, 60}, {0.18f, 0.78f, 40}};
+    for (int i = 0; i < 4; i++) circle(CW * BK[i][0] + sinf(anim_t * 0.01f + i) * 12, CH * BK[i][1] - anim_t * 0.08f, BK[i][2], RGBA(110, 170, 210, 0x12));
+    for (int i = 0; i < 90; i++) {   // brasas: sobem na diagonal, piscam de leve
+        unsigned h = i * 2654435761u;
+        float sx = (h % 1000) / 1000.0f, sp = 0.4f + ((h >> 10) % 100) / 100.0f, sz = 0.8f + ((h >> 17) % 100) / 45.0f;
+        float y = fmodf(CH + 20 - (anim_t * sp + (h >> 7) % 600), CH + 40) - 20;
+        float x = CW * (0.35f + sx * 0.55f) + (CH - y) * 0.25f + sinf(anim_t * 0.02f + i) * 6;
+        int warm = (h >> 3) % 3 != 0, al = 0x30 + (int)(0x40 * (0.5f + 0.5f * sinf(anim_t * 0.05f + i)));
+        circle(x, y, sz, warm ? RGBA(255, 200, 120, al) : RGBA(235, 240, 255, al));
+    }
+}
 static void splash(const char *sub) {
     anim_t++; splash_f++;
-    int keep = tab; tab = 1; background(); tab = keep;   // bolhas (sem capa)
-    int al = splash_f * 6; if (al > 0x80) al = 0x80;      // nome aparece devagar
-    TS = 1.25f; text_c(CW / 2, CH / 2 - 56, "PS2 Console", 1, RGBA(255, 255, 255, al)); TS = 1;
-    spinner(CW / 2, CH / 2 + 30, 16);
-    if (sub) {
+    boot_bg(0);
+    int al = splash_f * 4; if (al > 0x80) al = 0x80;
+    TS = 1.25f; text_c(CW / 2, CH / 2 - 30, "PS2 Console", 1, RGBA(255, 255, 255, al)); TS = 1;
+    if (sub && splash_f > 60) {
         char t[64]; int dots = (anim_t / 20) % 4; snprintf(t, sizeof t, "%s%.*s", sub, dots, "...");
-        text_c(CW / 2, CH / 2 + 62, t, 0, RGBA(170, 190, 230, al));
+        text_c(CW / 2, CH / 2 + 30, t, 0, RGBA(190, 210, 235, al));
     }
     present();
+}
+// "Quem esta jogando?" + senha opcional (sequencia de 4 botoes), como no PS5
+static void profile_screen(void) {
+#ifndef DEMO
+    char name[32] = "Joao", pin[16] = "";
+    { char b[64]; if (read_file(APPDIR "perfil.txt", b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(name, sizeof name, "%s", b); } }
+    { char b[16]; if (read_file(APPDIR "perfil_senha.txt", b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; snprintf(pin, sizeof pin, "%s", b); } }
+    int stage = 0, got = 0, err = 0; char typed[8] = "";
+    for (int f = 0; ; f++) {
+        anim_t++;
+        boot_bg(0.5f);
+        int al = f * 6 > 0x80 ? 0x80 : f * 6;
+        text_c(CW / 2, 70, stage ? "Digite a senha" : "Quem esta jogando?", 1, RGBA(255, 255, 255, al));
+        float cx = CW / 2, cy = CH / 2 - 10, R = 56 + 3 * sinf(f * 0.05f);
+        circle(cx, cy, R + 5, RGBA(255, 255, 255, al));
+        circle(cx, cy, R, RGBA(60, 110, 230, al));
+        char ini[2] = {name[0], 0}; TS = 1.6f; text_c(cx, cy - line_h(1) / 2, ini, 1, RGBA(255, 255, 255, al)); TS = 1;
+        text_c(cx, cy + R + 16, name, 1, RGBA(255, 255, 255, al));
+        if (stage) {   // 4 bolinhas da senha
+            for (int k = 0; k < 4; k++) circle(cx - 36 + k * 24, cy + R + 70, 7, k < got ? RGBA(255, 255, 255, 0x80) : RGBA(90, 100, 120, 0x80));
+            if (err) text_c(cx, cy + R + 92, "Senha errada", 0, RGBA(255, 120, 120, 0x80));
+        } else text_c(cx, CH - 50, "X  Entrar", 0, RGBA(200, 210, 235, al));
+        present();
+        u32 p = pad_read(); static u32 last; u32 pr = p & ~last; last = p;
+        if (!stage && (pr & PAD_CROSS) && f > 10) { if (!pin[0]) break; stage = 1; got = 0; err = 0; continue; }
+        if (stage) {
+            char c = (pr & PAD_CROSS) ? 'X' : (pr & PAD_CIRCLE) ? 'O' : (pr & PAD_TRIANGLE) ? 'T' : (pr & PAD_SQUARE) ? 'Q' : 0;
+            if (c && got < 4) { typed[got++] = c; typed[got] = 0; err = 0; }
+            if (got == 4) { if (!strcmp(typed, pin)) break; err = 1; got = 0; }
+        }
+    }
+    for (int f = 0; f < 16; f++) { anim_t++; boot_bg(0.5f); rect(0, 0, CW, CH, RGBA(8, 12, 30, f * 8)); present(); }
+#endif
 }
 
 int main(void) {
@@ -1362,6 +1443,7 @@ int main(void) {
 #endif
     splash("Procurando jogos");
     scan_all();
+    profile_screen();
     clock_read();
 #ifndef DEMO
     { char m[80]; snprintf(m, sizeof m, "abriu: %d jogos, %d apps, %s", ngames, napps, hd ? "1080i" : "480i"); nlog(m); }
