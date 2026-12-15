@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "7.8";
+const VERSION = "7.9";
 // Modo isolado: a abertura normal nao usa internet (o iniciador nem liga a rede). A internet so
 // e usada quando a pessoa aperta Ajustes > Conectar e atualizar, que reabre com a rede ligada.
 // (Versao velha do iniciador nao define BOOT_ONLINE: ai continua como antes, conectado.)
@@ -1791,6 +1791,8 @@ const ATHENA_INFO = { size: 5464308, commit: "oficial-0801+pula-v2" };
 (function runNetQueue() {
     try { loadStore(); refreshInstalled(); } catch (e) {}
     if (!ONLINE) return;   // a fila fica guardada para quando conectar
+    // hora certa da internet para o nativo (o relogio do PS2 esta atrasado): diferenca em minutos
+    try { if (globalThis.CLOCK_OFFSET !== undefined) writeText(DIR + "clock_offset.txt", Math.round(globalThis.CLOCK_OFFSET / 60000) + "\n"); } catch (e) {}
     try { installNative(); } catch (e) { log("warn", "nativo: " + e); }
     const q = settings.netQueue || [];
     if (!q.length) return;

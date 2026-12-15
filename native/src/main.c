@@ -21,6 +21,7 @@
 #include <string.h>
 #include <malloc.h>
 #include <ctype.h>
+#include <unistd.h>
 
 extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char *partition, int argc, char *argv[]);
 
@@ -30,7 +31,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "0.2"
+#define VERSION "0.3"
 #define APPDIR "mass0:/APPS/PS2Console/"
 
 // ---------------------------------------------------------------- modulos do IOP
@@ -97,7 +98,7 @@ static GSGLOBAL *gs;
 static int hd;                 // 1 = 1080i (hires)
 static float CW, CH, SX, SY;   // tamanho da tela "logica" e escala para pixels
 static GSTEXTURE tex_s, tex_l, tex_ico;
-#define RGBA(r, g, b, a) GS_SETREG_RGBAQ((r), (g), (b), (a), 0x00)
+#define RGBA(r, g, b, a) GS_SETREG_RGBAQ((r) >> 1, (g) >> 1, (b) >> 1, (a), 0x00)   // tudo e desenhado com textura: 128 = cor cheia
 
 static void alpha_tex32(GSTEXTURE *t, const unsigned char *alpha, int w, int h, int linear) {
     u32 *px = memalign(128, w * h * 4);
@@ -330,10 +331,10 @@ static void read_iso_id(Game *g) {
 }
 
 static int wait_usb(void) {
-    for (int i = 0; i < 80; i++) {   // ate ~4 s esperando o pendrive aparecer
+    for (int i = 0; i < 100; i++) {   // ate 5 s esperando o pendrive aparecer
         int fd = fileXioDopen("mass0:/");
-        if (fd >= 0) { fileXioDclose(fd); return 1; }
-        for (int k = 0; k < 3; k++) { int d = 50000; while (d--) asm volatile("nop"); }
+        if (fd >= 0) { fileXioDclose(fd); usleep(300 * 1000); return 1; }
+        usleep(50 * 1000);
     }
     return 0;
 }
@@ -386,8 +387,10 @@ static void clock_read(void) {
     sceCdCLOCK c;
     if (!sceCdReadClock(&c)) return;
     int h = bcd(c.hour), m = bcd(c.minute);
-    int tz = configGetTimezone();   // minutos em relacao ao UTC, como configurado no PS2
-    int t = h * 60 + m - 9 * 60 + tz;
+    int t = h * 60 + m - 9 * 60;            // o relogio do PS2 fica no horario do Japao: vira UTC
+    char b[32]; int off;
+    if (read_file(APPDIR "clock_offset.txt", b, sizeof b) > 0 && sscanf(b, "%d", &off) == 1) t += off - 180;   // corrigido pela internet, horario de Brasilia
+    else t += configGetTimezone();
     clock_min = ((t % 1440) + 1440) % 1440;
 #else
     clock_min = 20 * 60 + 47;
@@ -445,14 +448,17 @@ static void toast(const char *s) { strncpy(msg, s, 95); msg[95] = 0; msg_t = 150
 
 static void background(void) {
     // azul escuro, mais claro a direita (onde fica a arte), base quase preta
-    rect(0, 0, CW, CH, RGBA(11, 20, 48, 0x80));
-    rect(CW * 0.48f, 0, CW * 0.52f, CH * 0.62f, RGBA(20, 34, 80, 0x80));
-    rect(CW * 0.63f, 0, CW * 0.37f, CH * 0.62f, RGBA(28, 44, 104, 0x80));
+    rect(0, 0, CW, CH, RGBA(10, 16, 38, 0x80));
+    for (int i = 0; i < 24; i++) {          // claro no alto a direita, escurecendo para a esquerda e para baixo
+        float k = i / 23.0f, x = CW * (0.30f + 0.70f * k);
+        rect(x, 0, CW * 0.70f / 23 + 1, CH * 0.62f, RGBA((int)(10 + 14 * k), (int)(16 + 22 * k), (int)(38 + 52 * k), 0x80));
+    }
+    for (int i = 0; i < 8; i++) rect(0, CH * 0.62f - (8 - i) * 6, CW, 6, RGBA(10, 16, 38, 0x10 + i * 0x0c));
     if (tab == 0 && cover_ok && cover_for == sel_g) {
         float h = CH * 0.62f, w = h * cover.Width / cover.Height;
-        tex_part(&cover, CW - w, 0, w, h, 0, 0, cover.Width, cover.Height, RGBA(0x50, 0x50, 0x50, 0x60));
+        tex_part(&cover, CW - w, 0, w, h, 0, 0, cover.Width, cover.Height, RGBA(110, 110, 110, 0x50));
     }
-    rect(0, CH * 0.62f, CW, CH * 0.38f, RGBA(8, 16, 31, 0x80));
+    rect(0, CH * 0.62f, CW, CH * 0.38f, RGBA(8, 12, 26, 0x80));
 }
 
 static void topbar(void) {
@@ -491,7 +497,7 @@ static void draw_games(void) {
         if (on && cover_ok && cover_for == i) {
             float side = cover.Width < cover.Height ? cover.Width : cover.Height;   // quadrado do alto da capa
             rrect(x, y, s, s, 14, RGBA(0, 0, 0, 0x80));
-            tex_part(&cover, x + 2, y + 2, s - 4, s - 4, 0, 0, side, side, RGBA(0x80, 0x80, 0x80, 0x80));
+            tex_part(&cover, x + 2, y + 2, s - 4, s - 4, 0, 0, side, side, RGBA(255, 255, 255, 0x80));
         } else {
             rrect(x, y, s, s, 14, RGBA(g->r, g->g, g->b, 0x80));
             text_c(x + s / 2, y + s / 2 - line_h(on) / 2, g->ini, on, RGBA(255, 255, 255, 0x80));
@@ -641,7 +647,7 @@ int main(void) {
     // SELECT segurado ao abrir: volta para 480i
     for (int k = 0; k < 40; k++) {
         if (pad_read() & PAD_SELECT) { hd = 0; cfg_video = 0; cfg_pending = 0; cfg_save(); break; }
-        int d = 60000; while (d--) asm volatile("nop");
+        usleep(25 * 1000);
     }
     video_init();
 
