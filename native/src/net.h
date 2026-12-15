@@ -25,7 +25,6 @@ static volatile int upd_prog, upd_total;
 static char upd_ver[16];
 static char *upd_buf; static int upd_len;
 static char rmsg[240]; static volatile int rmsg_seq;      // mensagem remota para a tela
-static char prompt_buf[220]; static volatile int prompt_seq, prompt_sent;   // pedido escrito no PS2 para o Claude
 static char ctl_play[96]; static volatile int ctl_play_seq; // "jogar <nome>" para a thread principal
 static char *logs_buf; static int logs_len; static volatile int logs_sent;
 static volatile int off_req, net_stop_req;               // "desligar" pelo controle remoto
@@ -406,11 +405,6 @@ static void net_thread(void *arg) {
     for (;;) {
         if (net_stop_req) { net_busy = 0; for (;;) SleepThread(); }
         ctl_poll();
-        if (prompt_seq != prompt_sent) {   // pedido escrito no teclado do PS2 -> vai para o log, o Claude le
-            int sq = prompt_seq; char e[460], d[520]; json_esc(e, sizeof e, prompt_buf);
-            snprintf(d, sizeof d, "{\"texto\":\"%s\"}", e);
-            if (post_log("pedido para o Claude", d) == 200) { prompt_sent = sq; snprintf(rmsg, sizeof rmsg, "Pedido enviado! O Claude responde por aqui."); rmsg_seq++; }
-        }
         if (upd_req) { upd_req = 0; if (upd_state == 0 || upd_state == 3) { upd_state = 0; check_update(); } }
         for (int k = 0; k < 20 && fs_req_seq && !fs_out_ready; k++) usleep(100 * 1000);   // da tempo da tela ler
         if (fs_out_ready) {
@@ -474,7 +468,6 @@ static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len;
 static char fs_req[200], fs_out[1700];
 static volatile long net_clock_off;
 static char upd_ver[16], rmsg[240], ctl_play[96], net_ip[20], st_line[200];
-static char prompt_buf[220]; static volatile int prompt_seq, prompt_sent;
 static char *upd_buf; static int upd_len;
 static void net_start(void) {}
 static void net_quiet(void) {}

@@ -888,7 +888,6 @@ static const char *OPT[] = {"Jogar", "", "Abrir no OPL", "Recarregar jogos e cap
 #define NOPT 5
 static void overlays(void);
 static void control_center(void);
-static void keyboard(void);
 static void draw_media(void);
 // disco de vinil girando com a capa do jogo no meio (selo), como um "tocando agora"
 static void tex_disc(GSTEXTURE *t, float cx, float cy, float r, float ang, float u0, float v0, float sd, u64 c) {
@@ -1058,8 +1057,8 @@ static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes d
 static int pin_mode; static char pin_buf[8]; static int pin_n;
 static int info_open, offl = -1;
 static int cc_open, cc_sel; static float cc_k;   // central de controle
-static const char *CC[] = {"Jogos", "Imagem", "Atualizar", "Claude", "Reiniciar", "Desligar"};
-#define NCC 6
+static const char *CC[] = {"Jogos", "Imagem", "Atualizar", "Reiniciar", "Desligar"};
+#define NCC 5
 
 static void hints_(int kind);
 static void hints(int kind) { TS = 0.78f; hints_(kind); TS = 1; }   // dicas menores, como no PS5
@@ -1128,7 +1127,6 @@ static void frame(void) {
     if (tab_fade > 0) { DX = 0; rect(0, 52, CW, CH - 52, RGBA(14, 14, 18, tab_fade * 8)); tab_fade--; }   // troca de aba suave
     DX = 0;
     control_center();
-    keyboard();
     overlays();
     if (intro_fade > 0) { rect(0, 0, CW, CH, RGBA(8, 12, 30, intro_fade * 5)); intro_fade--; }
 }
@@ -1222,68 +1220,6 @@ static void draw_media(void) {
     draw_list(l, nphotos, sel_p);
 }
 
-// ---- teclado na tela: escrever um pedido para o Claude (vai pelo log; a resposta chega como mensagem)
-static int kb_open, kb_r, kb_c, kb_caps, kb_len; static char kb_txt[200]; static float kb_k;
-static const char *KB[4] = {"1234567890", "qwertyuiop", "asdfghjkl?", "zxcvbnm,.!"};
-static const char *KBB[4] = {"Maiusc", "Espaco", "Apagar", "Enviar"};
-static void kb_type(char ch) { if (kb_len < (int)sizeof kb_txt - 1) { kb_txt[kb_len++] = ch; kb_txt[kb_len] = 0; } }
-static void kb_send(void) {
-    if (!kb_len) { toast("Escreva alguma coisa primeiro"); return; }
-    if (net_state != 2) { toast("Sem internet agora"); return; }
-    snprintf(prompt_buf, sizeof prompt_buf, "%s", kb_txt); prompt_seq++;
-    kb_len = 0; kb_txt[0] = 0; kb_open = 0; toast("Enviando para o Claude...");
-}
-static void kb_input(u32 p) {
-    if (p & PAD_CIRCLE) { kb_open = 0; return; }
-    if (p & PAD_START) { kb_send(); return; }
-    if (p & PAD_SQUARE) { if (kb_len) kb_txt[--kb_len] = 0; return; }
-    if (p & PAD_TRIANGLE) { kb_type(' '); return; }
-    int nc = kb_r < 4 ? 10 : 4;
-    if (p & PAD_UP) { int o = kb_r; kb_r = (kb_r + 4) % 5; if (o == 4) kb_c = kb_c * 10 / 4 + 1; else if (kb_r == 4) kb_c = kb_c * 4 / 10; }
-    if (p & PAD_DOWN) { int o = kb_r; kb_r = (kb_r + 1) % 5; if (o == 4) kb_c = kb_c * 10 / 4 + 1; else if (kb_r == 4) kb_c = kb_c * 4 / 10; }
-    nc = kb_r < 4 ? 10 : 4; if (kb_c >= nc) kb_c = nc - 1;
-    if (p & PAD_RIGHT) kb_c = (kb_c + 1) % nc;
-    if (p & PAD_LEFT) kb_c = (kb_c + nc - 1) % nc;
-    if (p & PAD_CROSS) {
-        if (kb_r < 4) { char ch = KB[kb_r][kb_c]; if (kb_caps && ch >= 'a' && ch <= 'z') ch -= 32; kb_type(ch); if (kb_caps == 1) kb_caps = 0; }
-        else if (kb_c == 0) kb_caps = (kb_caps + 1) % 3;   // 1 = so a proxima letra, 2 = travado
-        else if (kb_c == 1) kb_type(' ');
-        else if (kb_c == 2) { if (kb_len) kb_txt[--kb_len] = 0; }
-        else kb_send();
-    }
-}
-static void keyboard(void) {
-    kb_k += ((kb_open ? 1.0f : 0.0f) - kb_k) * 0.3f;
-    if (kb_k < 0.02f) return;
-    float k = kb_k, off = (1 - k) * 120; int a = (int)(0x80 * k);
-    rect(0, 0, CW, CH, RGBA(0, 0, 0, (int)(0x60 * k)));
-    float kw = 40, kg = 6, W = 10 * kw + 9 * kg, x0 = CW / 2 - W / 2, y0 = CH - 262 + off;
-    // campo de texto
-    TS = 0.8f; text(x0, y0 - 92, "Falar com o Claude", 1, RGBA(255, 255, 255, a)); TS = 1;
-    rrect(x0, y0 - 60, W, 44, 12, RGBA(40, 42, 54, a));
-    char show[200]; const char *src = kb_txt; while (text_w(src, 0) > W - 40 && *src) src++;
-    snprintf(show, sizeof show, "%s%s", src, (anim_t / 30) & 1 ? "|" : " ");
-    text(x0 + 14, y0 - 38 - line_h(0) / 2, kb_len ? show : ((anim_t / 30) & 1 ? "|" : ""), 0, RGBA(255, 255, 255, a));
-    if (!kb_len) { TS = 0.8f; text(x0 + 24, y0 - 38 - line_h(0) / 2, "Escreva o que quer mudar no console...", 0, RGBA(130, 140, 170, a)); TS = 1; }
-    for (int r = 0; r < 4; r++) for (int c = 0; c < 10; c++) {
-        float x = x0 + c * (kw + kg), y = y0 + r * (kw + kg); int on = r == kb_r && c == kb_c;
-        rrect(x, y, kw, kw, 10, on ? RGBA(255, 255, 255, a) : RGBA(52, 54, 68, a));
-        char ch[2] = {KB[r][c], 0}; if (kb_caps && ch[0] >= 'a' && ch[0] <= 'z') ch[0] -= 32;
-        text_c(x + kw / 2, y + kw / 2 - line_h(0) / 2, ch, 0, on ? RGBA(16, 24, 40, a) : RGBA(255, 255, 255, a));
-    }
-    float bw[4] = {90, W - 90 - 90 - 100 - 3 * kg, 90, 100}, bx = x0, byy = y0 + 4 * (kw + kg);
-    for (int i = 0; i < 4; i++) {
-        int on = kb_r == 4 && kb_c == i;
-        u64 bg = on ? RGBA(255, 255, 255, a) : (i == 3 ? RGBA(40, 90, 200, a) : (i == 0 && kb_caps ? RGBA(90, 96, 120, a) : RGBA(52, 54, 68, a)));
-        rrect(bx, byy, bw[i], kw, 10, bg);
-        TS = 0.8f; text_c(bx + bw[i] / 2, byy + kw / 2 - line_h(0) / 2, KBB[i], 0, on ? RGBA(16, 24, 40, a) : RGBA(255, 255, 255, a)); TS = 1;
-        bx += bw[i] + kg;
-    }
-    TS = 0.72f; float hy = byy + kw + 16, hx = x0;
-    hx = btn(hx, hy, B_CROSS, "Digitar"); hx = btn(hx, hy, B_SQUARE, "Apagar"); hx = btn(hx, hy, B_TRI, "Espaco"); hx = btn(hx, hy, B_CIRCLE, "Fechar");
-    text(hx, hy - line_h(0) / 2, "START  Enviar", 0, RGBA(200, 208, 230, a)); TS = 1;
-}
-
 static void control_center(void) {
     cc_k += ((cc_open ? 1.0f : 0.0f) - cc_k) * 0.3f;
     if (cc_k < 0.02f) return;
@@ -1324,7 +1260,6 @@ static void set_video(int v) {
 }
 
 static void input(u32 p) {
-    if (kb_open) { kb_input(p); return; }
     if ((p & PAD_SELECT) && !pin_mode) { cc_open = !cc_open; cc_sel = 0; opt_open = 0; return; }
     if (cc_open) {
         if (p & PAD_RIGHT) cc_sel = (cc_sel + 1) % NCC;
@@ -1335,9 +1270,8 @@ static void input(u32 p) {
             if (cc_sel == 0) { tab = 0; tab_fade = 14; tab_dir = -1; }
             if (cc_sel == 1) set_video(!hd);
             if (cc_sel == 2) { upd_req = 1; toast(net_state == 2 ? "Procurando atualizacao..." : "Sem internet agora"); }
-            if (cc_sel == 3) { kb_open = 1; kb_r = 1; kb_c = 0; }
-            if (cc_sel == 4) relaunch_self();
-            if (cc_sel == 5) { busy("Desligando..."); net_quiet(); poweroffShutdown(); }
+            if (cc_sel == 3) relaunch_self();
+            if (cc_sel == 4) { busy("Desligando..."); net_quiet(); poweroffShutdown(); }
         }
         return;
     }
