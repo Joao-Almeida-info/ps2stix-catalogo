@@ -220,18 +220,19 @@ static glyph_t *glyphs(int big) { return hd ? (big ? fhl_glyph : fhs_glyph) : (b
 // as letras foram geradas na escala B (1 no 480i, 2,25 no 1080i): desenha em X e em Y na escala da tela
 // (antes saiam com o dobro da altura: cada linha do PS2 aparece 2 vezes na TV)
 static float FB(void) { return hd ? 2.25f : 1.0f; }
+static float TS = 1;   // escala do texto (as dicas de baixo usam menor)
 static float text_w(const char *s, int big) {
     glyph_t *g = glyphs(big);
     int w = 0;
     for (; *s; s++) { int c = (unsigned char)*s; if (c < 32 || c > 126) c = '?'; w += g[c - 32][4]; }
-    return w / FB();
+    return w * TS / FB();
 }
-static float line_h(int big) { return (hd ? (big ? FHL_LINE : FHS_LINE) : (big ? FNT_L_LINE : FNT_S_LINE)) / FB(); }
+static float line_h(int big) { return (hd ? (big ? FHL_LINE : FHS_LINE) : (big ? FNT_L_LINE : FNT_S_LINE)) * TS / FB(); }
 static void text(float x, float y, const char *s, int big, u64 col) {
     glyph_t *g = glyphs(big);
     GSTEXTURE *t = big ? &tex_l : &tex_s;
     gsKit_TexManager_bind(gs, t);
-    float kx = SX / FB(), ky = SY / FB();
+    float kx = SX * TS / FB(), ky = SY * TS / FB();
     float px = (int)(x * SX), py = (int)(y * SY);
     for (; *s; s++) {
         int c = (unsigned char)*s; if (c < 32 || c > 126) c = '?';
@@ -255,21 +256,22 @@ static void fit(char *dst, const char *src, float max, int big) {
 // icones dos botoes (desenhados por nos, no formato e cores do controle)
 enum { B_CROSS, B_TRI, B_CIRCLE, B_SQUARE };
 static float btn(float x, float cy, int b, const char *label) {
-    float r = 14;
+    float r = 14 * TS;
     circle(x + r, cy, r, RGBA(200, 200, 205, 0x80));
     circle(x + r, cy, r - 1.5f, RGBA(16, 16, 18, 0x80));
     static const float uv[4][2] = {{128, 0}, {192, 0}, {128, 64}, {192, 64}};
     static const u8 cc[4][3] = {{120, 170, 255}, {60, 210, 150}, {255, 80, 80}, {240, 120, 190}};   // X azul, triangulo verde, bola vermelha, quadrado rosa
-    tex_part(&tex_ico, x + 2, cy - r + 2, 2 * r - 4, 2 * r - 4, uv[b][0], uv[b][1], 64, 64, RGBA(cc[b][0], cc[b][1], cc[b][2], 0x80));
-    text(x + 2 * r + 8, cy - line_h(0) / 2, label, 0, RGBA(235, 240, 255, 0x80));
-    return x + 2 * r + 8 + text_w(label, 0) + 26;
+    float k = 2 * TS;
+    tex_part(&tex_ico, x + k, cy - r + k, 2 * r - 2 * k, 2 * r - 2 * k, uv[b][0], uv[b][1], 64, 64, RGBA(cc[b][0], cc[b][1], cc[b][2], 0x80));
+    text(x + 2 * r + 7, cy - line_h(0) / 2, label, 0, RGBA(235, 240, 255, 0x80));
+    return x + 2 * r + 7 + text_w(label, 0) + 22 * TS;
 }
 static float shoulder(float x, float cy, const char *k) {
-    float w = 34, h = 22;
-    rrect(x, cy - h / 2, w, h, 7, RGBA(200, 200, 205, 0x80));
-    rrect(x + 1.5f, cy - h / 2 + 1.5f, w - 3, h - 3, 6, RGBA(16, 16, 18, 0x80));
+    float w = 34 * TS, h = 22 * TS;
+    rrect(x, cy - h / 2, w, h, 7 * TS, RGBA(200, 200, 205, 0x80));
+    rrect(x + 1.5f, cy - h / 2 + 1.5f, w - 3, h - 3, 6 * TS, RGBA(16, 16, 18, 0x80));
     text_c(x + w / 2, cy - line_h(0) / 2, k, 0, RGBA(255, 255, 255, 0x80));
-    return x + w + 6;
+    return x + w + 5;
 }
 
 // ---------------------------------------------------------------- jogos e apps
@@ -704,8 +706,10 @@ static void draw_list(const char **labels, int n, int sel) {
 static const char *SET[] = {"", "Abrir o OPL", "Abrir o PS2 Console antigo (Athena)", "Recarregar jogos e apps", "Voltar ao navegador do PS2"};
 #define NSET 5
 
-static void hints(int kind) {
-    float y = CH - 26, x = 48;
+static void hints_(int kind);
+static void hints(int kind) { TS = 0.78f; hints_(kind); TS = 1; }   // dicas menores, como no PS5
+static void hints_(int kind) {
+    float y = CH - 24, x = 48;
     if (kind == 0 && opt_open) { x = btn(x, y, B_CROSS, "Escolher"); x = btn(x, y, B_CIRCLE, "Fechar"); return; }
     x = btn(x, y, B_CROSS, kind == 0 ? (focus == 1 && fbtn == 1 ? "Opcoes" : "Jogar") : (kind == 1 ? "Abrir" : "Escolher"));
     if (kind == 0 && !(focus == 1 && fbtn == 1)) x = btn(x, y, B_TRI, "Opcoes");
