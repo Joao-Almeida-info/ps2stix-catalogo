@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "8.0";
+const VERSION = "8.1";
 // Modo isolado: a abertura normal nao usa internet (o iniciador nem liga a rede). A internet so
 // e usada quando a pessoa aperta Ajustes > Conectar e atualizar, que reabre com a rede ligada.
 // (Versao velha do iniciador nao define BOOT_ONLINE: ai continua como antes, conectado.)
@@ -1628,6 +1628,35 @@ function installAutoRestart() {
     ], () => { settings.athenaInstalled = ATHENA_INFO.commit; saveSettings(); log("info", "Athena v2 instalado"); });
 }
 // PS2 Console nativo (C, sem Athena): baixa quando sai versao nova e depois faz a faxina
+// Boot direto: o FreeMcBoot abre o PS2 Console nativo do pendrive, sem passar pelo Athena.
+// Sem o pendrive (ou sem o nativo) ele cai no Athena do memory card e depois no navegador.
+// R1 segurado ao ligar abre o Athena (para conectar e atualizar).
+const NATIVE_FMCB = "mass:/APPS/PS2Console/ps2console.elf";
+function directBoot() {
+    if (!(fileSize(DIR + "ps2console.elf") > 100000)) return;
+    if ((readText(DIR + "native_ok.txt") || "").trim() === "") return;   // so depois que o nativo ja rodou bem
+    const cur = readText(MC_CNF) || "";
+    if (cur.indexOf("CNF_version") < 0) return;   // FreeMcBoot nao configurado por nos
+    const lines = cur.replace(/\r/g, "").split("\n");
+    const get = k => { const l = lines.find(x => x.split("=")[0].trim() === k); return l ? l.split("=").slice(1).join("=").trim() : null; };
+    if (get("LK_Auto_E1") === NATIVE_FMCB && get("LK_R1_E1") === MC_ELF) return;   // ja esta
+    if (!exists(MC_BAK)) writeText(MC_BAK, cur);
+    const set = (k, v) => {
+        const i = lines.findIndex(x => x.split("=")[0].trim() === k);
+        if (i >= 0) lines[i] = k + " = " + v;
+        else { const j = lines.findIndex(x => x.indexOf("LK_") === 0); lines.splice(j >= 0 ? j : lines.length, 0, k + " = " + v); }
+    };
+    set("LK_Auto_E1", NATIVE_FMCB);
+    set("LK_Auto_E2", MC_ELF);
+    set("LK_Auto_E3", "OSDSYS");
+    set("LK_R1_E1", MC_ELF);
+    while (lines.length && lines[lines.length - 1] === "") lines.pop();
+    const out = lines.join("\n") + "\n";
+    writeText(MC_CNF, out);
+    const back = readText(MC_CNF) || "";
+    if (back.length !== out.length) { writeText(MC_CNF, cur); throw new Error("FREEMCB.CNF nao gravou; voltei o anterior"); }
+    log("info", "boot direto configurado", { auto: NATIVE_FMCB, r1: MC_ELF });
+}
 // commit do ultimo comando publicado (o githack guarda copia velha dos arquivos da branch por minutos)
 function cmdCommit() {
     try {
@@ -1794,6 +1823,7 @@ const ATHENA_INFO = { size: 5464308, commit: "oficial-0801+pula-v2" };
     // hora certa da internet para o nativo (o relogio do PS2 esta atrasado): diferenca em minutos
     try { if (globalThis.CLOCK_OFFSET !== undefined) { writeText(DIR + "clock_offset.txt", Math.round(globalThis.CLOCK_OFFSET / 60000) + "\n"); log("info", "hora", { offsetMin: Math.round(globalThis.CLOCK_OFFSET / 60000), agoraPS2: new Date().toISOString(), agoraNet: new Date(Date.now() + globalThis.CLOCK_OFFSET).toISOString() }); } } catch (e) {}
     try { installNative(); } catch (e) { log("warn", "nativo: " + e); }
+    try { directBoot(); } catch (e) { log("warn", "boot direto: " + e); }
     const q = settings.netQueue || [];
     if (!q.length) return;
     settings.netQueue = []; saveSettings();   // tira da fila antes: se travar, nao repete para sempre
