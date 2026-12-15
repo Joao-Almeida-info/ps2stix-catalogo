@@ -14,18 +14,8 @@ src/main.c:429:35: note: ...this statement, but the latter is misleadingly inden
   429 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
       |                                   ^~
 src/main.c: In function 'main':
-src/main.c:1077:29: error: implicit declaration of function 'install_update' [-Wimplicit-function-declaration]
- 1077 |         if (upd_state == 2) install_update();
-      |                             ^~~~~~~~~~~~~~
-src/main.c:1078:28: error: implicit declaration of function 'pk_write'; did you mean 'pwrite'? [-Wimplicit-function-declaration]
- 1078 |         if (pk_state == 1) pk_write();
-      |                            ^~~~~~~~
-      |                            pwrite
-src/main.c:1081:92: error: implicit declaration of function 'fs_run' [-Wimplicit-function-declaration]
- 1081 |             static int seen; if (fs_req_seq != seen && !fs_out_ready) { seen = fs_req_seq; fs_run(); }
-      |                                                                                            ^~~~~~
-src/main.c:1018:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
- 1018 |     int usb = 0;
+src/main.c:1092:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
+ 1092 |     int usb = 0;
       |         ^~~
 src/main.c: At top level:
 src/main.c:629:13: warning: 'mark_ok' defined but not used [-Wunused-function]
@@ -68,31 +58,20 @@ In file included from src/main.c:89:
 src/net.h:436:13: warning: 'net_start' defined but not used [-Wunused-function]
   436 | static void net_start(void) {}
       |             ^~~~~~~~~
-src/net.h:435:34: warning: 'upd_len' defined but not used [-Wunused-variable]
-  435 | static char *upd_buf; static int upd_len;
-      |                                  ^~~~~~~
-src/net.h:435:14: warning: 'upd_buf' defined but not used [-Wunused-variable]
-  435 | static char *upd_buf; static int upd_len;
-      |              ^~~~~~~
-src/net.h:432:26: warning: 'fs_out' defined but not used [-Wunused-variable]
-  432 | static char fs_req[200], fs_out[1700];
-      |                          ^~~~~~
-src/net.h:432:13: warning: 'fs_req' defined but not used [-Wunused-variable]
-  432 | static char fs_req[200], fs_out[1700];
-      |             ^~~~~~
-src/net.h:431:74: warning: 'pk_len' defined but not used [-Wunused-variable]
-  431 | static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len;
-      |                                                                          ^~~~~~
-src/net.h:431:55: warning: 'pk_buf' defined but not used [-Wunused-variable]
-  431 | static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len;
-      |                                                       ^~~~~~
 src/net.h:431:27: warning: 'inst_name' defined but not used [-Wunused-variable]
   431 | static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len;
       |                           ^~~~~~~~~
-src/net.h:431:13: warning: 'pk_dest' defined but not used [-Wunused-variable]
-  431 | static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len;
-      |             ^~~~~~~
-make: *** [/usr/local/ps2dev/ps2sdk/samples/Makefile.eeglobal:65: src/main.o] Error 1
+src/main.c: In function 'topbar':
+src/main.c:695:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+  695 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                               ^
+src/main.c:695:42: note: directive argument in the range [0, 59]
+  695 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                          ^~~~~~~~~~~
+src/main.c:695:20: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+  695 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+mips64r5900el-ps2-elf-gcc -T/usr/local/ps2dev/ps2sdk/ee/startup/linkfile -O2 -o ps2console_demo.elf src/main.o irx.o -L/usr/local/ps2dev/ps2sdk/ee/lib -Wl,-zmax-page-size=128 -L/usr/local/ps2dev/gsKit/lib -L/usr/local/ps2dev/ps2sdk/ports/lib -s  -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lpatches -lelf-loader -lnetman -lps2ip -lpoweroff -lm -lc
 mips64r5900el-ps2-elf-gcc -D_EE -G0 -O2 -Wall -gdwarf-2 -gz -DDEMO -DDEMO_HD -O2 -Wall -I/usr/local/ps2dev/ps2sdk/ee/include -I/usr/local/ps2dev/ps2sdk/common/include -I. -I/usr/local/ps2dev/gsKit/include -I/usr/local/ps2dev/ps2sdk/ports/include -Isrc -c src/main.c -o src/main.o
 src/main.c: In function 'read_file':
 src/main.c:82:5: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
@@ -109,18 +88,8 @@ src/main.c:429:35: note: ...this statement, but the latter is misleadingly inden
   429 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
       |                                   ^~
 src/main.c: In function 'main':
-src/main.c:1077:29: error: implicit declaration of function 'install_update' [-Wimplicit-function-declaration]
- 1077 |         if (upd_state == 2) install_update();
-      |                             ^~~~~~~~~~~~~~
-src/main.c:1078:28: error: implicit declaration of function 'pk_write'; did you mean 'pwrite'? [-Wimplicit-function-declaration]
- 1078 |         if (pk_state == 1) pk_write();
-      |                            ^~~~~~~~
-      |                            pwrite
-src/main.c:1081:92: error: implicit declaration of function 'fs_run' [-Wimplicit-function-declaration]
- 1081 |             static int seen; if (fs_req_seq != seen && !fs_out_ready) { seen = fs_req_seq; fs_run(); }
-      |                                                                                            ^~~~~~
-src/main.c:1018:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
- 1018 |     int usb = 0;
+src/main.c:1092:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
+ 1092 |     int usb = 0;
       |         ^~~
 src/main.c: At top level:
 src/main.c:629:13: warning: 'mark_ok' defined but not used [-Wunused-function]
@@ -163,28 +132,17 @@ In file included from src/main.c:89:
 src/net.h:436:13: warning: 'net_start' defined but not used [-Wunused-function]
   436 | static void net_start(void) {}
       |             ^~~~~~~~~
-src/net.h:435:34: warning: 'upd_len' defined but not used [-Wunused-variable]
-  435 | static char *upd_buf; static int upd_len;
-      |                                  ^~~~~~~
-src/net.h:435:14: warning: 'upd_buf' defined but not used [-Wunused-variable]
-  435 | static char *upd_buf; static int upd_len;
-      |              ^~~~~~~
-src/net.h:432:26: warning: 'fs_out' defined but not used [-Wunused-variable]
-  432 | static char fs_req[200], fs_out[1700];
-      |                          ^~~~~~
-src/net.h:432:13: warning: 'fs_req' defined but not used [-Wunused-variable]
-  432 | static char fs_req[200], fs_out[1700];
-      |             ^~~~~~
-src/net.h:431:74: warning: 'pk_len' defined but not used [-Wunused-variable]
-  431 | static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len;
-      |                                                                          ^~~~~~
-src/net.h:431:55: warning: 'pk_buf' defined but not used [-Wunused-variable]
-  431 | static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len;
-      |                                                       ^~~~~~
 src/net.h:431:27: warning: 'inst_name' defined but not used [-Wunused-variable]
   431 | static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len;
       |                           ^~~~~~~~~
-src/net.h:431:13: warning: 'pk_dest' defined but not used [-Wunused-variable]
-  431 | static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len;
-      |             ^~~~~~~
-make: *** [/usr/local/ps2dev/ps2sdk/samples/Makefile.eeglobal:65: src/main.o] Error 1
+src/main.c: In function 'topbar':
+src/main.c:695:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+  695 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                               ^
+src/main.c:695:42: note: directive argument in the range [0, 59]
+  695 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                          ^~~~~~~~~~~
+src/main.c:695:20: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+  695 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+mips64r5900el-ps2-elf-gcc -T/usr/local/ps2dev/ps2sdk/ee/startup/linkfile -O2 -o ps2console_demohd.elf src/main.o irx.o -L/usr/local/ps2dev/ps2sdk/ee/lib -Wl,-zmax-page-size=128 -L/usr/local/ps2dev/gsKit/lib -L/usr/local/ps2dev/ps2sdk/ports/lib -s  -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lpatches -lelf-loader -lnetman -lps2ip -lpoweroff -lm -lc
