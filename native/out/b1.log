@@ -38,6 +38,13 @@ src/net.h:143:5: warning: this 'if' clause does not guard... [-Wmisleading-inden
 src/net.h:143:33: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
   143 |     if (cp == 0xF1) return 'n'; if (cp == 0xD1) return 'N';
       |                                 ^~
+src/net.h: In function 'b64_decode':
+src/net.h:186:9: warning: this 'for' clause does not guard... [-Wmisleading-indentation]
+  186 |         for (int i = 0; i < 64; i++) T[(u8)a[i]] = i; ready = 1; }
+      |         ^~~
+src/net.h:186:55: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'for'
+  186 |         for (int i = 0; i < 64; i++) T[(u8)a[i]] = i; ready = 1; }
+      |                                                       ^~~~~
 src/main.c: In function 'img_load':
 src/main.c:403:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
   403 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
@@ -56,11 +63,11 @@ src/main.c:344:17: warning: 'strncpy' output may be truncated copying 63 bytes f
   344 |                 strncpy(a->title, e.name, 63); a->title[63] = 0;
       |                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/net.h: In function 'ctl_poll':
-src/net.h:239:54: warning: '%s' directive output may be truncated writing up to 233 bytes into a region of size 96 [-Wformat-truncation=]
-  239 |                 snprintf(ctl_play, sizeof ctl_play, "%s", low + 6); ctl_play_seq++;
+src/net.h:267:54: warning: '%s' directive output may be truncated writing up to 233 bytes into a region of size 96 [-Wformat-truncation=]
+  267 |                 snprintf(ctl_play, sizeof ctl_play, "%s", low + 6); ctl_play_seq++;
       |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~
-src/net.h:239:17: note: 'snprintf' output between 1 and 234 bytes into a destination of size 96
-  239 |                 snprintf(ctl_play, sizeof ctl_play, "%s", low + 6); ctl_play_seq++;
+src/net.h:267:17: note: 'snprintf' output between 1 and 234 bytes into a destination of size 96
+  267 |                 snprintf(ctl_play, sizeof ctl_play, "%s", low + 6); ctl_play_seq++;
       |                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'scan_folder':
 src/main.c:318:9: warning: 'strncpy' output may be truncated copying 95 bytes from a string of length 95 [-Wstringop-truncation]

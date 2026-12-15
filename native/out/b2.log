@@ -48,11 +48,11 @@ src/main.c:304:13: warning: 'scan_folder' defined but not used [-Wunused-functio
   304 | static void scan_folder(const char *dir) {
       |             ^~~~~~~~~~~
 In file included from src/main.c:85:
-src/net.h:345:13: warning: 'net_start' defined but not used [-Wunused-function]
-  345 | static void net_start(void) {}
+src/net.h:373:13: warning: 'net_start' defined but not used [-Wunused-function]
+  373 | static void net_start(void) {}
       |             ^~~~~~~~~
-src/net.h:343:51: warning: 'net_ip' defined but not used [-Wunused-variable]
-  343 | static char upd_ver[16], rmsg[240], ctl_play[96], net_ip[20], st_line[200];
+src/net.h:371:51: warning: 'net_ip' defined but not used [-Wunused-variable]
+  371 | static char upd_ver[16], rmsg[240], ctl_play[96], net_ip[20], st_line[200];
       |                                                   ^~~~~~
 src/main.c: In function 'topbar':
 src/main.c:622:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
@@ -115,11 +115,11 @@ src/main.c:304:13: warning: 'scan_folder' defined but not used [-Wunused-functio
   304 | static void scan_folder(const char *dir) {
       |             ^~~~~~~~~~~
 In file included from src/main.c:85:
-src/net.h:345:13: warning: 'net_start' defined but not used [-Wunused-function]
-  345 | static void net_start(void) {}
+src/net.h:373:13: warning: 'net_start' defined but not used [-Wunused-function]
+  373 | static void net_start(void) {}
       |             ^~~~~~~~~
-src/net.h:343:51: warning: 'net_ip' defined but not used [-Wunused-variable]
-  343 | static char upd_ver[16], rmsg[240], ctl_play[96], net_ip[20], st_line[200];
+src/net.h:371:51: warning: 'net_ip' defined but not used [-Wunused-variable]
+  371 | static char upd_ver[16], rmsg[240], ctl_play[96], net_ip[20], st_line[200];
       |                                                   ^~~~~~
 src/main.c: In function 'topbar':
 src/main.c:622:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
