@@ -318,7 +318,8 @@ static void ctl_poll(void) {
             } else if (!strcmp(low, "desligar")) {
                 post_log("desligando pelo controle remoto", NULL); off_req = 1;
             } else if (!strncmp(low, "baixar musica ", 14)) {
-                char id[16] = "", url[220] = ""; sscanf(m + 14, "%15s %219s", id, url);
+                char id[16] = "", url[220] = ""; int nn = 0; sscanf(m + 14, "%15s %219s %n", id, url, &nn);
+                char nome[80] = ""; if (nn > 0) snprintf(nome, sizeof nome, "%s", m + 14 + nn);   // resto = nome da musica
                 char *h = strstr(url, "://"); h = h ? h + 3 : url; char *sl = strchr(h, '/');
                 if (id[0] && sl) {
                     char host[96]; int hl = sl - h; if (hl > 95) hl = 95; memcpy(host, h, hl); host[hl] = 0;
@@ -328,7 +329,14 @@ static void ctl_poll(void) {
                         snprintf(pk_dest, sizeof pk_dest, APPDIR "musica/%s.pcm", id);
                         pk_buf = o; pk_len = ol; pk_state = 1;
                         for (int w = 0; w < 600 && pk_state == 1; w++) usleep(50 * 1000);
-                        char d[96]; snprintf(d, sizeof d, "{\"id\":\"%s\",\"bytes\":%d,\"gravou\":%d}", id, ol, pk_state == 2);
+                        int ok = pk_state == 2; free(o); o = NULL;
+                        if (nome[0]) {   // grava o nome ao lado (musica/<ID>.txt), mostrado junto do disco
+                            static char nb[96]; snprintf(nb, sizeof nb, "%s\n", nome);
+                            snprintf(pk_dest, sizeof pk_dest, APPDIR "musica/%s.txt", id);
+                            pk_buf = nb; pk_len = strlen(nb); pk_state = 1;
+                            for (int w = 0; w < 100 && pk_state == 1; w++) usleep(50 * 1000);
+                        }
+                        char d[160]; snprintf(d, sizeof d, "{\"id\":\"%s\",\"bytes\":%d,\"gravou\":%d,\"nome\":\"%s\"}", id, ol, ok, nome);
                         post_log("musica baixada", d);
                     } else { char d[64]; snprintf(d, sizeof d, "{\"http\":%d,\"bytes\":%d}", code, ol); post_log("musica falhou", d); }
                     if (o) free(o); pk_buf = NULL;

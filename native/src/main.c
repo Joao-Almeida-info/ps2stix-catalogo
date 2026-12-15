@@ -519,8 +519,12 @@ static void make_blur(void) {
 // capa anterior: fica no fundo ate a nova aparecer por cima
 static GSTEXTURE snaps[2]; static int nsnaps; static unsigned snap_t;
 // ---- musica de cada jogo (como o PS5): musica/<ID>.pcm (22050 Hz, 16 bits, estereo), entra e sai com fade
-static int mus_fd = -1, mus_for = -1, mus_ok, mus_off = -1; static float mus_gain;
-static void music_stop(void) { if (mus_fd >= 0) { fileXioClose(mus_fd); mus_fd = -1; } if (mus_ok) audsrv_stop_audio(); }
+static int mus_fd = -1, mus_for = -1, mus_ok, mus_off = -1; static float mus_gain; static char mus_name[80]; static float mus_ang;
+static void music_stop(void) {
+#ifdef DEMO
+    return;
+#endif
+    if (mus_fd >= 0) { fileXioClose(mus_fd); mus_fd = -1; } if (mus_ok) audsrv_stop_audio(); }
 static void music_tick(int want) {   // want = jogo que deveria tocar (-1 = nenhum)
 #ifndef DEMO
     if (mus_off < 0) mus_off = file_exists(APPDIR "musica_off.txt");
@@ -532,7 +536,9 @@ static void music_tick(int want) {   // want = jogo que deveria tocar (-1 = nenh
         if (mus_gain <= 0 || mus_fd < 0) {
             mus_gain = 0; if (mus_fd >= 0) { fileXioClose(mus_fd); mus_fd = -1; }
             mus_for = want;
-            if (want >= 0 && games[want].id[0]) { char p[128]; snprintf(p, sizeof p, APPDIR "musica/%s.pcm", games[want].id); mus_fd = fileXioOpen(p, 1); }
+            if (want >= 0 && games[want].id[0]) { char p[128]; snprintf(p, sizeof p, APPDIR "musica/%s.pcm", games[want].id); mus_fd = fileXioOpen(p, 1);
+                mus_name[0] = 0; snprintf(p, sizeof p, APPDIR "musica/%s.txt", games[want].id);   // nome da musica (1a linha)
+                int nf = fileXioOpen(p, 1); if (nf >= 0) { int r = fileXioRead(nf, mus_name, sizeof mus_name - 1); fileXioClose(nf); mus_name[r > 0 ? r : 0] = 0; for (char *c = mus_name; *c; c++) if (*c == '\r' || *c == '\n') { *c = 0; break; } } }
         }
     } else if (mus_fd >= 0 && mus_gain < 1) { mus_gain += 0.02f; if (mus_gain > 1) mus_gain = 1; }
     if (mus_fd < 0) return;
@@ -546,7 +552,7 @@ static void music_tick(int want) {   // want = jogo que deveria tocar (-1 = nenh
         audsrv_play_audio((char *)buf, r); room -= r;
     }
 #else
-    (void)want;
+    mus_for = want; mus_fd = want >= 0 ? 99 : -1; mus_gain = 1; strcpy(mus_name, "Cha-La Head-Cha-La");   // so para a foto do emulador
 #endif
 }
 static void snaps_load(int i) {
@@ -883,6 +889,36 @@ static const char *OPT[] = {"Jogar", "", "Abrir no OPL", "Recarregar jogos e cap
 static void overlays(void);
 static void control_center(void);
 static void draw_media(void);
+// disco de vinil girando com a capa do jogo no meio (selo), como um "tocando agora"
+static void tex_disc(GSTEXTURE *t, float cx, float cy, float r, float ang, float u0, float v0, float sd, u64 c) {
+    gsKit_TexManager_bind(gs, t); cx += DX;
+    float mu = u0 + sd / 2, mv = v0 + sd / 2;
+    for (int i = 0; i < 24; i++) {
+        float a0 = i * 0.261799f, a1 = (i + 1) * 0.261799f;
+        float x0 = cx + cosf(a0) * r, y0 = cy + sinf(a0) * r, x1 = cx + cosf(a1) * r, y1 = cy + sinf(a1) * r;
+        float tu0 = mu + cosf(a0 - ang) * sd / 2, tv0 = mv + sinf(a0 - ang) * sd / 2, tu1 = mu + cosf(a1 - ang) * sd / 2, tv1 = mv + sinf(a1 - ang) * sd / 2;
+        gsKit_prim_triangle_texture(gs, t, cx * SX, cy * SY, mu, mv, x0 * SX, y0 * SY, tu0, tv0, x1 * SX, y1 * SY, tu1, tv1, 2, c);
+    }
+}
+static void draw_vinyl(float x, float cy, GSTEXTURE *ct) {
+    if (mus_fd < 0 || mus_for != sel_g) return;
+    float k = mus_gain; if (k < 0.02f) return;
+    int a = (int)(0x80 * k);
+    mus_ang += 0.035f; if (mus_ang > 6.2832f) mus_ang -= 6.2832f;   // ~33 rpm na tela
+    float r = 27, dx = x + r;
+    circle(dx, cy, r + 1.5f, RGBA(0, 0, 0, a / 2));                  // sombra
+    circle(dx, cy, r, RGBA(14, 14, 18, a));                           // vinil
+    for (int g = 0; g < 4; g++) circle(dx, cy, r - 3 - g * 3, RGBA(g & 1 ? 14 : 26, g & 1 ? 14 : 26, g & 1 ? 18 : 32, a));   // sulcos
+    if (ct) {
+        float side = ct->Width < ct->Height ? ct->Width : ct->Height;
+        float v0 = ct->Height - side; if (v0 > ct->Height * 0.12f) v0 = ct->Height * 0.12f;
+        tex_disc(ct, dx, cy, r * 0.5f, mus_ang, (ct->Width - side) / 2, v0, side, RGBA(255, 255, 255, a));
+    } else circle(dx, cy, r * 0.5f, RGBA(games[sel_g].r, games[sel_g].g, games[sel_g].b, a));
+    circle(dx, cy, 2.2f, RGBA(8, 8, 10, a));                          // furo
+    float tx = x + 2 * r + 10;
+    TS = 0.66f; text(tx, cy - line_h(0) - 1, "Tocando agora", 0, RGBA(154, 166, 200, a));
+    TS = 0.74f; char nm[80]; fit(nm, mus_name[0] ? mus_name : "Musica do jogo", CW - tx - 24, 1); text(tx, cy + 1, nm, 1, RGBA(255, 255, 255, a)); TS = 1;
+}
 static void draw_games(void) {
     if (!ngames) {
         text(48, 150, "Nenhum jogo encontrado", 1, RGBA(255, 255, 255, 0x80));
@@ -962,6 +998,11 @@ static void draw_games(void) {
         rrect(x, cy, cw, chh, 12, RGBA(40, 44, 58, 0x58));   // cartoes translucidos (como no PS5)
         TS = 0.78f; text(x + 12, cy + 6, lab[k], 0, RGBA(154, 166, 200, 0x80));
         float ly = cy + 8 + line_h(0); TS = 0.72f; text(x + 12, ly, val[k], 1, RGBA(255, 255, 255, 0x80)); TS = 1;
+    }
+    {   // disco girando com a capa: ao lado dos cartoes (tela larga) ou ao lado dos botoes (tela 4:3)
+        GSTEXTURE *ct = (cover_ok && cover_for == sel_g) ? &cover : (g->thumbState == 1 ? &g->thumb : NULL);
+        float vx = 48 + 3 * (cw + 12) + 6;
+        if (vx + 200 <= CW) draw_vinyl(vx, cy + chh / 2, ct); else draw_vinyl(48 + pw + 12 + ph + 24, py + ph / 2, ct);
     }
     if (opt_open) {   // menu do "..." (ou triangulo): cartao ao lado do botao
         float mx = 48 + pw + 12 + ph + 12, my = 150, mw = 300, rh = 38;
