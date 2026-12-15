@@ -1,3 +1,4 @@
+#include <time.h>
 // PS2 Console nativo (C + gsKit, sem Athena) - visual estilo PS5
 // 480i (padrao) ou 1080i como o OPL (gsKit hires). Jogos do pendrive (DVD/CD) abrem pelo Neutrino.
 #define NEWLIB_PORT_AWARE   // usamos fileXio direto (pendrive mass0:)
@@ -31,7 +32,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "0.5"
+#define VERSION "0.6"
 #define APPDIR "mass0:/APPS/PS2Console/"
 
 // ---------------------------------------------------------------- modulos do IOP
@@ -427,11 +428,12 @@ static void clock_read(void) {
     if (!sceCdReadClock(&c)) return;
     int h = bcd(c.hour), m = bcd(c.minute);
     { static int logged; if (!logged) { char lm[64]; snprintf(lm, sizeof lm, "relogio do PS2 %02d:%02d dia %d", h, m, bcd(c.day)); nlog(lm); logged = 1; } }
-    int t = h * 60 + m - 9 * 60;            // o relogio do PS2 fica no horario do Japao: vira UTC
+    // mesma conta do Athena: time() da libcglue + diferenca medida pela internet (clock_offset.txt)
+    long t = (long)((time(NULL) / 60) % 1440);
     char b[32]; int off;
-    if (read_file(APPDIR "clock_offset.txt", b, sizeof b) > 0 && sscanf(b, "%d", &off) == 1) t += off - 180;   // corrigido pela internet, horario de Brasilia
-    else t += configGetTimezone();
-    clock_min = ((t % 1440) + 1440) % 1440;
+    if (read_file(APPDIR "clock_offset.txt", b, sizeof b) > 0 && sscanf(b, "%d", &off) == 1) t += off - 180;   // horario de Brasilia
+    else t = h * 60 + m - 9 * 60 - 180;
+    clock_min = (int)(((t % 1440) + 1440) % 1440);
 #else
     clock_min = 20 * 60 + 47;
 #endif
