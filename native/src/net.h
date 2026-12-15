@@ -30,7 +30,7 @@ static char *logs_buf; static int logs_len; static volatile int logs_sent;
 static char st_line[200];                  // resumo do estado para o comando "status"
 // "ls <pasta>" / "ver <arquivo>" pelo controle remoto: a rede pede, a thread principal le (fileXio), a rede envia
 static char fs_req[200]; static volatile int fs_req_seq;
-static char fs_out[3200]; static volatile int fs_out_ready;
+static char fs_out[1700]; static volatile int fs_out_ready;
 static volatile long net_clock_off; static volatile int net_clock_ok;   // segundos: hora da internet - time() do PS2
 static long days_civil(int y, int m, int d) { y -= m <= 2; long era = (y >= 0 ? y : y - 399) / 400; long yoe = y - era * 400;
     long doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1; long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy; return era * 146097 + doe - 719468; }
@@ -378,7 +378,7 @@ static void net_quiet(void) {
 }
 #else
 static volatile int net_state, upd_state, upd_prog, upd_total, rmsg_seq, ctl_play_seq, logs_sent, net_clock_ok, fs_req_seq, fs_out_ready;
-static char fs_req[200], fs_out[3200];
+static char fs_req[200], fs_out[1700];
 static volatile long net_clock_off;
 static char upd_ver[16], rmsg[240], ctl_play[96], net_ip[20], st_line[200];
 static char *upd_buf; static int upd_len;

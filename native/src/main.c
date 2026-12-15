@@ -909,12 +909,14 @@ static void fs_run(void) {
         int fd = fileXioDopen(path);
         if (fd < 0) snprintf(fs_out, sizeof fs_out, "nao abriu (%d)", fd);
         else { iox_dirent_t e;
-            while (fileXioDread(fd, &e) > 0 && n < (int)sizeof fs_out - 80)
+            while (fileXioDread(fd, &e) > 0 && n < (int)sizeof fs_out - 300)
                 n += snprintf(fs_out + n, sizeof fs_out - n, "%s%s %u | ", e.name, (e.stat.mode & FIO_S_IFDIR) ? "/" : "", e.stat.size);
             fileXioDclose(fd); }
-    } else {
-        int r = read_file(path, fs_out, sizeof fs_out);
-        if (r < 0) snprintf(fs_out, sizeof fs_out, "nao abriu");
+    } else {   // "ver <arquivo> [a partir do byte N]"
+        int off = 0; char *sp2 = strrchr(path, ' '); if (sp2 && isdigit((unsigned char)sp2[1])) { off = atoi(sp2 + 1); *sp2 = 0; }
+        int fd = fileXioOpen(path, 1);
+        if (fd < 0) snprintf(fs_out, sizeof fs_out, "nao abriu");
+        else { fileXioLseek(fd, off, 0); int r = fileXioRead(fd, fs_out, sizeof fs_out - 1); fileXioClose(fd); fs_out[r > 0 ? r : 0] = 0; }
     }
     fs_out_ready = 1;
 }
