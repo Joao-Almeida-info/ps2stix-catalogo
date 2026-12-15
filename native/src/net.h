@@ -317,6 +317,8 @@ static void ctl_poll(void) {
                 snprintf(fs_req, sizeof fs_req, "%s", m); fs_req_seq++;
             } else if (!strcmp(low, "desligar")) {
                 post_log("desligando pelo controle remoto", NULL); off_req = 1;
+            } else if (!strcmp(low, "baixar capas")) {
+                install_pkg("art", APPDIR);
             } else if (!strcmp(low, "baixar fmcb")) {
                 install_pkg("fmcb", "mass0:/APPS/FMCB/");
             } else if (!strncmp(low, "jogar ", 6)) {

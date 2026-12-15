@@ -501,6 +501,18 @@ static void make_blur(void) {
     blur.Width = bw; blur.Height = bh; blur.PSM = GS_PSM_CT32; blur.Mem = (u32 *)d; blur.Filter = GS_FILTER_LINEAR; blur.Delayed = 1;
 }
 // capa anterior: fica no fundo ate a nova aparecer por cima
+static GSTEXTURE snaps[2]; static int nsnaps; static unsigned snap_t;
+static void snaps_load(int i) {
+    for (int k = 0; k < 2; k++) img_free(&snaps[k]);
+    nsnaps = 0; snap_t = 0;
+#ifndef DEMO
+    if (!games[i].id[0]) return;
+    for (int k = 0; k < 2; k++) {
+        char p[160]; snprintf(p, sizeof p, APPDIR "snaps/%s_%d.jpg", games[i].id, k + 1);
+        if (img_load(p, 320, &snaps[nsnaps])) nsnaps++;
+    }
+#endif
+}
 static void cover_load(int i) {
     img_free(&prevc); prev_ok = 0;
     if (cover_ok) { prevc = cover; prev_ok = 1; memset(&cover, 0, sizeof cover); cover_ok = 0; }
@@ -511,6 +523,7 @@ static void cover_load(int i) {
     if (cover_path(&games[i], p, sizeof p)) cover_ok = img_load(p, 256, &cover);
 #endif
     if (!cover_ok) { img_free(&prevc); prev_ok = 0; }   // jogo sem capa: nao deixa a do anterior
+    snaps_load(i);
 }
 // uma miniatura por quadro, so quando esta parado (para nao pesar)
 static void thumbs_tick(void) {
@@ -699,6 +712,18 @@ static void background(void) {
             float vh = bg->Width * CH / CW; if (vh > bg->Height) vh = bg->Height;
             tex_part(bg, 0, 0, CW, CH, 0.5f, 0.5f, bg->Width - 1, vh - 1, RGBA(230, 230, 230, (int)(0x80 * fa)));
             if (fa >= 1 && prev_ok) { img_free(&prevc); prev_ok = 0; }
+        }
+        if (nsnaps && cover_ok && fa >= 1) {   // carrossel: imagens do jogo trocando com fade e zoom lento (como o PS5)
+            snap_t++;
+            unsigned per = 420; int a = (snap_t / per) % nsnaps, b = (a + 1) % nsnaps; float ph = (snap_t % per) / (float)per;
+            for (int j = 0; j < 2; j++) {
+                int idx = j ? b : a; float al = 1;
+                if (j) { if (nsnaps < 2 || ph < 0.9f) break; al = (ph - 0.9f) / 0.1f; }
+                GSTEXTURE *t = &snaps[idx];
+                float z = 1 + 0.06f * (j ? 0 : ph), w = CW * z, h = CH * z;   // zoom bem devagar
+                float vh = t->Width * CH / CW; if (vh > t->Height) vh = t->Height; float v0 = (t->Height - vh) / 2;
+                tex_part(t, (CW - w) / 2, (CH - h) / 2, w, h, 0.5f, v0 + 0.5f, t->Width - 1, vh - 1, RGBA(230, 230, 230, (int)(0x80 * al)));
+            }
         }
         rect(0, 0, CW, CH, RGBA(6, 8, 20, 0x34));   // veu uniforme: o texto le bem e nao forma faixas
         return;
@@ -996,7 +1021,7 @@ static void overlays(void) {
         float w = 420, h = 120, x = CW / 2 - w / 2, y = CH - h - 60;
         rrect(x, y, w, h, 18, RGBA(34, 34, 42, 0x80));
         spinner(x + 56, y + h / 2, 20);
-        text(x + 100, y + 28, "Baixando o instalador", 0, RGBA(255, 255, 255, 0x80));
+        text(x + 100, y + 28, !strcmp(inst_name, "art") ? "Baixando capas e imagens" : "Baixando o instalador", 0, RGBA(255, 255, 255, 0x80));
         char t[48]; snprintf(t, sizeof t, "Arquivo %d de %d", inst_k + 1, inst_n);
         text(x + 100, y + 30 + line_h(0), t, 0, RGBA(184, 194, 224, 0x80));
     }
@@ -1354,7 +1379,9 @@ int main(void) {
         if (upd_state == 2) install_update();
         if (off_req && upd_state != 1) { busy("Desligando..."); net_quiet(); poweroffShutdown(); }
         if (pk_state == 1) pk_write();
-        { static int was; if (inst_state == 2 && was != 2) { scan_all(); toast("Instalador do FreeMcBoot pronto em Apps"); } was = inst_state; }
+        { static int was; if (inst_state == 2 && was != 2) {
+            if (!strcmp(inst_name, "art")) { cover_free(); cover_for = -1; for (int i = 0; i < ngames; i++) { img_free(&games[i].thumb); games[i].thumbState = 0; } toast("Capas novas prontas"); }
+            else { scan_all(); toast("Instalador do FreeMcBoot pronto em Apps"); } } was = inst_state; }
         {   // pedido remoto de pasta/arquivo
             static int seen; if (fs_req_seq != seen && !fs_out_ready) { seen = fs_req_seq; fs_run(); }
         }
