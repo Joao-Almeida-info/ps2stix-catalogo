@@ -133,7 +133,7 @@ static void video_init(void) {
     if (hd) {
         gs->Mode = GS_MODE_DTV_1080I; gs->Interlace = GS_INTERLACED; gs->Field = GS_FRAME;
         gs->Width = 1920; gs->Height = 540;
-        gs->PSM = GS_PSM_CT16S; gs->PSMZ = GS_PSMZ_16S; gs->Dithering = GS_SETTING_ON;
+        gs->PSM = GS_PSM_CT16S; gs->PSMZ = GS_PSMZ_16S; gs->Dithering = GS_SETTING_OFF;   // 0.9: o pontilhado do 16 bits aparecia como quadradinhos na TV
         CW = 854; CH = 480;
     } else {
         gs->PSM = GS_PSM_CT32; gs->PSMZ = GS_PSMZ_16S;
