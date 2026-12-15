@@ -903,21 +903,30 @@ static void tex_disc(GSTEXTURE *t, float cx, float cy, float r, float ang, float
 static void draw_vinyl(float x, float cy, GSTEXTURE *ct) {
     if (mus_fd < 0 || mus_for != sel_g) return;
     float k = mus_gain; if (k < 0.02f) return;
-    int a = (int)(0x80 * k);
-    mus_ang += 0.035f; if (mus_ang > 6.2832f) mus_ang -= 6.2832f;   // ~33 rpm na tela
-    float r = 27, dx = x + r;
-    circle(dx, cy, r + 1.5f, RGBA(0, 0, 0, a / 2));                  // sombra
-    circle(dx, cy, r, RGBA(14, 14, 18, a));                           // vinil
-    for (int g = 0; g < 4; g++) circle(dx, cy, r - 3 - g * 3, RGBA(g & 1 ? 14 : 26, g & 1 ? 14 : 26, g & 1 ? 18 : 32, a));   // sulcos
+    float e = 1 - (1 - k) * (1 - k) * (1 - k);                          // entrada suave (ease-out)
+    int a = (int)(0x80 * e);
+    mus_ang += 0.045f * e; if (mus_ang > 6.2832f) mus_ang -= 6.2832f;  // acelera como um toca-discos ao ligar
+    float r = 27 * (0.7f + 0.3f * e), dx = x + 27 - 14 * (1 - e);        // desliza e cresce ao aparecer
+    circle(dx + 1, cy + 2, r + 2, RGBA(0, 0, 0, a / 2));               // sombra
+    circle(dx, cy, r, RGBA(14, 14, 18, a));                             // vinil
+    for (int g = 0; g < 4; g++) circle(dx, cy, r - 3 - g * 3, RGBA(g & 1 ? 14 : 24, g & 1 ? 14 : 24, g & 1 ? 18 : 30, a));   // sulcos
     if (ct) {
         float side = ct->Width < ct->Height ? ct->Width : ct->Height;
         float v0 = ct->Height - side; if (v0 > ct->Height * 0.12f) v0 = ct->Height * 0.12f;
         tex_disc(ct, dx, cy, r * 0.5f, mus_ang, (ct->Width - side) / 2, v0, side, RGBA(255, 255, 255, a));
     } else circle(dx, cy, r * 0.5f, RGBA(games[sel_g].r, games[sel_g].g, games[sel_g].b, a));
-    circle(dx, cy, 2.2f, RGBA(8, 8, 10, a));                          // furo
-    float tx = x + 2 * r + 10;
-    TS = 0.66f; text(tx, cy - line_h(0) - 1, "Tocando agora", 0, RGBA(154, 166, 200, a));
-    TS = 0.74f; char nm[80]; fit(nm, mus_name[0] ? mus_name : "Musica do jogo", CW - tx - 24, 1); text(tx, cy + 1, nm, 1, RGBA(255, 255, 255, a)); TS = 1;
+    circle(dx, cy, 2.2f, RGBA(8, 8, 10, a));                            // furo
+    // texto entra um pouco depois do disco, deslizando
+    float t2 = (k - 0.3f) / 0.7f; if (t2 < 0) t2 = 0; t2 = 1 - (1 - t2) * (1 - t2);
+    int ta = (int)(0x80 * t2); if (ta < 2) return;
+    float tx = x + 54 + 10 + 10 * (1 - t2);
+    // equalizador: 3 barrinhas que pulam
+    for (int b = 0; b < 3; b++) {
+        float h = 3 + 6 * (0.5f + 0.5f * sinf(anim_t * (0.21f + b * 0.07f) + b * 1.9f)) * t2;
+        rrect(tx + b * 5, cy - 4 - h, 3, h, 1.5f, RGBA(235, 240, 255, ta));
+    }
+    TS = 0.66f; text(tx + 19, cy - line_h(0) - 1, "Tocando agora", 0, RGBA(154, 166, 200, ta));
+    TS = 0.74f; char nm[80]; fit(nm, mus_name[0] ? mus_name : "Musica do jogo", CW - tx - 24, 1); text(tx, cy + 1, nm, 1, RGBA(255, 255, 255, ta)); TS = 1;
 }
 static void draw_games(void) {
     if (!ngames) {
