@@ -36,7 +36,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "2.0"
+#define VERSION "2.1"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 
@@ -45,6 +45,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 IRX(iomanX) IRX(fileXio) IRX(usbd) IRX(bdm) IRX(bdmfs_fatfs) IRX(usbmass_bd) IRX(poweroff) IRX(audsrv)
 
 static void load_irx(unsigned char *buf, unsigned int size) { int ret = 0; SifExecModuleBuffer(buf, size, 0, NULL, &ret); }
+static int aud_loaded;   // audsrv carregou de verdade (sem ele, audsrv_init trava para sempre)
 
 static void iop_init(void) {
     SifInitRpc(0);
@@ -60,13 +61,16 @@ static void iop_init(void) {
     fileXioInit();
     load_irx(poweroff_irx, size_poweroff_irx);
     poweroffInit();
-    load_irx(audsrv_irx, size_audsrv_irx);
     SifLoadModule("rom0:SIO2MAN", 0, NULL);
     SifLoadModule("rom0:PADMAN", 0, NULL);
     SifLoadModule("rom0:MCMAN", 0, NULL);
     SifLoadModule("rom0:MCSERV", 0, NULL);
-    SifLoadModule("rom0:LIBSD", 0, NULL);
 #ifndef DEMO
+    {   // som: LIBSD da ROM primeiro, depois o audsrv (ele depende do LIBSD)
+        int r1 = SifLoadModule("rom0:LIBSD", 0, NULL), r2 = 0;
+        int id = r1 >= 0 ? SifExecModuleBuffer(audsrv_irx, size_audsrv_irx, 0, NULL, &r2) : -1;
+        aud_loaded = r1 >= 0 && id >= 0 && (r2 & 3) != 1;
+    }
     load_irx(usbd_irx, size_usbd_irx);
     load_irx(bdm_irx, size_bdm_irx);
     load_irx(bdmfs_fatfs_irx, size_bdmfs_fatfs_irx);
@@ -524,12 +528,11 @@ static void music_stop(void) {
 #ifdef DEMO
     return;
 #endif
-    if (mus_fd >= 0) { fileXioClose(mus_fd); mus_fd = -1; } if (mus_ok) audsrv_stop_audio(); }
+    if (mus_fd >= 0) { fileXioClose(mus_fd); mus_fd = -1; } if (mus_ok > 0) audsrv_stop_audio(); }
 static void music_tick(int want) {   // want = jogo que deveria tocar (-1 = nenhum)
 #ifndef DEMO
     if (mus_off < 0) mus_off = file_exists(APPDIR "musica_off.txt");
     if (mus_off) want = -1;
-    if (!mus_ok) { if (audsrv_init() != 0) { mus_ok = -1; return; } struct audsrv_fmt_t f = {22050, 16, 2}; audsrv_set_format(&f); audsrv_set_volume(MAX_VOLUME); mus_ok = 1; }
     if (mus_ok < 0) return;
     if (want != mus_for) {
         mus_gain -= 0.06f;                                   // apaga a anterior
@@ -542,6 +545,10 @@ static void music_tick(int want) {   // want = jogo que deveria tocar (-1 = nenh
         }
     } else if (mus_fd >= 0 && mus_gain < 1) { mus_gain += 0.02f; if (mus_gain > 1) mus_gain = 1; }
     if (mus_fd < 0) return;
+    if (!mus_ok) {   // so liga o som quando existe musica para tocar
+        if (!aud_loaded || audsrv_init() != 0) { mus_ok = -1; nlog("som: audsrv nao iniciou"); fileXioClose(mus_fd); mus_fd = -1; return; }
+        struct audsrv_fmt_t f = {22050, 16, 2}; audsrv_set_format(&f); audsrv_set_volume(MAX_VOLUME); mus_ok = 1; nlog("som: ligado");
+    }
     static short buf[2048];
     int room = audsrv_available();
     while (room >= (int)sizeof buf) {
