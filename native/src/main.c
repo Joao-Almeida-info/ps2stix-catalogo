@@ -412,11 +412,18 @@ static int wait_usb(void) {
 static const char *base_name(const char *p) { const char *b = strrchr(p, '/'); return b ? b + 1 : p; }
 static void gsm_load(void) {
     static char b[4096]; if (read_file(GSM_FILE, b, sizeof b) <= 0) return;
-    for (int i = 0; i < ngames; i++) { const char *n = base_name(games[i].file); char *f = strstr(b, n); games[i].gsm = f && (f == b || f[-1] == '\n') && (f[strlen(n)] == '\n' || !f[strlen(n)]); }
+    for (int i = 0; i < ngames; i++) {
+        const char *n = base_name(games[i].file); games[i].gsm = 0;
+        for (char *l = b; l && *l; ) {
+            char *nl = strchr(l, '\n'); int m = 0; char nm[160] = "";
+            if (sscanf(l, "%d %159[^\r\n]", &m, nm) == 2 && !strcmp(nm, n)) games[i].gsm = m % 5;
+            l = nl ? nl + 1 : NULL;
+        }
+    }
 }
 static void gsm_save(void) {
     static char b[4096]; int n = 0; b[0] = 0;
-    for (int i = 0; i < ngames && n < 3900; i++) if (games[i].gsm) n += snprintf(b + n, sizeof b - n, "%s\n", base_name(games[i].file));
+    for (int i = 0; i < ngames && n < 3900; i++) if (games[i].gsm) n += snprintf(b + n, sizeof b - n, "%d %s\n", games[i].gsm, base_name(games[i].file));
     write_file(GSM_FILE, b, 0);
 }
 static void scan_all(void) {
@@ -663,8 +670,10 @@ static void mark_ok(void) { write_file(APPDIR "native_ok.txt", VERSION "\n", 0);
 static void play(Game *g) {
     static char *argv[5];
     char m[160]; snprintf(m, sizeof m, "jogar %s", g->title); for (char *p = m; *p; p++) if (*p == '"' || *p == '\\') *p = ' '; nlog(m);
-    argv[0] = "-cwd=mass0:/APPS/neutrino/"; argv[1] = "-bsd=usb"; argv[2] = g->arg; argv[3] = "-qb"; argv[4] = "-gsm=1";
-    launch("mass0:/APPS/neutrino/neutrino.elf", g->gsm ? 5 : 4, argv);   // -gsm=1: forca 480p (nem todo jogo aceita)
+    // video do jogo (opcao -gsm do Neutrino): fp2 = 480p, 1080ix2 = 1080i; ":1" = modo de compatibilidade (field flipping)
+    static const char *GSM[] = {"", "-gsm=fp2", "-gsm=fp2:1", "-gsm=1080ix2", "-gsm=1080ix2:1"};
+    argv[0] = "-cwd=mass0:/APPS/neutrino/"; argv[1] = "-bsd=usb"; argv[2] = g->arg; argv[3] = "-qb"; argv[4] = (char *)GSM[g->gsm % 5];
+    launch("mass0:/APPS/neutrino/neutrino.elf", g->gsm ? 5 : 4, argv);
 }
 
 // ---------------------------------------------------------------- tela
@@ -807,6 +816,7 @@ static void sheen(float x, float y, float s, float r) {
     int al = (int)(0x70 * (f < 6 ? f / 6.0f : 1) * (f > 28 ? (34 - f) / 6.0f : 1));
     tex_rrect(&tex_sh, x, y, s, s, r, o, o, 64, 64, RGBA(255, 255, 255, al));
 }
+static const char *GSM_NAME[] = {"original", "480p", "480p (compativel)", "1080i", "1080i (compativel)"};
 static const char *OPT[] = {"Jogar", "", "Abrir no OPL", "Recarregar jogos e capas", "Fechar"};
 #define NOPT 5
 static void overlays(void);
@@ -883,7 +893,7 @@ static void draw_games(void) {
         for (int i = 0; i < NOPT; i++) {
             float y = my + 8 + i * rh;
             if (i == opt_sel) pill(mx + 8, y, mw - 16, rh - 4, RGBA(255, 255, 255, 0x80));
-            char vl[48]; const char *lab = OPT[i]; if (i == 1) { snprintf(vl, sizeof vl, "Video do jogo: %s", games[sel_g].gsm ? "480p" : "original"); lab = vl; }
+            char vl[48]; const char *lab = OPT[i]; if (i == 1) { snprintf(vl, sizeof vl, "Video do jogo: %s", GSM_NAME[games[sel_g].gsm % 5]); lab = vl; }
             text(mx + 26, y + (rh - 4) / 2 - line_h(0) / 2, lab, 0, i == opt_sel ? RGBA(16, 24, 40, 0x80) : RGBA(235, 240, 255, 0x80));
         }
     }
@@ -1128,7 +1138,7 @@ static void input(u32 p) {
         if (p & PAD_CROSS) {
             opt_open = 0;
             if (opt_sel == 0) { if (file_exists("mass0:/APPS/neutrino/neutrino.elf")) play(&games[sel_g]); else toast("Neutrino nao encontrado em APPS/neutrino"); }
-            if (opt_sel == 1) { Game *g = &games[sel_g]; g->gsm = !g->gsm; gsm_save(); toast(g->gsm ? "Este jogo vai abrir em 480p (se travar, volte para original)" : "Video original"); opt_open = 1; }
+            if (opt_sel == 1) { Game *g = &games[sel_g]; g->gsm = (g->gsm + 1) % 5; gsm_save(); toast(g->gsm ? "Se o jogo travar ou tremer, troque o modo aqui" : "Video original do jogo"); opt_open = 1; }
             if (opt_sel == 2) { if (file_exists("mass0:/APPS/OPL/OPNPS2LD.ELF")) launch("mass0:/APPS/OPL/OPNPS2LD.ELF", 0, NULL); else toast("OPL nao encontrado em APPS/OPL"); }
             if (opt_sel == 3) { cover_free(); cover_for = -1; for (int i = 0; i < ngames; i++) { img_free(&games[i].thumb); games[i].thumbState = 0; } scan_all(); sel_g = sel_a = 0; focus = 0; char t[64]; snprintf(t, sizeof t, "%d jogos, %d apps", ngames, napps); toast(t); }
         }
