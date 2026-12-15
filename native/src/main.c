@@ -34,7 +34,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "0.9.5"
+#define VERSION "0.9.6"
 #define APPDIR "mass0:/APPS/PS2Console/"
 
 // ---------------------------------------------------------------- modulos do IOP
@@ -436,7 +436,8 @@ static int cover_path(Game *g, char *out, int n) {
     return 0;
 }
 static GSTEXTURE cover, blur; static int cover_ok, cover_for = -1; static float cover_fade;
-static void cover_free(void) { img_free(&cover); img_free(&blur); cover_ok = 0; }
+static GSTEXTURE prevc; static int prev_ok;
+static void cover_free(void) { img_free(&cover); img_free(&blur); img_free(&prevc); cover_ok = 0; prev_ok = 0; }
 // fundo desfocado (como o PS5): a capa reduzida para 24 px de largura e suavizada.
 // Esticada na tela com filtro linear vira um degrade de cores, sem os quadradinhos da capa pequena.
 static void make_blur(void) {
@@ -461,12 +462,17 @@ static void make_blur(void) {
     memset(&blur, 0, sizeof blur);
     blur.Width = bw; blur.Height = bh; blur.PSM = GS_PSM_CT32; blur.Mem = (u32 *)d; blur.Filter = GS_FILTER_LINEAR; blur.Delayed = 1;
 }
+// capa anterior: fica no fundo ate a nova aparecer por cima
 static void cover_load(int i) {
-    cover_free(); cover_for = i; cover_fade = 0;
+    img_free(&prevc); prev_ok = 0;
+    if (cover_ok) { prevc = cover; prev_ok = 1; memset(&cover, 0, sizeof cover); cover_ok = 0; }
+    img_free(&blur);
+    cover_for = i; cover_fade = 0;
 #ifndef DEMO
     char p[128];
     if (cover_path(&games[i], p, sizeof p)) cover_ok = img_load(p, 256, &cover);
 #endif
+    if (!cover_ok) { img_free(&prevc); prev_ok = 0; }   // jogo sem capa: nao deixa a do anterior
 }
 // uma miniatura por quadro, so quando esta parado (para nao pesar)
 static void thumbs_tick(void) {
@@ -595,12 +601,20 @@ static void toast(const char *s) { strncpy(msg, s, 95); msg[95] = 0; msg_t = 150
 static void background(void) {
     static unsigned bt; bt++;
     rect(0, 0, CW, CH, RGBA(8, 12, 30, 0x80));
-    if (tab == 0 && cover_ok && cover_for == sel_g) {
-        GSTEXTURE *bg = &cover;
-        float vh = bg->Width * CH / CW; if (vh > bg->Height) vh = bg->Height;
-        if (cover_fade < 1) { cover_fade += 1.0f / 20; if (cover_fade > 1) cover_fade = 1; }
+    // troca de jogo: a capa anterior continua ate a nova carregar e aparecer por cima (sem piscar o azul)
+    if (tab == 0 && (cover_ok || prev_ok)) {
+        if (cover_fade < 1 && cover_ok) { cover_fade += 1.0f / 20; if (cover_fade > 1) cover_fade = 1; }
         float fa = 1 - (1 - cover_fade) * (1 - cover_fade);
-        tex_part(bg, 0, 0, CW, CH, 0.5f, 0.5f, bg->Width - 1, vh - 1, RGBA(230, 230, 230, (int)(0x80 * fa)));
+        if (prev_ok && (!cover_ok || fa < 1)) {
+            float vh = prevc.Width * CH / CW; if (vh > prevc.Height) vh = prevc.Height;
+            tex_part(&prevc, 0, 0, CW, CH, 0.5f, 0.5f, prevc.Width - 1, vh - 1, RGBA(230, 230, 230, 0x80));
+        }
+        if (cover_ok) {
+            GSTEXTURE *bg = &cover;
+            float vh = bg->Width * CH / CW; if (vh > bg->Height) vh = bg->Height;
+            tex_part(bg, 0, 0, CW, CH, 0.5f, 0.5f, bg->Width - 1, vh - 1, RGBA(230, 230, 230, (int)(0x80 * fa)));
+            if (fa >= 1 && prev_ok) { img_free(&prevc); prev_ok = 0; }
+        }
         rect(0, 0, CW, CH, RGBA(6, 8, 20, 0x34));   // veu uniforme: o texto le bem e nao forma faixas
         return;
     }
