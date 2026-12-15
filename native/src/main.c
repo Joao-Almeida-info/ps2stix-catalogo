@@ -35,7 +35,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "1.2"
+#define VERSION "1.3"
 #define APPDIR "mass0:/APPS/PS2Console/"
 
 // ---------------------------------------------------------------- modulos do IOP
@@ -290,7 +290,7 @@ static float shoulder(float x, float cy, const char *k) {
 
 // ---------------------------------------------------------------- jogos e apps
 #define MAXG 300
-typedef struct { char title[96]; char file[160]; char arg[200]; char folder[12]; char id[16]; int idTried; float gb; u8 r, g, b; char ini[3]; GSTEXTURE thumb; int thumbState; } Game;
+typedef struct { char title[96]; char file[160]; char arg[200]; char folder[12]; char id[16]; int idTried; float gb; u8 r, g, b; char ini[3]; GSTEXTURE thumb; int thumbState; int gsm; } Game;
 static Game games[MAXG]; static int ngames;
 typedef struct { char title[64]; char path[200]; } App;
 static App apps[64]; static int napps;
@@ -402,6 +402,16 @@ static int wait_usb(void) {
     return 0;
 }
 
+static const char *base_name(const char *p) { const char *b = strrchr(p, '/'); return b ? b + 1 : p; }
+static void gsm_load(void) {
+    static char b[4096]; if (read_file(GSM_FILE, b, sizeof b) <= 0) return;
+    for (int i = 0; i < ngames; i++) { const char *n = base_name(games[i].file); char *f = strstr(b, n); games[i].gsm = f && (f == b || f[-1] == '\n') && (f[strlen(n)] == '\n' || !f[strlen(n)]); }
+}
+static void gsm_save(void) {
+    static char b[4096]; int n = 0; b[0] = 0;
+    for (int i = 0; i < ngames && n < 3900; i++) if (games[i].gsm) n += snprintf(b + n, sizeof b - n, "%s\n", base_name(games[i].file));
+    write_file(GSM_FILE, b, 0);
+}
 static void scan_all(void) {
     ngames = napps = 0;
 #ifdef DEMO
@@ -413,6 +423,7 @@ static void scan_all(void) {
     const char *dirs[] = {"DVD", "CD", "PS2/DVD", "PS2/CD"};
     for (int i = 0; i < 4; i++) scan_folder(dirs[i]);
     qsort(games, ngames, sizeof(Game), cmp_game);
+    gsm_load();
     scan_apps();
 #endif
 }
@@ -630,15 +641,32 @@ static void fix_ule(void) {
 static void mark_ok(void) { write_file(APPDIR "native_ok.txt", VERSION "\n", 0); nlog(hd ? "rodando bem (3s) em 1080i" : "rodando bem (3s)"); }
 
 static void play(Game *g) {
-    static char *argv[4];
+    static char *argv[5];
     char m[160]; snprintf(m, sizeof m, "jogar %s", g->title); for (char *p = m; *p; p++) if (*p == '"' || *p == '\\') *p = ' '; nlog(m);
-    argv[0] = "-cwd=mass0:/APPS/neutrino/"; argv[1] = "-bsd=usb"; argv[2] = g->arg; argv[3] = "-qb";
-    launch("mass0:/APPS/neutrino/neutrino.elf", 4, argv);
+    argv[0] = "-cwd=mass0:/APPS/neutrino/"; argv[1] = "-bsd=usb"; argv[2] = g->arg; argv[3] = "-qb"; argv[4] = "-gsm=1";
+    launch("mass0:/APPS/neutrino/neutrino.elf", g->gsm ? 5 : 4, argv);   // -gsm=1: forca 480p (nem todo jogo aceita)
 }
 
 // ---------------------------------------------------------------- tela
-static const char *TABS[] = {"Jogos", "Apps", "Ajustes"};
-#define NTABS 3
+static const char *TABS[] = {"Jogos", "Apps", "Ajustes", "Midia"};
+#define NTABS 4
+// Midia: fotos .jpg/.png do pendrive (pasta FOTOS e raiz)
+#define MAXP 200
+static char photos[MAXP][160]; static int nphotos, sel_p, photos_scanned, view_open; static GSTEXTURE ptex; static int ptex_ok, ptex_for = -1;
+static void scan_photos(void) {
+    nphotos = 0; photos_scanned = 1;
+    const char *dirs[] = {"mass0:/FOTOS/", "mass0:/Fotos/", "mass0:/DCIM/", "mass0:/"};
+    for (int d = 0; d < 4; d++) {
+        int fd = fileXioDopen(dirs[d]); if (fd < 0) continue;
+        iox_dirent_t e;
+        while (fileXioDread(fd, &e) > 0 && nphotos < MAXP) {
+            if (!(e.stat.mode & FIO_S_IFREG)) continue;
+            if (!has_suffix(e.name, ".jpg") && !has_suffix(e.name, ".jpeg") && !has_suffix(e.name, ".png")) continue;
+            snprintf(photos[nphotos++], 160, "%s%s", dirs[d], e.name);
+        }
+        fileXioDclose(fd);
+    }
+}
 static int tab, sel_g, sel_a, sel_s;
 static float cam, grow;
 static int focus, fbtn, opt_open, opt_sel, tab_fade, tab_dir;   // foco: 0 = fileira de jogos, 1 = botoes (Jogar / ...); menu de opcoes
@@ -735,8 +763,9 @@ static void glow_ring(float x, float y, float s, float r) {
     }
 }
 
-static const char *OPT[] = {"Jogar", "Abrir no OPL", "Recarregar jogos e capas", "Fechar"};
-#define NOPT 4
+static const char *OPT[] = {"Jogar", "", "Abrir no OPL", "Recarregar jogos e capas", "Fechar"};
+#define NOPT 5
+#define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 static void overlays(void);
 static void control_center(void);
 static void draw_games(void) {
@@ -810,7 +839,8 @@ static void draw_games(void) {
         for (int i = 0; i < NOPT; i++) {
             float y = my + 8 + i * rh;
             if (i == opt_sel) pill(mx + 8, y, mw - 16, rh - 4, RGBA(255, 255, 255, 0x80));
-            text(mx + 26, y + (rh - 4) / 2 - line_h(0) / 2, OPT[i], 0, i == opt_sel ? RGBA(16, 24, 40, 0x80) : RGBA(235, 240, 255, 0x80));
+            char vl[48]; const char *lab = OPT[i]; if (i == 1) { snprintf(vl, sizeof vl, "Video do jogo: %s", games[sel_g].gsm ? "480p" : "original"); lab = vl; }
+            text(mx + 26, y + (rh - 4) / 2 - line_h(0) / 2, lab, 0, i == opt_sel ? RGBA(16, 24, 40, 0x80) : RGBA(235, 240, 255, 0x80));
         }
     }
 }
@@ -821,8 +851,8 @@ static void draw_list(const char **labels, int n, int sel) {
     rrect(36, top - 8, CW - 72, nv * rh + 16, 14, RGBA(30, 30, 36, 0x80));
     int first = sel - nv / 2; if (first > n - nv) first = n - nv; if (first < 0) first = 0;
     // o destaque branco desliza ate o item escolhido (por aba)
-    static float py[3] = {-1, -1, -1}; float target = top + (sel - first) * rh;
-    float *cy = &py[tab % 3]; if (*cy < 0 || tab_fade > 0) *cy = target; *cy += (target - *cy) * 0.35f;
+    static float py[4] = {-1, -1, -1, -1}; float target = top + (sel - first) * rh;
+    float *cy = &py[tab % 4]; if (*cy < 0 || tab_fade > 0) *cy = target; *cy += (target - *cy) * 0.35f;
     pill(44, *cy, CW - 88, rh - 4, RGBA(255, 255, 255, 0x80));
     for (int i = first; i < first + nv; i++) {
         float y = top + (i - first) * rh;
@@ -864,6 +894,9 @@ static void frame(void) {
         if (!napps) text(48, 150, "Nenhum app em APPS/", 1, RGBA(255, 255, 255, 0x80));
         else { const char *l[64]; for (int i = 0; i < napps; i++) l[i] = apps[i].title; draw_list(l, napps, sel_a); }
         hints(1);
+    } else if (tab == 3) {
+        draw_media();
+        if (!view_open) hints(1);
     } else {
         char v[64]; snprintf(v, sizeof v, "Imagem: %s", hd ? "1080i (como o OPL)" : "480i");
         if (offl < 0) offl = file_exists(APPDIR "offline.txt");
@@ -965,6 +998,29 @@ static void overlays(void) {
     }
 }
 
+static void draw_media(void) {
+    if (!photos_scanned) scan_photos();
+    if (!nphotos) {
+        text(48, 150, "Nenhuma foto encontrada", 1, RGBA(255, 255, 255, 0x80));
+        text(48, 200, "Coloque fotos .jpg ou .png na pasta FOTOS do pendrive", 0, RGBA(184, 194, 224, 0x80));
+        return;
+    }
+    if (view_open) {   // foto em tela cheia, mantendo a proporcao
+        if (ptex_for != sel_p) { img_free(&ptex); ptex_ok = img_load(photos[sel_p], 384, &ptex); ptex_for = sel_p; }
+        rect(0, 0, CW, CH, RGBA(0, 0, 0, 0x80));
+        if (ptex_ok) {
+            float k1 = CW / ptex.Width, k2 = CH / ptex.Height, k = k1 < k2 ? k1 : k2, w = ptex.Width * k, h = ptex.Height * k;
+            tex_part(&ptex, CW / 2 - w / 2, CH / 2 - h / 2, w, h, 0, 0, ptex.Width, ptex.Height, RGBA(255, 255, 255, 0x80));
+        } else text_c(CW / 2, CH / 2, "Nao consegui abrir esta foto", 0, RGBA(255, 255, 255, 0x80));
+        char t[32]; snprintf(t, sizeof t, "%d / %d", sel_p + 1, nphotos);
+        pill(CW / 2 - 50, CH - 44, 100, 30, RGBA(30, 30, 36, 0x80));
+        text_c(CW / 2, CH - 29 - line_h(0) / 2, t, 0, RGBA(255, 255, 255, 0x80));
+        return;
+    }
+    const char *l[MAXP]; for (int i = 0; i < nphotos; i++) l[i] = base_name(photos[i]);
+    draw_list(l, nphotos, sel_p);
+}
+
 static void control_center(void) {
     cc_k += ((cc_open ? 1.0f : 0.0f) - cc_k) * 0.3f;
     if (cc_k < 0.02f) return;
@@ -1019,8 +1075,8 @@ static void input(u32 p) {
         }
         return;
     }
-    if (p & PAD_R1) { tab = (tab + 1) % NTABS; opt_open = 0; tab_fade = 14; tab_dir = 1; return; }
-    if (p & PAD_L1) { tab = (tab + NTABS - 1) % NTABS; opt_open = 0; tab_fade = 14; tab_dir = -1; return; }
+    if (p & PAD_R1) { tab = (tab + 1) % NTABS; opt_open = 0; view_open = 0; tab_fade = 14; tab_dir = 1; return; }
+    if (p & PAD_L1) { tab = (tab + NTABS - 1) % NTABS; opt_open = 0; view_open = 0; tab_fade = 14; tab_dir = -1; return; }
     if (tab == 0 && ngames && opt_open) {
         if (p & PAD_DOWN) opt_sel = (opt_sel + 1) % NOPT;
         if (p & PAD_UP) opt_sel = (opt_sel + NOPT - 1) % NOPT;
@@ -1028,8 +1084,9 @@ static void input(u32 p) {
         if (p & PAD_CROSS) {
             opt_open = 0;
             if (opt_sel == 0) { if (file_exists("mass0:/APPS/neutrino/neutrino.elf")) play(&games[sel_g]); else toast("Neutrino nao encontrado em APPS/neutrino"); }
-            if (opt_sel == 1) { if (file_exists("mass0:/APPS/OPL/OPNPS2LD.ELF")) launch("mass0:/APPS/OPL/OPNPS2LD.ELF", 0, NULL); else toast("OPL nao encontrado em APPS/OPL"); }
-            if (opt_sel == 2) { cover_free(); cover_for = -1; for (int i = 0; i < ngames; i++) { img_free(&games[i].thumb); games[i].thumbState = 0; } scan_all(); sel_g = sel_a = 0; focus = 0; char t[64]; snprintf(t, sizeof t, "%d jogos, %d apps", ngames, napps); toast(t); }
+            if (opt_sel == 1) { Game *g = &games[sel_g]; g->gsm = !g->gsm; gsm_save(); toast(g->gsm ? "Este jogo vai abrir em 480p (se travar, volte para original)" : "Video original"); opt_open = 1; }
+            if (opt_sel == 2) { if (file_exists("mass0:/APPS/OPL/OPNPS2LD.ELF")) launch("mass0:/APPS/OPL/OPNPS2LD.ELF", 0, NULL); else toast("OPL nao encontrado em APPS/OPL"); }
+            if (opt_sel == 3) { cover_free(); cover_for = -1; for (int i = 0; i < ngames; i++) { img_free(&games[i].thumb); games[i].thumbState = 0; } scan_all(); sel_g = sel_a = 0; focus = 0; char t[64]; snprintf(t, sizeof t, "%d jogos, %d apps", ngames, napps); toast(t); }
         }
         return;
     }
@@ -1050,6 +1107,16 @@ static void input(u32 p) {
         else if (p & PAD_CROSS) {
             if (file_exists("mass0:/APPS/neutrino/neutrino.elf")) play(&games[sel_g]);
             else toast("Neutrino nao encontrado em APPS/neutrino");
+        }
+    } else if (tab == 3 && nphotos) {
+        if (view_open) {
+            if (p & (PAD_RIGHT | PAD_R2)) sel_p = (sel_p + 1) % nphotos;
+            if (p & (PAD_LEFT | PAD_L2)) sel_p = (sel_p + nphotos - 1) % nphotos;
+            if (p & (PAD_CIRCLE | PAD_CROSS)) { view_open = 0; img_free(&ptex); ptex_ok = 0; ptex_for = -1; }
+        } else {
+            if (p & PAD_DOWN) sel_p = (sel_p + 1) % nphotos;
+            if (p & PAD_UP) sel_p = (sel_p + nphotos - 1) % nphotos;
+            if (p & PAD_CROSS) view_open = 1;
         }
     } else if (tab == 1 && napps) {
         if (p & PAD_DOWN) sel_a = (sel_a + 1) % napps;
