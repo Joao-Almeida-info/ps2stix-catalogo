@@ -53,6 +53,9 @@ src/main.c:410:35: note: ...this statement, but the latter is misleadingly inden
   410 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
       |                                   ^~
 src/main.c: At top level:
+src/main.c:582:13: warning: 'fix_ule' defined but not used [-Wunused-function]
+  582 | static void fix_ule(void) {
+      |             ^~~~~~~
 src/main.c:443:13: warning: 'make_blur' defined but not used [-Wunused-function]
   443 | static void make_blur(void) {
       |             ^~~~~~~~~
@@ -98,21 +101,21 @@ src/main.c:327:9: note: 'snprintf' output 1 or more bytes (assuming 164) into a 
   327 |         snprintf(g->file, sizeof g->file, "%s%s", path, e.name);
       |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'topbar':
-src/main.c:646:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
-  646 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+src/main.c:674:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+  674 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                                               ^
-src/main.c:646:42: note: directive argument in the range [0, 59]
-  646 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+src/main.c:674:42: note: directive argument in the range [0, 59]
+  674 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                                          ^~~~~~~~~~~
-src/main.c:646:20: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
-  646 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+src/main.c:674:20: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+  674 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'main':
 src/main.c:564:55: warning: '%s' directive output may be truncated writing up to 16383 bytes into a region of size 200 [-Wformat-truncation=]
   564 |             char cur[200]; snprintf(cur, sizeof cur, "%s", line); int L = strlen(cur); if (L && cur[L - 1] == '\r') cur[L - 1] = 0;
       |                                                       ^~
 In function 'fix_fmcb',
-    inlined from 'main' at src/main.c:1059:36:
+    inlined from 'main' at src/main.c:1102:36:
 src/main.c:564:28: note: 'snprintf' output between 1 and 16384 bytes into a destination of size 200
   564 |             char cur[200]; snprintf(cur, sizeof cur, "%s", line); int L = strlen(cur); if (L && cur[L - 1] == '\r') cur[L - 1] = 0;
       |                            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
