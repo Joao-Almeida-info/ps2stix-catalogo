@@ -8,49 +8,49 @@ src/main.c:86:23: note: ...this statement, but the latter is misleadingly indent
       |                       ^~~
 In file included from src/main.c:93:
 src/net.h: In function 'fold':
+src/net.h:144:5: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+  144 |     if (cp >= 0xC0 && cp <= 0xC5) return 'A'; if (cp == 0xC7) return 'C'; if (cp >= 0xC8 && cp <= 0xCB) return 'E';
+      |     ^~
+src/net.h:144:47: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+  144 |     if (cp >= 0xC0 && cp <= 0xC5) return 'A'; if (cp == 0xC7) return 'C'; if (cp >= 0xC8 && cp <= 0xCB) return 'E';
+      |                                               ^~
 src/net.h:145:5: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
-  145 |     if (cp >= 0xC0 && cp <= 0xC5) return 'A'; if (cp == 0xC7) return 'C'; if (cp >= 0xC8 && cp <= 0xCB) return 'E';
+  145 |     if (cp >= 0xCC && cp <= 0xCF) return 'I'; if (cp >= 0xD2 && cp <= 0xD6) return 'O'; if (cp >= 0xD9 && cp <= 0xDC) return 'U';
       |     ^~
 src/net.h:145:47: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
-  145 |     if (cp >= 0xC0 && cp <= 0xC5) return 'A'; if (cp == 0xC7) return 'C'; if (cp >= 0xC8 && cp <= 0xCB) return 'E';
+  145 |     if (cp >= 0xCC && cp <= 0xCF) return 'I'; if (cp >= 0xD2 && cp <= 0xD6) return 'O'; if (cp >= 0xD9 && cp <= 0xDC) return 'U';
       |                                               ^~
 src/net.h:146:5: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
-  146 |     if (cp >= 0xCC && cp <= 0xCF) return 'I'; if (cp >= 0xD2 && cp <= 0xD6) return 'O'; if (cp >= 0xD9 && cp <= 0xDC) return 'U';
+  146 |     if (cp >= 0xE0 && cp <= 0xE5) return 'a'; if (cp == 0xE7) return 'c'; if (cp >= 0xE8 && cp <= 0xEB) return 'e';
       |     ^~
 src/net.h:146:47: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
-  146 |     if (cp >= 0xCC && cp <= 0xCF) return 'I'; if (cp >= 0xD2 && cp <= 0xD6) return 'O'; if (cp >= 0xD9 && cp <= 0xDC) return 'U';
+  146 |     if (cp >= 0xE0 && cp <= 0xE5) return 'a'; if (cp == 0xE7) return 'c'; if (cp >= 0xE8 && cp <= 0xEB) return 'e';
       |                                               ^~
 src/net.h:147:5: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
-  147 |     if (cp >= 0xE0 && cp <= 0xE5) return 'a'; if (cp == 0xE7) return 'c'; if (cp >= 0xE8 && cp <= 0xEB) return 'e';
+  147 |     if (cp >= 0xEC && cp <= 0xEF) return 'i'; if (cp >= 0xF2 && cp <= 0xF6) return 'o'; if (cp >= 0xF9 && cp <= 0xFC) return 'u';
       |     ^~
 src/net.h:147:47: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
-  147 |     if (cp >= 0xE0 && cp <= 0xE5) return 'a'; if (cp == 0xE7) return 'c'; if (cp >= 0xE8 && cp <= 0xEB) return 'e';
+  147 |     if (cp >= 0xEC && cp <= 0xEF) return 'i'; if (cp >= 0xF2 && cp <= 0xF6) return 'o'; if (cp >= 0xF9 && cp <= 0xFC) return 'u';
       |                                               ^~
 src/net.h:148:5: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
-  148 |     if (cp >= 0xEC && cp <= 0xEF) return 'i'; if (cp >= 0xF2 && cp <= 0xF6) return 'o'; if (cp >= 0xF9 && cp <= 0xFC) return 'u';
+  148 |     if (cp == 0xF1) return 'n'; if (cp == 0xD1) return 'N';
       |     ^~
-src/net.h:148:47: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
-  148 |     if (cp >= 0xEC && cp <= 0xEF) return 'i'; if (cp >= 0xF2 && cp <= 0xF6) return 'o'; if (cp >= 0xF9 && cp <= 0xFC) return 'u';
-      |                                               ^~
-src/net.h:149:5: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
-  149 |     if (cp == 0xF1) return 'n'; if (cp == 0xD1) return 'N';
-      |     ^~
-src/net.h:149:33: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
-  149 |     if (cp == 0xF1) return 'n'; if (cp == 0xD1) return 'N';
+src/net.h:148:33: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+  148 |     if (cp == 0xF1) return 'n'; if (cp == 0xD1) return 'N';
       |                                 ^~
 src/net.h: In function 'b64_decode':
-src/net.h:192:9: warning: this 'for' clause does not guard... [-Wmisleading-indentation]
-  192 |         for (int i = 0; i < 64; i++) T[(u8)a[i]] = i; ready = 1; }
+src/net.h:191:9: warning: this 'for' clause does not guard... [-Wmisleading-indentation]
+  191 |         for (int i = 0; i < 64; i++) T[(u8)a[i]] = i; ready = 1; }
       |         ^~~
-src/net.h:192:55: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'for'
-  192 |         for (int i = 0; i < 64; i++) T[(u8)a[i]] = i; ready = 1; }
+src/net.h:191:55: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'for'
+  191 |         for (int i = 0; i < 64; i++) T[(u8)a[i]] = i; ready = 1; }
       |                                                       ^~~~~
 src/net.h: In function 'ctl_poll':
-src/net.h:343:21: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
-  343 |                     if (o) free(o); pk_buf = NULL;
+src/net.h:342:21: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+  342 |                     if (o) free(o); pk_buf = NULL;
       |                     ^~
-src/net.h:343:37: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
-  343 |                     if (o) free(o); pk_buf = NULL;
+src/net.h:342:37: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+  342 |                     if (o) free(o); pk_buf = NULL;
       |                                     ^~~~~~
 src/main.c: In function 'img_load':
 src/main.c:464:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
@@ -76,29 +76,29 @@ src/main.c:497:13: warning: 'make_blur' defined but not used [-Wunused-function]
   497 | static void make_blur(void) {
       |             ^~~~~~~~~
 src/main.c: In function 'rm_rf':
-src/main.c:1429:124: warning: '%s' directive output may be truncated writing up to 219 bytes into a region of size 160 [-Wformat-truncation=]
- 1429 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+src/main.c:1363:124: warning: '%s' directive output may be truncated writing up to 219 bytes into a region of size 160 [-Wformat-truncation=]
+ 1363 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
       |                                                                                                                            ^~     ~
-src/main.c:1429:97: note: 'snprintf' output between 1 and 475 bytes into a destination of size 160
- 1429 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+src/main.c:1363:97: note: 'snprintf' output between 1 and 475 bytes into a destination of size 160
+ 1363 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
       |                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/net.h: In function 'net_thread':
-src/net.h:350:54: warning: '%s' directive output may be truncated writing up to 233 bytes into a region of size 96 [-Wformat-truncation=]
-  350 |                 snprintf(ctl_play, sizeof ctl_play, "%s", low + 6); ctl_play_seq++;
+src/net.h:349:54: warning: '%s' directive output may be truncated writing up to 233 bytes into a region of size 96 [-Wformat-truncation=]
+  349 |                 snprintf(ctl_play, sizeof ctl_play, "%s", low + 6); ctl_play_seq++;
       |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~
 In function 'ctl_poll',
-    inlined from 'net_thread' at src/net.h:408:9:
-src/net.h:350:17: note: 'snprintf' output between 1 and 234 bytes into a destination of size 96
-  350 |                 snprintf(ctl_play, sizeof ctl_play, "%s", low + 6); ctl_play_seq++;
+    inlined from 'net_thread' at src/net.h:407:9:
+src/net.h:349:17: note: 'snprintf' output between 1 and 234 bytes into a destination of size 96
+  349 |                 snprintf(ctl_play, sizeof ctl_play, "%s", low + 6); ctl_play_seq++;
       |                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/net.h: In function 'net_thread':
-src/net.h:318:50: warning: '%s' directive output may be truncated writing up to 239 bytes into a region of size 200 [-Wformat-truncation=]
-  318 |                 snprintf(fs_req, sizeof fs_req, "%s", m); fs_req_seq++;
+src/net.h:317:50: warning: '%s' directive output may be truncated writing up to 239 bytes into a region of size 200 [-Wformat-truncation=]
+  317 |                 snprintf(fs_req, sizeof fs_req, "%s", m); fs_req_seq++;
       |                                                  ^~   ~
 In function 'ctl_poll',
-    inlined from 'net_thread' at src/net.h:408:9:
-src/net.h:318:17: note: 'snprintf' output between 1 and 240 bytes into a destination of size 200
-  318 |                 snprintf(fs_req, sizeof fs_req, "%s", m); fs_req_seq++;
+    inlined from 'net_thread' at src/net.h:407:9:
+src/net.h:317:17: note: 'snprintf' output between 1 and 240 bytes into a destination of size 200
+  317 |                 snprintf(fs_req, sizeof fs_req, "%s", m); fs_req_seq++;
       |                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'scan_folder':
 src/main.c:345:9: warning: 'strncpy' output may be truncated copying 95 bytes from a string of length 95 [-Wstringop-truncation]
@@ -134,41 +134,32 @@ src/main.c:815:20: note: 'snprintf' output between 6 and 12 bytes into a destina
   815 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'frame':
-src/main.c:1297:76: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
- 1297 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+src/main.c:1233:76: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+ 1233 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                                                                            ^
 In function 'control_center',
-    inlined from 'frame' at src/main.c:1130:5:
-src/main.c:1297:71: note: directive argument in the range [0, 59]
- 1297 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+    inlined from 'frame' at src/main.c:1129:5:
+src/main.c:1233:71: note: directive argument in the range [0, 59]
+ 1233 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                                                                       ^~~~~~~~~~~
-src/main.c:1297:47: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
- 1297 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+src/main.c:1233:47: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+ 1233 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-src/main.c: In function 'frame':
-src/main.c:1265:38: warning: 'snprintf' output may be truncated before the last format character [-Wformat-truncation=]
- 1265 |     snprintf(show, sizeof show, "%s%s", src, (anim_t / 30) & 1 ? "|" : " ");
-      |                                      ^
-In function 'keyboard',
-    inlined from 'frame' at src/main.c:1131:5:
-src/main.c:1265:5: note: 'snprintf' output between 2 and 201 bytes into a destination of size 200
- 1265 |     snprintf(show, sizeof show, "%s%s", src, (anim_t / 30) & 1 ? "|" : " ");
-      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'main':
-src/main.c:1571:140: warning: '%s' directive output may be truncated writing up to 63 bytes into a region of size 32 [-Wformat-truncation=]
- 1571 |     { char b[64]; if (read_file(APPDIR "perfil.txt", b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(name, sizeof name, "%s", b); } }
+src/main.c:1505:140: warning: '%s' directive output may be truncated writing up to 63 bytes into a region of size 32 [-Wformat-truncation=]
+ 1505 |     { char b[64]; if (read_file(APPDIR "perfil.txt", b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(name, sizeof name, "%s", b); } }
       |                                                                                                                                            ^~   ~
 In function 'profile_screen',
-    inlined from 'main' at src/main.c:1646:5:
-src/main.c:1571:111: note: 'snprintf' output between 1 and 64 bytes into a destination of size 32
- 1571 |     { char b[64]; if (read_file(APPDIR "perfil.txt", b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(name, sizeof name, "%s", b); } }
+    inlined from 'main' at src/main.c:1580:5:
+src/main.c:1505:111: note: 'snprintf' output between 1 and 64 bytes into a destination of size 32
+ 1505 |     { char b[64]; if (read_file(APPDIR "perfil.txt", b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(name, sizeof name, "%s", b); } }
       |                                                                                                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'main':
 src/main.c:674:55: warning: '%s' directive output may be truncated writing up to 16383 bytes into a region of size 200 [-Wformat-truncation=]
   674 |             char cur[200]; snprintf(cur, sizeof cur, "%s", line); int L = strlen(cur); if (L && cur[L - 1] == '\r') cur[L - 1] = 0;
       |                                                       ^~
 In function 'fix_fmcb',
-    inlined from 'main' at src/main.c:1693:36:
+    inlined from 'main' at src/main.c:1627:36:
 src/main.c:674:28: note: 'snprintf' output between 1 and 16384 bytes into a destination of size 200
   674 |             char cur[200]; snprintf(cur, sizeof cur, "%s", line); int L = strlen(cur); if (L && cur[L - 1] == '\r') cur[L - 1] = 0;
       |                            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
