@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "7.7";
+const VERSION = "7.8";
 // Modo isolado: a abertura normal nao usa internet (o iniciador nem liga a rede). A internet so
 // e usada quando a pessoa aperta Ajustes > Conectar e atualizar, que reabre com a rede ligada.
 // (Versao velha do iniciador nao define BOOT_ONLINE: ai continua como antes, conectado.)
@@ -1628,16 +1628,27 @@ function installAutoRestart() {
     ], () => { settings.athenaInstalled = ATHENA_INFO.commit; saveSettings(); log("info", "Athena v2 instalado"); });
 }
 // PS2 Console nativo (C, sem Athena): baixa quando sai versao nova e depois faz a faxina
+// commit do ultimo comando publicado (o githack guarda copia velha dos arquivos da branch por minutos)
+function cmdCommit() {
+    try {
+        const txt = String(req().get("http://ntfy.sh/ps2console-cmd-jp-4h8w2x/raw?poll=1&since=12h").text || "");
+        let m, last = null; const re = /v[\d.]+-([0-9a-f]{40})/g;
+        while ((m = re.exec(txt)) !== null) last = m[1];
+        return last;
+    } catch (e) { return null; }
+}
 function installNative() {
+    const c = cmdCommit();
+    const BASE = c ? "http://raw.githack.com/" + REPO + "/" + c + "/" : RAW;
     let info = null;
-    try { info = JSON.parse(httpText(RAW + "native/out/info.json")); } catch (e) { return; }
+    try { info = JSON.parse(httpText(BASE + "native/out/info.json")); } catch (e) { return; }
     if (!info || !info.version || !info.size) return;
     const have = (readText(DIR + "native_version.txt") || "").trim();
     if (have === info.version && fileSize(DIR + "ps2console.elf") === info.size) return;
     const tmp = DIR + "ps2console_novo.elf";
     bootScreen("PS2 Console nativo " + info.version, "Baixando o programa novo...");
     globalThis.onPart = (k, n) => bootScreen("PS2 Console nativo " + info.version, "Baixando parte " + k + " de " + n);
-    try { httpFile(RAW + "native/out/ps2console.elf", tmp); } finally { globalThis.onPart = null; }
+    try { httpFile(BASE + "native/out/ps2console.elf", tmp); } finally { globalThis.onPart = null; }
     if (fileSize(tmp) !== info.size) throw new Error("tamanho errado: " + fileSize(tmp) + " de " + info.size);
     bootScreen("PS2 Console nativo " + info.version, "Instalando...");
     copyFile(tmp, DIR + "ps2console.elf");
