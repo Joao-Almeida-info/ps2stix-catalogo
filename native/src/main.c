@@ -982,6 +982,80 @@ static void input(u32 p) {
     }
 }
 
+// "ls <pasta>": nomes e tamanhos; "ver <arquivo>": ate 3 KB do texto
+static void fs_run(void) {
+    char path[200]; const char *sp = strchr(fs_req, ' '); snprintf(path, sizeof path, "%s", sp ? sp + 1 : "");
+    int n = 0; fs_out[0] = 0;
+    if (!strncasecmp(fs_req, "ls", 2)) {
+        int fd = fileXioDopen(path);
+        if (fd < 0) snprintf(fs_out, sizeof fs_out, "nao abriu (%d)", fd);
+        else { iox_dirent_t e;
+            while (fileXioDread(fd, &e) > 0 && n < (int)sizeof fs_out - 300)
+                n += snprintf(fs_out + n, sizeof fs_out - n, "%s%s %u | ", e.name, (e.stat.mode & FIO_S_IFDIR) ? "/" : "", e.stat.size);
+            fileXioDclose(fd); }
+    } else if (!strncasecmp(fs_req, "str", 3)) {   // "str <arquivo> [byte N]": textos legiveis de um binario
+        int off = 0; char *sp2 = strrchr(path, ' '); if (sp2 && isdigit((unsigned char)sp2[1])) { off = atoi(sp2 + 1); *sp2 = 0; }
+        int fd = fileXioOpen(path, 1);
+        if (fd < 0) snprintf(fs_out, sizeof fs_out, "nao abriu");
+        else {
+            static char buf[32768]; fileXioLseek(fd, off, 0); int r = fileXioRead(fd, buf, sizeof buf); fileXioClose(fd);
+            int i = 0, end = off;
+            n = snprintf(fs_out, sizeof fs_out, "@%d: ", off);
+            while (i < r && n < (int)sizeof fs_out - 120) {
+                int j = i; while (j < r && buf[j] >= 32 && buf[j] < 127) j++;
+                if (j - i >= 5) { int L = j - i; if (L > 100) L = 100; n += snprintf(fs_out + n, sizeof fs_out - n, "%.*s|", L, buf + i); }
+                i = j + 1; end = off + i;
+            }
+            n += snprintf(fs_out + n, sizeof fs_out - n, " ->%d", end);
+        }
+    } else {   // "ver <arquivo> [a partir do byte N]"
+        int off = 0; char *sp2 = strrchr(path, ' '); if (sp2 && isdigit((unsigned char)sp2[1])) { off = atoi(sp2 + 1); *sp2 = 0; }
+        int fd = fileXioOpen(path, 1);
+        if (fd < 0) snprintf(fs_out, sizeof fs_out, "nao abriu");
+        else { fileXioLseek(fd, off, 0); int r = fileXioRead(fd, fs_out, sizeof fs_out - 1); fileXioClose(fd); fs_out[r > 0 ? r : 0] = 0; }
+    }
+    fs_out_ready = 1;
+}
+
+// grava um arquivo de pacote (cria as pastas no caminho)
+static void pk_write(void) {
+    char d[220]; snprintf(d, sizeof d, "%s", pk_dest);
+    for (char *p = d + 7; *p; p++) if (*p == '/') { *p = 0; fileXioMkdir(d, 0777); *p = '/'; }
+    int fd = fileXioOpen(pk_dest, 0x0002 | 0x0200 | 0x0400);
+    if (fd < 0) { pk_state = 3; return; }
+    int w = 0; while (w < pk_len) { int c = pk_len - w > 65536 ? 65536 : pk_len - w; int r = fileXioWrite(fd, pk_buf + w, c); if (r <= 0) break; w += r; }
+    fileXioClose(fd);
+    pk_state = w == pk_len ? 2 : 3;
+}
+
+// grava o nativo novo que a rede baixou (so a thread principal mexe em arquivo)
+static int write_all(const char *p, const char *b, int n) {
+    int fd = fileXioOpen(p, 0x0002 | 0x0200 | 0x0400);
+    if (fd < 0) return -1;
+    int w = 0;
+    while (w < n) { int c = n - w > 65536 ? 65536 : n - w; int r = fileXioWrite(fd, (void *)(b + w), c); if (r <= 0) break; w += r; }
+    fileXioClose(fd);
+    fd = fileXioOpen(p, 1); if (fd < 0) return -1;
+    int sz = fileXioLseek(fd, 0, 2); fileXioClose(fd);
+    return sz == n ? 0 : -1;
+}
+static void install_update(void) {
+    frame(); present();
+    char m[96];
+    if (write_all(APPDIR "ps2console_novo.elf", upd_buf, upd_len) || write_all(APPDIR "ps2console.elf", upd_buf, upd_len)) {
+        snprintf(m, sizeof m, "atualizacao %s: falhou ao gravar", upd_ver); nlog(m);
+        upd_state = 3; toast("Nao consegui gravar a atualizacao"); return;
+    }
+    fileXioRemove(APPDIR "ps2console_novo.elf");
+    { char v[24]; snprintf(v, sizeof v, "%s\n", upd_ver); write_file(APPDIR "native_version.txt", v, 0); }
+    write_file(APPDIR "native_ok.txt", "", 0);
+    // copia do memory card (boot direto do FreeMcBoot) tambem fica nova
+    int fd = fileXioOpen("mc0:/PS2CONSOLE/ps2console.elf", 1);
+    if (fd >= 0) { fileXioClose(fd); if (write_all("mc0:/PS2CONSOLE/ps2console.elf", upd_buf, upd_len)) nlog("copia do memory card nao atualizou"); }
+    snprintf(m, sizeof m, "atualizado sozinho pela internet: %s -> %s", VERSION, upd_ver); nlog(m);
+    relaunch_self();
+}
+
 // contagem de 3 s depois de trocar a imagem: sem X, volta para a anterior
 static void confirm_video(void) {
     for (int f = 180; f > 0; f--) {
