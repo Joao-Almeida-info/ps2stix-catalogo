@@ -42,9 +42,9 @@ def upscale(im):
     import tempfile
     d = tempfile.mkdtemp(); a = os.path.join(d, "in.png"); b = os.path.join(d, "out.png")
     im.save(a)
-    r = subprocess.run([UPSCALER, "-i", a, "-o", b, "-n", "realesrgan-x4plus", "-s", "4", "-g", "-1"], capture_output=True)
+    r = subprocess.run([UPSCALER, "-i", a, "-o", b, "-n", "realesrgan-x4plus", "-s", "4", "-t", "128"], capture_output=True)
     if r.returncode != 0 or not os.path.exists(b):
-        print("ampliador falhou:", r.stderr.decode()[-300:]); return im
+        print("ampliador falhou:", r.returncode, r.stderr.decode()[-900:]); return im
     return Image.open(b).convert("RGB")
 
 def fit(im, w, h):
