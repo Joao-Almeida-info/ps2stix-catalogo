@@ -33,7 +33,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "0.9.1"
+#define VERSION "0.9.2"
 #define APPDIR "mass0:/APPS/PS2Console/"
 
 // ---------------------------------------------------------------- modulos do IOP
@@ -459,7 +459,6 @@ static void cover_load(int i) {
 #ifndef DEMO
     char p[128];
     if (cover_path(&games[i], p, sizeof p)) cover_ok = img_load(p, 256, &cover);
-    if (cover_ok) make_blur();
 #endif
 }
 // uma miniatura por quadro, so quando esta parado (para nao pesar)
@@ -588,7 +587,7 @@ static void background(void) {
     rect(0, 0, CW, CH, RGBA(14, 14, 18, 0x80));
     if (tab == 0 && cover_ok && cover_for == sel_g) {
         // capa esticada na largura toda, recortando o alto dela
-        GSTEXTURE *bg = blur.Mem ? &blur : &cover;
+        GSTEXTURE *bg = &cover;   // 0.9.2: sem desfoque (ficou borrado demais)
         float vh = bg->Width * CH / CW; if (vh > bg->Height) vh = bg->Height;
         // aparece devagar (fade de ~1/3 de segundo, com freada no fim)
         if (cover_fade < 1) { cover_fade += 1.0f / 20; if (cover_fade > 1) cover_fade = 1; }
