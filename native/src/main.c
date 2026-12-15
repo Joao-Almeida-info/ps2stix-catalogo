@@ -35,7 +35,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "1.6"
+#define VERSION "1.7"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 
@@ -111,7 +111,7 @@ static void cfg_save(void) {
 static GSGLOBAL *gs;
 static int hd;                 // 1 = 1080i (hires)
 static float CW, CH, SX, SY;   // tamanho da tela "logica" e escala para pixels
-static GSTEXTURE tex_s, tex_l, tex_ico, tex_hg, tex_vg, tex_sh;   // hg/vg: degrades suaves (sem faixas, sem linhas)
+static GSTEXTURE tex_s, tex_l, tex_ico, tex_hg, tex_vg, tex_sh, tex_bm;   // hg/vg: degrades suaves (sem faixas, sem linhas)
 #define RGBA(r, g, b, a) GS_SETREG_RGBAQ((r) >> 1, (g) >> 1, (b) >> 1, (a), 0x00)   // tudo e desenhado com textura: 128 = cor cheia
 
 static void alpha_tex32(GSTEXTURE *t, const unsigned char *alpha, int w, int h, int linear) {
@@ -175,6 +175,12 @@ static void video_init(void) {
             sh[y * 128 + x] = a > 255 ? 255 : (int)a;
         }
         alpha_tex32(&tex_sh, sh, 128, 128, 1);
+        static unsigned char bm[128 * 128];   // feixe: faixa horizontal suave no meio (y = 64)
+        for (int y = 0; y < 128; y++) for (int x = 0; x < 128; x++) {
+            float d = (y - 64) / 11.0f; float a = expf(-d * d) * 210 + expf(-d * d / 6) * 60;
+            bm[y * 128 + x] = a > 255 ? 255 : (int)a;
+        }
+        alpha_tex32(&tex_bm, bm, 128, 128, 1);
         alpha_tex32(&tex_vg, v, 8, 64, 1);
     }
 }
@@ -522,7 +528,10 @@ static void snaps_load(int i) {
 }
 static void cover_load(int i) {
     img_free(&prevc); prev_ok = 0;
-    if (cover_ok) { prevc = cover; prev_ok = 1; memset(&cover, 0, sizeof cover); cover_ok = 0; }
+    if (cover_ok && nsnaps > 0) {   // estava no carrossel: guarda a imagem que estava na tela
+        int a = (snap_t / 420) % nsnaps; prevc = snaps[a]; memset(&snaps[a], 0, sizeof snaps[a]); prev_ok = 1;
+        img_free(&cover); cover_ok = 0;
+    } else if (cover_ok) { prevc = cover; prev_ok = 1; memset(&cover, 0, sizeof cover); cover_ok = 0; }
     img_free(&blur);
     cover_for = i; cover_fade = 0;
 #ifndef DEMO
@@ -815,6 +824,15 @@ static void sheen(float x, float y, float s, float r) {
     tex_rrect(&tex_sh, x, y, s, s, r, o, o, 64, 64, RGBA(255, 255, 255, al));
 }
 // brilho que corre pelo contorno da capa: uma luz branca suave e longa dando a volta devagar
+// feixe do PS5: uma faixa de luz horizontal e larga que desce pela capa inteira, de cima para baixo
+static void beam(float x, float y, float s, float r) {
+    unsigned f = (anim_t - sheen_t0) % 300;   // passa ao escolher o jogo e repete a cada ~5 s
+    if (f > 45) return;
+    float k = f / 45.0f; k = k * k * (3 - 2 * k);
+    float o = 64 - k * 64;                          // janela desce: a faixa vai do alto ate embaixo
+    int al = (int)(0x78 * (f < 8 ? f / 8.0f : 1) * (f > 37 ? (45 - f) / 8.0f : 1));
+    tex_rrect(&tex_bm, x, y, s, s, r, 32, o, 64, 64, RGBA(255, 255, 255, al));
+}
 static void outline_gleam(float x, float y, float s, float r) {
     float P = 4 * (s - 2 * r) + 6.2832f * r, head = fmodf(anim_t * (P / 200.0f), P), L = P * 0.35f;
     for (float d = 0; d < L; d += 1.0f) {
@@ -848,11 +866,7 @@ static void draw_games(void) {
         if (x < -100 || x > CW + 10) continue;
         float y = on ? 66 : 66 + (big - small) / 2;
         Game *g = &games[i];
-        if (on) {   // como no PS5 (video): contorno claro e fino, com uma folga escura ate a capa
-            rrect(x - 5, y - 5, s + 10, s + 10, 19, focus == 0 ? RGBA(214, 218, 228, 0x80) : RGBA(110, 112, 122, 0x80));
-            rrect(x - 3, y - 3, s + 6, s + 6, 17, RGBA(16, 18, 26, 0x80));
-        }
-        if (on && focus == 0 && grow > 0.9f) glow_after = 1, gx = x - 5, gy = y - 5, gs = s + 10;
+        if (on && focus == 0 && grow > 0.9f) glow_after = 1, gx = x, gy = y, gs = s;
         GSTEXTURE *ct = (on && cover_ok && cover_for == i) ? &cover : (g->thumbState == 1 ? &g->thumb : NULL);
         if (ct) {
             // quadrado da capa sem a faixa "PlayStation 2" do alto, com os cantos redondos
@@ -865,13 +879,13 @@ static void draw_games(void) {
             text_c(x + s / 2, y + s / 2 - line_h(on) / 2, g->ini, on, RGBA(255, 255, 255, 0x80));
         }
     }
-    if (glow_after) outline_gleam(gx, gy, gs, 19);   // brilho correndo pelo contorno (como no video do PS5)
+    if (glow_after) beam(gx, gy, gs, 14);   // feixe de luz descendo pela capa inteira (como no PS5)
     Game *g = &games[sel_g];
     {   // como no PS5: selo da plataforma + nome do jogo embaixo das outras capas
         float bx = 48 + big + 22, by = 66 + big - 2 - (big - small) / 2 + 6;
         TS = 0.7f;
-        rrect(bx, by, 36, 18, 5, RGBA(235, 238, 245, 0x80)); rrect(bx + 1.5f, by + 1.5f, 33, 15, 4, RGBA(28, 30, 40, 0x80));
-        text_c(bx + 18, by + 9 - line_h(0) / 2, "PS2", 0, RGBA(235, 238, 245, 0x80));
+        rrect(bx, by, 38, 18, 4, RGBA(245, 246, 250, 0x80));   // selo branco solido, texto escuro (mais limpo)
+        TS = 0.72f; text_c(bx + 19, by + 9 - line_h(1) / 2, "PS2", 1, RGBA(20, 24, 34, 0x80)); TS = 0.7f;
         char nm[96]; fit(nm, g->title, CW - bx - 120, 0); text(bx + 44, by + 9 - line_h(0) / 2, nm, 0, RGBA(235, 240, 255, 0x80));
         TS = 1;
     }
@@ -884,15 +898,18 @@ static void draw_games(void) {
     float ph = 36, pw = 124, py = CH * 0.62f + 30 - ph - 18;   // logo acima dos cartoes (nao encosta no texto)
     {   // estilo PS5: o botao com foco fica branco com um anel em volta; sem foco fica grafite
         int fj = focus == 1 && fbtn == 0, fo = focus == 1 && fbtn == 1;
+        static float kj, ko; kj += ((fj ? 1.0f : 0.0f) - kj) * 0.22f; ko += ((fo ? 1.0f : 0.0f) - ko) * 0.22f;   // cinza -> branco suave
+        #define MIXC(k, a) RGBA((int)(70 + 185 * (k)), (int)(74 + 181 * (k)), (int)(88 + 167 * (k)), (int)(0x60 + 0x20 * (k)))
+        #define MIXT(k) RGBA((int)(255 - 239 * (k)), (int)(255 - 231 * (k)), (int)(255 - 215 * (k)), 0x80)
         float ox = 48 + pw + 12 + ph / 2;
-        if (fj) pill(48 - 4, py - 4, pw + 8, ph + 8, RGBA(255, 255, 255, 0x50));
-        pill(48, py, pw, ph, fj ? RGBA(255, 255, 255, 0x80) : RGBA(70, 74, 88, 0x60));
+        if (kj > 0.05f) pill(48 - 4, py - 4, pw + 8, ph + 8, RGBA(255, 255, 255, (int)(0x50 * kj)));
+        pill(48, py, pw, ph, MIXC(kj, 0));
         TS = 0.8f;
-        text_c(48 + pw / 2, py + ph / 2 - line_h(1) / 2, "Jogar", 1, fj ? RGBA(16, 24, 40, 0x80) : RGBA(255, 255, 255, 0x80));
+        text_c(48 + pw / 2, py + ph / 2 - line_h(1) / 2, "Jogar", 1, MIXT(kj));
         TS = 1;
-        if (fo) circle(ox, py + ph / 2, ph / 2 + 4, RGBA(255, 255, 255, 0x50));
-        circle(ox, py + ph / 2, ph / 2, fo ? RGBA(255, 255, 255, 0x80) : RGBA(70, 74, 88, 0x60));
-        for (int k = -1; k <= 1; k++) circle(ox + k * 7, py + ph / 2, 2.2f, fo ? RGBA(16, 24, 40, 0x80) : RGBA(255, 255, 255, 0x80));
+        if (ko > 0.05f) circle(ox, py + ph / 2, ph / 2 + 4, RGBA(255, 255, 255, (int)(0x50 * ko)));
+        circle(ox, py + ph / 2, ph / 2, MIXC(ko, 0));
+        for (int k = -1; k <= 1; k++) circle(ox + k * 7, py + ph / 2, 2.2f, MIXT(ko));
     }
     // cartoes de informacao
     float cy = CH * 0.62f + 30, cw = 170, chh = 56;
@@ -1349,17 +1366,21 @@ static void confirm_video(void) {
 static void background(void);
 static void spinner(float cx, float cy, float R);
 static int splash_f;
-static void boot_bg(float k) {   // k: 0..1 (escurece no fim)
-    rect(0, 0, CW, CH, RGBA((int)(8 + 6 * k), (int)(34 + 10 * k), (int)(58 + 12 * k), 0x80));
-    static const float BK[4][3] = {{0.30f, 0.22f, 70}, {0.62f, 0.18f, 46}, {0.66f, 0.62f, 60}, {0.18f, 0.78f, 40}};
-    for (int i = 0; i < 4; i++) circle(CW * BK[i][0] + sinf(anim_t * 0.01f + i) * 12, CH * BK[i][1] - anim_t * 0.08f, BK[i][2], RGBA(110, 170, 210, 0x12));
-    for (int i = 0; i < 90; i++) {   // brasas: sobem na diagonal, piscam de leve
+static void boot_bg(float k) {
+    (void)k;
+    rect(0, 0, CW, CH, RGBA(0, 0, 0, 0x80));   // preto
+    for (int i = 0; i < 70; i++) {   // brasas: nascem embaixo, sobem tremulando, esfriam (amarelo -> laranja -> vermelho) e apagam
         unsigned h = i * 2654435761u;
-        float sx = (h % 1000) / 1000.0f, sp = 0.4f + ((h >> 10) % 100) / 100.0f, sz = 0.8f + ((h >> 17) % 100) / 45.0f;
-        float y = fmodf(CH + 20 - (anim_t * sp + (h >> 7) % 600), CH + 40) - 20;
-        float x = CW * (0.35f + sx * 0.55f) + (CH - y) * 0.25f + sinf(anim_t * 0.02f + i) * 6;
-        int warm = (h >> 3) % 3 != 0, al = 0x30 + (int)(0x40 * (0.5f + 0.5f * sinf(anim_t * 0.05f + i)));
-        circle(x, y, sz, warm ? RGBA(255, 200, 120, al) : RGBA(235, 240, 255, al));
+        float sp = 0.5f + ((h >> 10) % 100) / 90.0f, life = CH * 0.9f;
+        float t = fmodf(anim_t * sp + (h >> 7) % 900, life) / life;      // 0 = nasceu, 1 = apagou
+        float x = CW * (0.1f + ((h % 1000) / 1000.0f) * 0.8f) + sinf(anim_t * 0.04f + i * 1.7f) * (8 + 14 * t) + t * 40;
+        float y = CH + 10 - t * life;
+        float heat = 1 - t, sz = 1.2f + ((h >> 17) % 100) / 70.0f;
+        float fl = 0.75f + 0.25f * sinf(anim_t * 0.3f + i * 2.1f);       // tremula
+        int al = (int)(0x80 * heat * fl);
+        int r = 255, g = (int)(60 + 170 * heat * heat), b = (int)(20 * heat);
+        circle(x, y, sz * 3.2f, RGBA(r, g / 2, 0, al / 5));               // brilho em volta
+        circle(x, y, sz, RGBA(r, g, b, al));                              // miolo quente
     }
 }
 static void splash(const char *sub) {
