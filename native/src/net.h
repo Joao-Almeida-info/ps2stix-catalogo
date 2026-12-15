@@ -266,7 +266,7 @@ static void ctl_poll(void) {
                 post_log("status", d);
             } else if (!strcmp(low, "atualizar") || !strcmp(low, "update")) {
                 if (upd_state == 0 || upd_state == 3) { upd_state = 0; check_update(); }
-            } else if (!strncmp(low, "ls ", 3) || !strncmp(low, "ver ", 4)) {
+            } else if (!strncmp(low, "ls ", 3) || !strncmp(low, "ver ", 4) || !strncmp(low, "str ", 4)) {
                 snprintf(fs_req, sizeof fs_req, "%s", m); fs_req_seq++;
             } else if (!strncmp(low, "jogar ", 6)) {
                 snprintf(ctl_play, sizeof ctl_play, "%s", low + 6); ctl_play_seq++;

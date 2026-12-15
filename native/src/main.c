@@ -940,6 +940,21 @@ static void fs_run(void) {
             while (fileXioDread(fd, &e) > 0 && n < (int)sizeof fs_out - 300)
                 n += snprintf(fs_out + n, sizeof fs_out - n, "%s%s %u | ", e.name, (e.stat.mode & FIO_S_IFDIR) ? "/" : "", e.stat.size);
             fileXioDclose(fd); }
+    } else if (!strncasecmp(fs_req, "str", 3)) {   // "str <arquivo> [byte N]": textos legiveis de um binario
+        int off = 0; char *sp2 = strrchr(path, ' '); if (sp2 && isdigit((unsigned char)sp2[1])) { off = atoi(sp2 + 1); *sp2 = 0; }
+        int fd = fileXioOpen(path, 1);
+        if (fd < 0) snprintf(fs_out, sizeof fs_out, "nao abriu");
+        else {
+            static char buf[32768]; fileXioLseek(fd, off, 0); int r = fileXioRead(fd, buf, sizeof buf); fileXioClose(fd);
+            int i = 0, end = off;
+            n = snprintf(fs_out, sizeof fs_out, "@%d: ", off);
+            while (i < r && n < (int)sizeof fs_out - 120) {
+                int j = i; while (j < r && buf[j] >= 32 && buf[j] < 127) j++;
+                if (j - i >= 5) { int L = j - i; if (L > 100) L = 100; n += snprintf(fs_out + n, sizeof fs_out - n, "%.*s|", L, buf + i); }
+                i = j + 1; end = off + i;
+            }
+            n += snprintf(fs_out + n, sizeof fs_out - n, " ->%d", end);
+        }
     } else {   // "ver <arquivo> [a partir do byte N]"
         int off = 0; char *sp2 = strrchr(path, ' '); if (sp2 && isdigit((unsigned char)sp2[1])) { off = atoi(sp2 + 1); *sp2 = 0; }
         int fd = fileXioOpen(path, 1);
