@@ -6,15 +6,22 @@ src/main.c:76:5: warning: this 'if' clause does not guard... [-Wmisleading-inden
 src/main.c:76:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
    76 |     if (n < 0) n = 0; buf[n] = 0; return n;
       |                       ^~~
+src/main.c: In function 'img_load':
+src/main.c:371:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+  371 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
+      |         ^~
+src/main.c:371:35: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+  371 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
+      |                                   ^~
 src/main.c: In function 'topbar':
-src/main.c:496:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
-  496 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+src/main.c:516:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+  516 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                                               ^
-src/main.c:496:42: note: directive argument in the range [0, 59]
-  496 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+src/main.c:516:42: note: directive argument in the range [0, 59]
+  516 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                                          ^~~~~~~~~~~
-src/main.c:496:20: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
-  496 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+src/main.c:516:20: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+  516 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'scan_apps':
 src/main.c:305:57: warning: '%s' directive output may be truncated writing up to 255 bytes into a region of size 148 [-Wformat-truncation=]
