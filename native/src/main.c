@@ -768,6 +768,7 @@ static const char *OPT[] = {"Jogar", "", "Abrir no OPL", "Recarregar jogos e cap
 #define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 static void overlays(void);
 static void control_center(void);
+static void draw_media(void);
 static void draw_games(void) {
     if (!ngames) {
         text(48, 150, "Nenhum jogo encontrado", 1, RGBA(255, 255, 255, 0x80));
