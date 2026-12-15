@@ -35,7 +35,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "1.7"
+#define VERSION "1.8"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 
@@ -1406,8 +1406,17 @@ static void profile_screen(void) {
         boot_bg(0.5f);
         int al = f * 6 > 0x80 ? 0x80 : f * 6;
         text_c(CW / 2, 70, stage ? "Digite a senha" : "Quem esta jogando?", 1, RGBA(255, 255, 255, al));
-        float cx = CW / 2, cy = CH / 2 - 10, R = 56 + 3 * sinf(f * 0.05f);
-        circle(cx, cy, R + 5, RGBA(255, 255, 255, al));
+        // avatar vivo como no PS5: entra crescendo, "respira", anel branco pulsando e uma luz correndo pelo anel
+        float in = f < 24 ? f / 24.0f : 1; in = 1 - (1 - in) * (1 - in) * (1 - in);
+        float cx = CW / 2, cy = CH / 2 - 10 - 4 * sinf(f * 0.03f), R = (48 + 8 * in) * (1 + 0.025f * sinf(f * 0.06f));
+        float rg = R + 7 + 2 * sinf(f * 0.08f);
+        circle(cx, cy, rg + 10, RGBA(90, 150, 255, (int)(0x14 * in)));                 // halo
+        circle(cx, cy, rg, RGBA(255, 255, 255, (int)((0x60 + 0x20 * sinf(f * 0.08f)) * in)));
+        circle(cx, cy, rg - 2.5f, RGBA(0, 0, 0, 0x80));                                 // vazio entre o anel e a foto
+        for (int k = 0; k < 26; k++) {                                                   // luz correndo pelo anel
+            float a = f * 0.05f - k * 0.045f; int la = (int)(0x80 * (1 - k / 26.0f) * in);
+            circle(cx + cosf(a) * (rg - 1.2f), cy + sinf(a) * (rg - 1.2f), 2.0f, RGBA(255, 255, 255, la));
+        }
         circle(cx, cy, R, RGBA(60, 110, 230, al));
         char ini[2] = {name[0], 0}; TS = 1.6f; text_c(cx, cy - line_h(1) / 2, ini, 1, RGBA(255, 255, 255, al)); TS = 1;
         text_c(cx, cy + R + 16, name, 1, RGBA(255, 255, 255, al));
