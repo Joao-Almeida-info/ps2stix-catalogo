@@ -656,30 +656,33 @@ static void draw_games(void) {
     char sub[64]; snprintf(sub, sizeof sub, "PS2  -  %s  -  %.1f GB", g->folder, g->gb);
     text(48, 172 + line_h(1) + 2, sub, 0, RGBA(184, 194, 224, 0x80));
     // pilula "Jogar" (pontas perfeitamente redondas) + botao redondo de opcoes
-    float py = 236, ph = 44;
+    // botoes e cartoes menores (0.9), como no PS5
+    float py = 232, ph = 36, pw = 124;
     {   // estilo PS5: o botao com foco fica branco com um anel em volta; sem foco fica grafite
         int fj = focus == 1 && fbtn == 0, fo = focus == 1 && fbtn == 1;
-        float ox = 48 + 150 + 14 + ph / 2;
-        if (fj) pill(48 - 4, py - 4, 150 + 8, ph + 8, RGBA(255, 255, 255, 0x50));
-        pill(48, py, 150, ph, focus == 0 || fj ? RGBA(255, 255, 255, 0x80) : RGBA(58, 58, 66, 0x80));
-        text_c(48 + 75, py + ph / 2 - line_h(1) / 2, "Jogar", 1, focus == 0 || fj ? RGBA(16, 24, 40, 0x80) : RGBA(255, 255, 255, 0x80));
+        float ox = 48 + pw + 12 + ph / 2;
+        if (fj) pill(48 - 4, py - 4, pw + 8, ph + 8, RGBA(255, 255, 255, 0x50));
+        pill(48, py, pw, ph, focus == 0 || fj ? RGBA(255, 255, 255, 0x80) : RGBA(58, 58, 66, 0x80));
+        TS = 0.8f;
+        text_c(48 + pw / 2, py + ph / 2 - line_h(1) / 2, "Jogar", 1, focus == 0 || fj ? RGBA(16, 24, 40, 0x80) : RGBA(255, 255, 255, 0x80));
+        TS = 1;
         if (fo) circle(ox, py + ph / 2, ph / 2 + 4, RGBA(255, 255, 255, 0x50));
         circle(ox, py + ph / 2, ph / 2, fo ? RGBA(255, 255, 255, 0x80) : RGBA(58, 58, 66, 0x80));
-        for (int k = -1; k <= 1; k++) circle(ox + k * 8, py + ph / 2, 2.6f, fo ? RGBA(16, 24, 40, 0x80) : RGBA(255, 255, 255, 0x80));
+        for (int k = -1; k <= 1; k++) circle(ox + k * 7, py + ph / 2, 2.2f, fo ? RGBA(16, 24, 40, 0x80) : RGBA(255, 255, 255, 0x80));
     }
     // cartoes de informacao
-    float cy = CH * 0.62f + 16, cw = (CW - 96 - 2 * 14) / 3, chh = 76;
+    float cy = CH * 0.62f + 30, cw = 170, chh = 56;
     const char *lab[3] = {"Abre com", "Pasta", "Jogo"};
     char val[3][32];
     snprintf(val[0], 32, "Neutrino"); snprintf(val[1], 32, "%s", g->folder); snprintf(val[2], 32, "%d de %d", sel_g + 1, ngames);
     for (int k = 0; k < 3; k++) {
-        float x = 48 + k * (cw + 14);
+        float x = 48 + k * (cw + 12);
         rrect(x, cy, cw, chh, 12, RGBA(30, 30, 36, 0x80));
-        text(x + 14, cy + 8, lab[k], 0, RGBA(154, 166, 200, 0x80));
-        text(x + 14, cy + 10 + line_h(0), val[k], 1, RGBA(255, 255, 255, 0x80));
+        TS = 0.78f; text(x + 12, cy + 6, lab[k], 0, RGBA(154, 166, 200, 0x80));
+        float ly = cy + 8 + line_h(0); TS = 0.72f; text(x + 12, ly, val[k], 1, RGBA(255, 255, 255, 0x80)); TS = 1;
     }
     if (opt_open) {   // menu do "..." (ou triangulo): cartao ao lado do botao
-        float mx = 48 + 150 + 14 + ph + 12, my = 150, mw = 300, rh = 38;
+        float mx = 48 + pw + 12 + ph + 12, my = 150, mw = 300, rh = 38;
         rrect(mx, my, mw, NOPT * rh + 16, 16, RGBA(40, 40, 48, 0x80));
         for (int i = 0; i < NOPT; i++) {
             float y = my + 8 + i * rh;
