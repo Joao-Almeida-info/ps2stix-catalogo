@@ -158,11 +158,12 @@ static void present(void) {
 }
 
 // desenho em coordenadas logicas (CW x CH)
-static void rect(float x, float y, float w, float h, u64 c) { gsKit_prim_sprite(gs, x * SX, y * SY, (x + w) * SX, (y + h) * SY, 1, c); }
 static void tex_part(GSTEXTURE *t, float x, float y, float w, float h, float u, float v, float uw, float vh, u64 c) {
     gsKit_TexManager_bind(gs, t);
     gsKit_prim_sprite_texture(gs, t, x * SX, y * SY, u, v, (x + w) * SX, (y + h) * SY, u + uw, v + vh, 2, c);
 }
+// retangulo: usa o miolo (opaco) do circulo do atlas, assim tudo passa pelo mesmo caminho de cor
+static void rect(float x, float y, float w, float h, u64 c) { tex_part(&tex_ico, x, y, w, h, 60, 60, 8, 8, c); }
 // circulo perfeito (com borda suave) a partir do circulo de 128 do atlas
 static void circle(float cx, float cy, float r, u64 c) { tex_part(&tex_ico, cx - r, cy - r, 2 * r, 2 * r, 0, 0, 128, 128, c); }
 // pilula perfeita: pontas sao meios circulos exatos (raio = metade da altura)
