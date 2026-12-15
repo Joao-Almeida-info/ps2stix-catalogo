@@ -11,7 +11,7 @@
 
 try { Screen.setParam(Screen.DEPTH_TEST_ENABLE, false); } catch (e) {}
 
-const VERSION = "8.1";
+const VERSION = "8.2";
 // Modo isolado: a abertura normal nao usa internet (o iniciador nem liga a rede). A internet so
 // e usada quando a pessoa aperta Ajustes > Conectar e atualizar, que reabre com a rede ligada.
 // (Versao velha do iniciador nao define BOOT_ONLINE: ai continua como antes, conectado.)
@@ -1639,23 +1639,38 @@ function directBoot() {
     if (cur.indexOf("CNF_version") < 0) return;   // FreeMcBoot nao configurado por nos
     const lines = cur.replace(/\r/g, "").split("\n");
     const get = k => { const l = lines.find(x => x.split("=")[0].trim() === k); return l ? l.split("=").slice(1).join("=").trim() : null; };
-    if (get("LK_Auto_E1") === NATIVE_FMCB && get("LK_R1_E1") === MC_ELF) return;   // ja esta
+    // 8.2: ligar sem botao caia no navegador -> o FreeMcBoot nao abriu o "mass:" (USB) na hora do boot.
+    // Copia o nativo para o memory card (o FreeMcBoot sempre le o card) e, se tudo falhar, abre o
+    // mesmo programa do R2 (LaunchELF) em vez do navegador.
+    const MC_NAT = MC_DIR + "ps2console.elf";
+    let free = -1; try { const info = System.getMCInfo(0); if (info && info.freemem !== undefined) free = info.freemem; } catch (e) {}
+    const natSize = fileSize(DIR + "ps2console.elf");
+    let onMc = fileSize(MC_NAT) === natSize;
+    if (!onMc && free + Math.max(0, fileSize(MC_NAT)) / 1024 > natSize / 1024 + 100) {
+        try { copyFile(DIR + "ps2console.elf", MC_NAT); onMc = fileSize(MC_NAT) === natSize; }
+        catch (e) { log("warn", "boot direto: copia no card falhou: " + e); try { os.remove(MC_NAT); } catch (x) {} }
+    }
+    const r2 = get("LK_R2_E1");
+    const fallback = (r2 && r2 !== "OSDSYS" && r2.indexOf("PS2CONSOLE") < 0) ? r2 : "OSDSYS";
+    log("info", "boot direto: antes", { auto1: get("LK_Auto_E1"), auto2: get("LK_Auto_E2"), auto3: get("LK_Auto_E3"), r2: r2, livreKB: free, nativoNoCard: onMc, athenaNoCard: fileSize(MC_DIR + "athena.elf") });
+    const want = [["LK_Auto_E1", onMc ? "mc?:/PS2CONSOLE/ps2console.elf" : NATIVE_FMCB],
+                  ["LK_Auto_E2", onMc ? NATIVE_FMCB : MC_ELF],
+                  ["LK_Auto_E3", fallback],
+                  ["LK_R1_E1", MC_ELF]];
+    if (want.every(([k, v]) => get(k) === v)) return;   // ja esta
     if (!exists(MC_BAK)) writeText(MC_BAK, cur);
     const set = (k, v) => {
         const i = lines.findIndex(x => x.split("=")[0].trim() === k);
         if (i >= 0) lines[i] = k + " = " + v;
         else { const j = lines.findIndex(x => x.indexOf("LK_") === 0); lines.splice(j >= 0 ? j : lines.length, 0, k + " = " + v); }
     };
-    set("LK_Auto_E1", NATIVE_FMCB);
-    set("LK_Auto_E2", MC_ELF);
-    set("LK_Auto_E3", "OSDSYS");
-    set("LK_R1_E1", MC_ELF);
+    want.forEach(([k, v]) => set(k, v));
     while (lines.length && lines[lines.length - 1] === "") lines.pop();
     const out = lines.join("\n") + "\n";
     writeText(MC_CNF, out);
     const back = readText(MC_CNF) || "";
     if (back.length !== out.length) { writeText(MC_CNF, cur); throw new Error("FREEMCB.CNF nao gravou; voltei o anterior"); }
-    log("info", "boot direto configurado", { auto: NATIVE_FMCB, r1: MC_ELF });
+    log("info", "boot direto configurado", { auto: want.map(x => x[1]).join(" > ") });
 }
 // commit do ultimo comando publicado (o githack guarda copia velha dos arquivos da branch por minutos)
 function cmdCommit() {
@@ -1941,8 +1956,21 @@ function slotZero() {
         try { fetchNews(); } catch (e) {}
         log("info", "sessao conectada terminou: pedindo reset");
         try { if (globalThis.markHealthy) markHealthy(); } catch (e) {}
-        // Reabrir pelo programa deixava o PS2 congelando logo no 1o quadro. O reset de verdade
-        // (botao do PS2) limpa tudo e abre leve. Fica nesta tela ate apertar o reset.
+        // 8.2: reinicio automatico - abre o PS2 Console nativo, que reseta o IOP inteiro sozinho
+        // (descarrega a rede). Reabrir o Athena e que congelava; se o nativo nao abrir, fica a tela do RESET.
+        const NAT = DIR + "ps2console.elf";
+        if (fileSize(NAT) > 0 && fileSize(DIR + "stay_athena.txt") <= 0) {
+            for (let k = 0; k < 90; k++) {
+                try {
+                    Screen.clear(col(8, 12, 28));
+                    printLite(60, 160, "Pronto! Tudo atualizado.", 0.85, col(255, 255, 255));
+                    printLite(60, 210, "Reiniciando sozinho...", 0.72, col(170, 190, 230));
+                    Screen.flip();
+                } catch (e) {}
+            }
+            log("info", "reinicio automatico: abrindo o nativo");
+            try { System.loadELF(NAT); } catch (e) { log("warn", "reinicio automatico falhou: " + e); }
+        }
         while (true) {
             try {
                 Screen.clear(col(8, 12, 28));
