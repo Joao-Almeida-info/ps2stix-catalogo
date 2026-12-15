@@ -179,6 +179,20 @@ static int post_log(const char *msg, const char *data_json) {
     return code;
 }
 
+// ---------------------------------------------------------------- base64
+static int b64_decode(const char *in, int n, u8 *out, int max) {
+    static signed char T[256]; static int ready;
+    if (!ready) { memset(T, -1, sizeof T); const char *a = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        for (int i = 0; i < 64; i++) T[(u8)a[i]] = i; ready = 1; }
+    int w = 0; unsigned acc = 0; int bits = 0;
+    for (int i = 0; i < n; i++) {
+        int v = T[(u8)in[i]]; if (v < 0) continue;   // pula =, quebras de linha
+        acc = (acc << 6) | v; bits += 6;
+        if (bits >= 8) { bits -= 8; if (w >= max) return -1; out[w++] = (acc >> bits) & 0xff; }
+    }
+    return w;
+}
+
 // ---------------------------------------------------------------- atualizacao
 static void check_update(void) {
     char *o; int ol;
@@ -204,9 +218,23 @@ static void check_update(void) {
     if (!ver[0] || size < 100000 || !strcmp(ver, VERSION)) return;
     snprintf(upd_ver, sizeof upd_ver, "%s", ver);
     upd_total = size; upd_prog = 0; upd_state = 1;
-    snprintf(path, sizeof path, "/" NET_REPO "/%s/native/out/ps2console.elf", commit);
-    int code = http("raw.githack.com", path, NULL, 0, &o, &ol, size + 1024, &upd_prog);
-    if (code == 200 && o && ol == size && !memcmp(o, "\x7f" "ELF", 4)) { upd_buf = o; upd_len = ol; upd_state = 2; return; }
+    // o githack so entrega texto por HTTP (binario vira HTTPS): baixa a copia em base64, em pedacos de 256 KB
+    char *buf = malloc(size + 16);
+    int code = 0, got = 0, parts = (size + 262143) / 262144;
+    if (!buf) { upd_state = 3; return; }
+    o = NULL; ol = 0;
+    for (int k = 0; k < parts; k++) {
+        snprintf(path, sizeof path, "/" NET_REPO "/%s/bin64/native/out/ps2console.elf.p%03d.txt", commit, k);
+        volatile int pp = 0;
+        code = http("raw.githack.com", path, NULL, 0, &o, &ol, 360 * 1024, &pp);
+        if (code != 200 || !o) break;
+        int n = b64_decode(o, ol, (u8 *)buf + got, size - got);
+        free(o); o = NULL;
+        if (n <= 0) { code = -2; break; }
+        got += n; upd_prog = got;
+    }
+    if (code == 200 && got == size && !memcmp(buf, "\x7f" "ELF", 4)) { upd_buf = buf; upd_len = got; upd_state = 2; return; }
+    free(buf); ol = got;
     if (o) free(o);
     char d[96]; snprintf(d, sizeof d, "{\"http\":%d,\"bytes\":%d,\"esperado\":%d}", code, ol, size);
     post_log("atualizacao do nativo falhou", d);
