@@ -1,0 +1,25 @@
+name: FreeMcBoot - baixar instalador
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  get:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baixar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/f && cd /tmp/f
+          gh release view latest -R israpps/FreeMcBoot-Installer --json assets -q '.assets[]|.name+" "+(.size|tostring)' | tee assets.txt
+          gh release download latest -R israpps/FreeMcBoot-Installer -D dl || true
+          ls -la dl
+          sudo apt-get install -y p7zip-full >/dev/null
+          mkdir -p x
+          for f in dl/*; do 7z x -y -ox/"$(basename "$f")" "$f" >/dev/null || true; done
+          find x -maxdepth 4 | head -200 > tree.txt
+          cd $GITHUB_WORKSPACE
+          mkdir -p tools/fmcb && cp /tmp/f/assets.txt /tmp/f/tree.txt tools/fmcb/
+          git config user.name "Claude"; git config user.email "noreply@anthropic.com"
+          git add tools/fmcb && git commit -m "FMCB: lista do instalador" && git pull --rebase && git push || true
