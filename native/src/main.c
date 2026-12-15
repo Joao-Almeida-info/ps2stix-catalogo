@@ -35,7 +35,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "1.3"
+#define VERSION "1.4"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 
@@ -111,7 +111,7 @@ static void cfg_save(void) {
 static GSGLOBAL *gs;
 static int hd;                 // 1 = 1080i (hires)
 static float CW, CH, SX, SY;   // tamanho da tela "logica" e escala para pixels
-static GSTEXTURE tex_s, tex_l, tex_ico, tex_hg, tex_vg;   // hg/vg: degrades suaves (sem faixas, sem linhas)
+static GSTEXTURE tex_s, tex_l, tex_ico, tex_hg, tex_vg, tex_sh;   // hg/vg: degrades suaves (sem faixas, sem linhas)
 #define RGBA(r, g, b, a) GS_SETREG_RGBAQ((r) >> 1, (g) >> 1, (b) >> 1, (a), 0x00)   // tudo e desenhado com textura: 128 = cor cheia
 
 static void alpha_tex32(GSTEXTURE *t, const unsigned char *alpha, int w, int h, int linear) {
@@ -169,6 +169,12 @@ static void video_init(void) {
         for (int y = 0; y < 8; y++) for (int x = 0; x < 64; x++) h[y * 64 + x] = (unsigned char)(255 - x * 255 / 63);
         for (int y = 0; y < 64; y++) for (int x = 0; x < 8; x++) v[y * 8 + x] = (unsigned char)(y * 255 / 63);
         alpha_tex32(&tex_hg, h, 64, 8, 1);
+        static unsigned char sh[128 * 128];   // reflexo: faixa diagonal (x+y = 128) bem suave
+        for (int y = 0; y < 128; y++) for (int x = 0; x < 128; x++) {
+            float d = (x + y - 128) / 12.0f; float a = expf(-d * d) * 190 + expf(-d * d / 9) * 45;
+            sh[y * 128 + x] = a > 255 ? 255 : (int)a;
+        }
+        alpha_tex32(&tex_sh, sh, 128, 128, 1);
         alpha_tex32(&tex_vg, v, 8, 64, 1);
     }
 }
@@ -766,21 +772,12 @@ static void glow_ring(float x, float y, float s, float r) {
 
 // reflexo do PS5: uma faixa de luz diagonal que passa pela capa (do canto de cima/esquerda para baixo/direita)
 static void sheen(float x, float y, float s, float r) {
-    unsigned per = 200, f = anim_t % per;          // passa a cada ~3 s, leva ~0,7 s
-    if (f > 42) return;
-    float t = -s * 0.6f + (f / 42.0f) * s * 2.6f;   // posicao da faixa (soma x+y relativa)
-    const float W[2] = {s * 0.38f, s * 0.14f}; const int A[2] = {0x14, 0x26};
-    for (int b = 0; b < 2; b++) {
-        float w = W[b];
-        for (float dy = 0; dy < s; dy += 2) {
-            float in = 0;                                   // canto arredondado
-            if (dy < r) in = r - sqrtf(r * r - (r - dy) * (r - dy));
-            else if (dy > s - r) in = r - sqrtf(r * r - (dy - (s - r)) * (dy - (s - r)));
-            float a0 = t - w - dy, a1 = t - dy;            // trecho da linha dentro da faixa
-            if (a0 < in) a0 = in; if (a1 > s - in) a1 = s - in;
-            if (a1 > a0) rect(x + a0, y + dy, a1 - a0, 2, RGBA(255, 255, 255, A[b]));
-        }
-    }
+    // reflexo do PS5: uma faixa de luz suave atravessa a capa na diagonal, recortada nos cantos redondos
+    unsigned per = 240, f = anim_t % per;
+    if (f > 50) return;
+    float k = f / 50.0f; k = k * k * (3 - 2 * k);    // comeca e termina devagar
+    float o = 64 - k * 64;                            // janela de 64 dentro da textura de 128: a faixa anda de cima/esq para baixo/dir
+    tex_rrect(&tex_sh, x, y, s, s, r, o, o, 64, 64, RGBA(255, 255, 255, 0x58));
 }
 static const char *OPT[] = {"Jogar", "", "Abrir no OPL", "Recarregar jogos e capas", "Fechar"};
 #define NOPT 5
@@ -1163,6 +1160,20 @@ static void input(u32 p) {
     }
 }
 
+static int rm_rf(const char *path, int depth) {
+    if (fileXioRemove(path) >= 0) return 1;
+    if (depth > 6) return 0;
+    char d[220]; snprintf(d, sizeof d, "%s%s", path, path[strlen(path) - 1] == '/' ? "" : "/");
+    int fd = fileXioDopen(d); if (fd < 0) return 0;
+    char (*names)[160] = malloc(64 * 160); int n = 0; iox_dirent_t e;
+    if (!names) { fileXioDclose(fd); return 0; }
+    while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+    fileXioDclose(fd);
+    int c = 0; for (int i = 0; i < n; i++) c += rm_rf(names[i], depth + 1);
+    free(names);
+    fileXioRmdir(d); fileXioRmdir(path);
+    return c + 1;
+}
 // "ls <pasta>": nomes e tamanhos; "ver <arquivo>": ate 3 KB do texto
 static void fs_run(void) {
     char path[200]; const char *sp = strchr(fs_req, ' '); snprintf(path, sizeof path, "%s", sp ? sp + 1 : "");
@@ -1174,6 +1185,12 @@ static void fs_run(void) {
             while (fileXioDread(fd, &e) > 0 && n < (int)sizeof fs_out - 300)
                 n += snprintf(fs_out + n, sizeof fs_out - n, "%s%s %u | ", e.name, (e.stat.mode & FIO_S_IFDIR) ? "/" : "", e.stat.size);
             fileXioDclose(fd); }
+    } else if (!strncasecmp(fs_req, "apagar", 6)) {   // faxina aprovada pelo dono: apaga arquivo ou pasta (com tudo dentro)
+        // nunca mexe no desbloqueio, nos saves de jogo, nem no proprio app/jogos
+        const char *deny[] = {"SYS-CONF", "EXEC-SYSTEM", "BOOT/BOOT.ELF", "APPS/PS2Console/ps2console.elf", "/DVD", "/CD", "neutrino", "/BA", "/BE", "/BI"};
+        int bad = strlen(path) < 8; for (int i = 0; i < 10 && !bad; i++) if (strstr(path, deny[i])) bad = 1;
+        if (bad) snprintf(fs_out, sizeof fs_out, "recusado (protegido): %s", path);
+        else { int r = rm_rf(path, 0); snprintf(fs_out, sizeof fs_out, "apagado (%d): %s", r, path); }
     } else if (!strncasecmp(fs_req, "str", 3)) {   // "str <arquivo> [byte N]": textos legiveis de um binario
         int off = 0; char *sp2 = strrchr(path, ' '); if (sp2 && isdigit((unsigned char)sp2[1])) { off = atoi(sp2 + 1); *sp2 = 0; }
         int fd = fileXioOpen(path, 1);

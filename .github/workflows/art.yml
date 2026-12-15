@@ -1,0 +1,18 @@
+name: Capas e prints (libretro)
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  art:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baixar e preparar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pip install pillow >/dev/null
+          python3 tools/art.py
+          python3 tools/b64.py
+          git config user.name "Claude"; git config user.email "noreply@anthropic.com"
+          git add -A console/art bin64 && git commit -m "Capas HD e prints para o PS2" && git pull --rebase && git push
