@@ -170,13 +170,16 @@ static void present(void) {
 }
 
 // desenho em coordenadas logicas (CW x CH)
+static float DX;   // deslocamento horizontal do conteudo (animacao de troca de aba)
 static void tex_part(GSTEXTURE *t, float x, float y, float w, float h, float u, float v, float uw, float vh, u64 c) {
+    x += DX;
     gsKit_TexManager_bind(gs, t);
     gsKit_prim_sprite_texture(gs, t, x * SX, y * SY, u, v, (x + w) * SX, (y + h) * SY, u + uw, v + vh, 2, c);
 }
 // imagem recortada com cantos arredondados de verdade: um leque de triangulos (sem pontas saindo)
 static void tex_rrect(GSTEXTURE *t, float x, float y, float w, float h, float r, float u0, float v0, float uw, float vh, u64 c) {
     float px[32], py[32]; int n = 0;
+    x += DX;
     const float cx[4] = {x + w - r, x + r, x + r, x + w - r}, cy[4] = {y + r, y + r, y + h - r, y + h - r};
     for (int k = 0; k < 4; k++) for (int j = 0; j <= 6; j++) {
         float a = (k * 90 + j * 15) * 0.0174533f;
@@ -233,7 +236,7 @@ static void text(float x, float y, const char *s, int big, u64 col) {
     GSTEXTURE *t = big ? &tex_l : &tex_s;
     gsKit_TexManager_bind(gs, t);
     float kx = SX * TS / FB(), ky = SY * TS / FB();
-    float px = (int)(x * SX), py = (int)(y * SY);
+    float px = (int)((x + DX) * SX), py = (int)(y * SY);
     for (; *s; s++) {
         int c = (unsigned char)*s; if (c < 32 || c > 126) c = '?';
         const short *q = g[c - 32];
@@ -576,7 +579,7 @@ static const char *TABS[] = {"Jogos", "Apps", "Ajustes"};
 #define NTABS 3
 static int tab, sel_g, sel_a, sel_s;
 static float cam, grow;
-static int focus, fbtn, opt_open, opt_sel, tab_fade;   // foco: 0 = fileira de jogos, 1 = botoes (Jogar / ...); menu de opcoes
+static int focus, fbtn, opt_open, opt_sel, tab_fade, tab_dir;   // foco: 0 = fileira de jogos, 1 = botoes (Jogar / ...); menu de opcoes
 static char msg[96]; static int msg_t;
 static void toast(const char *s) { strncpy(msg, s, 95); msg[95] = 0; msg_t = 150; }
 
@@ -602,12 +605,18 @@ static void background(void) {
 }
 
 static void topbar(void) {
-    float x = 48;
+    float x = 48, tx = 48, tw = 40;
     for (int i = 0; i < NTABS; i++) {
         u64 c = i == tab ? RGBA(255, 255, 255, 0x80) : RGBA(154, 166, 200, 0x80);
         text(x, 20, TABS[i], 0, c);
-        if (i == tab) pill(x, 22 + line_h(0), text_w(TABS[i], 0), 3, RGBA(255, 255, 255, 0x80));
+        if (i == tab) { tx = x; tw = text_w(TABS[i], 0); }
         x += text_w(TABS[i], 0) + 30;
+    }
+    {   // tracinho embaixo da aba desliza ate a aba nova
+        static float ux = -1, uw;
+        if (ux < 0) { ux = tx; uw = tw; }
+        ux += (tx - ux) * 0.3f; uw += (tw - uw) * 0.3f;
+        pill(ux, 22 + line_h(0), uw, 3, RGBA(255, 255, 255, 0x80));
     }
     if (clock_min >= 0) {
         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
@@ -722,8 +731,11 @@ static void hints_(int kind) {
 }
 
 static void frame(void) {
+    DX = 0;
     background();
     topbar();
+    // troca de aba: o conteudo entra deslizando do lado da aba nova (com freada) e aparece por fade
+    if (tab_fade > 0) { float k = tab_fade / 14.0f; DX = tab_dir * 60 * k * k; }
     if (tab == 0) { draw_games(); hints(0); }
     else if (tab == 1) {
         if (!napps) text(48, 150, "Nenhum app em APPS/", 1, RGBA(255, 255, 255, 0x80));
@@ -742,7 +754,8 @@ static void frame(void) {
         pill(CW / 2 - w / 2, CH - 92, w, 38, RGBA(50, 50, 58, 0x80));
         text_c(CW / 2, CH - 92 + 19 - line_h(0) / 2, msg, 0, RGBA(255, 255, 255, 0x80));
     }
-    if (tab_fade > 0) { rect(0, 52, CW, CH - 52, RGBA(14, 14, 18, tab_fade * 10)); tab_fade--; }   // troca de aba suave
+    if (tab_fade > 0) { DX = 0; rect(0, 52, CW, CH - 52, RGBA(14, 14, 18, tab_fade * 8)); tab_fade--; }   // troca de aba suave
+    DX = 0;
     overlays();
 }
 
@@ -812,8 +825,8 @@ static void set_video(int v) {
 }
 
 static void input(u32 p) {
-    if (p & PAD_R1) { tab = (tab + 1) % NTABS; opt_open = 0; tab_fade = 12; return; }
-    if (p & PAD_L1) { tab = (tab + NTABS - 1) % NTABS; opt_open = 0; tab_fade = 12; return; }
+    if (p & PAD_R1) { tab = (tab + 1) % NTABS; opt_open = 0; tab_fade = 14; tab_dir = 1; return; }
+    if (p & PAD_L1) { tab = (tab + NTABS - 1) % NTABS; opt_open = 0; tab_fade = 14; tab_dir = -1; return; }
     if (tab == 0 && ngames && opt_open) {
         if (p & PAD_DOWN) opt_sel = (opt_sel + 1) % NOPT;
         if (p & PAD_UP) opt_sel = (opt_sel + NOPT - 1) % NOPT;
