@@ -317,6 +317,22 @@ static void ctl_poll(void) {
                 snprintf(fs_req, sizeof fs_req, "%s", m); fs_req_seq++;
             } else if (!strcmp(low, "desligar")) {
                 post_log("desligando pelo controle remoto", NULL); off_req = 1;
+            } else if (!strncmp(low, "baixar musica ", 14)) {
+                char id[16] = "", url[220] = ""; sscanf(m + 14, "%15s %219s", id, url);
+                char *h = strstr(url, "://"); h = h ? h + 3 : url; char *sl = strchr(h, '/');
+                if (id[0] && sl) {
+                    char host[96]; int hl = sl - h; if (hl > 95) hl = 95; memcpy(host, h, hl); host[hl] = 0;
+                    char *o; int ol; int code = http(host, sl, NULL, 0, &o, &ol, 4 * 1024 * 1024, NULL);
+                    if (code == 200 && o && ol > 10000) {
+                        for (int k = 0; id[k]; k++) id[k] = toupper((unsigned char)id[k]);
+                        snprintf(pk_dest, sizeof pk_dest, APPDIR "musica/%s.pcm", id);
+                        pk_buf = o; pk_len = ol; pk_state = 1;
+                        for (int w = 0; w < 600 && pk_state == 1; w++) usleep(50 * 1000);
+                        char d[96]; snprintf(d, sizeof d, "{\"id\":\"%s\",\"bytes\":%d,\"gravou\":%d}", id, ol, pk_state == 2);
+                        post_log("musica baixada", d);
+                    } else { char d[64]; snprintf(d, sizeof d, "{\"http\":%d,\"bytes\":%d}", code, ol); post_log("musica falhou", d); }
+                    if (o) free(o); pk_buf = NULL;
+                }
             } else if (!strcmp(low, "baixar capas")) {
                 install_pkg("art", APPDIR);
             } else if (!strcmp(low, "baixar fmcb")) {

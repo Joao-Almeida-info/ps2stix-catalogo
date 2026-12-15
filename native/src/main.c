@@ -18,6 +18,7 @@
 #include <elf-loader.h>
 #include <osd_config.h>
 #include <libpwroff.h>
+#include <audsrv.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,13 +36,13 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "1.8"
+#define VERSION "1.9"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 
 // ---------------------------------------------------------------- modulos do IOP
 #define IRX(n) extern unsigned char n##_irx[]; extern unsigned int size_##n##_irx;
-IRX(iomanX) IRX(fileXio) IRX(usbd) IRX(bdm) IRX(bdmfs_fatfs) IRX(usbmass_bd) IRX(poweroff)
+IRX(iomanX) IRX(fileXio) IRX(usbd) IRX(bdm) IRX(bdmfs_fatfs) IRX(usbmass_bd) IRX(poweroff) IRX(audsrv)
 
 static void load_irx(unsigned char *buf, unsigned int size) { int ret = 0; SifExecModuleBuffer(buf, size, 0, NULL, &ret); }
 
@@ -59,10 +60,12 @@ static void iop_init(void) {
     fileXioInit();
     load_irx(poweroff_irx, size_poweroff_irx);
     poweroffInit();
+    load_irx(audsrv_irx, size_audsrv_irx);
     SifLoadModule("rom0:SIO2MAN", 0, NULL);
     SifLoadModule("rom0:PADMAN", 0, NULL);
     SifLoadModule("rom0:MCMAN", 0, NULL);
     SifLoadModule("rom0:MCSERV", 0, NULL);
+    SifLoadModule("rom0:LIBSD", 0, NULL);
 #ifndef DEMO
     load_irx(usbd_irx, size_usbd_irx);
     load_irx(bdm_irx, size_bdm_irx);
@@ -515,6 +518,37 @@ static void make_blur(void) {
 }
 // capa anterior: fica no fundo ate a nova aparecer por cima
 static GSTEXTURE snaps[2]; static int nsnaps; static unsigned snap_t;
+// ---- musica de cada jogo (como o PS5): musica/<ID>.pcm (22050 Hz, 16 bits, estereo), entra e sai com fade
+static int mus_fd = -1, mus_for = -1, mus_ok, mus_off = -1; static float mus_gain;
+static void music_stop(void) { if (mus_fd >= 0) { fileXioClose(mus_fd); mus_fd = -1; } if (mus_ok) audsrv_stop_audio(); }
+static void music_tick(int want) {   // want = jogo que deveria tocar (-1 = nenhum)
+#ifndef DEMO
+    if (mus_off < 0) mus_off = file_exists(APPDIR "musica_off.txt");
+    if (mus_off) want = -1;
+    if (!mus_ok) { if (audsrv_init() != 0) { mus_ok = -1; return; } struct audsrv_fmt_t f = {22050, 16, 2}; audsrv_set_format(&f); audsrv_set_volume(MAX_VOLUME); mus_ok = 1; }
+    if (mus_ok < 0) return;
+    if (want != mus_for) {
+        mus_gain -= 0.06f;                                   // apaga a anterior
+        if (mus_gain <= 0 || mus_fd < 0) {
+            mus_gain = 0; if (mus_fd >= 0) { fileXioClose(mus_fd); mus_fd = -1; }
+            mus_for = want;
+            if (want >= 0 && games[want].id[0]) { char p[128]; snprintf(p, sizeof p, APPDIR "musica/%s.pcm", games[want].id); mus_fd = fileXioOpen(p, 1); }
+        }
+    } else if (mus_fd >= 0 && mus_gain < 1) { mus_gain += 0.02f; if (mus_gain > 1) mus_gain = 1; }
+    if (mus_fd < 0) return;
+    static short buf[2048];
+    int room = audsrv_available();
+    while (room >= (int)sizeof buf) {
+        int r = fileXioRead(mus_fd, buf, sizeof buf);
+        if (r <= 0) { fileXioLseek(mus_fd, 0, 0); break; }   // volta ao comeco (o trecho ja tem fade)
+        int g = (int)(mus_gain * 256);
+        for (int i = 0; i < r / 2; i++) buf[i] = (short)((buf[i] * g) >> 8);
+        audsrv_play_audio((char *)buf, r); room -= r;
+    }
+#else
+    (void)want;
+#endif
+}
 static void snaps_load(int i) {
     for (int k = 0; k < 2; k++) img_free(&snaps[k]);
     nsnaps = 0; snap_t = 0;
@@ -599,7 +633,9 @@ static void busy(const char *s) {
     text(60, CH / 2 - 20, s, 1, RGBA(255, 255, 255, 0x80));
     present();
 }
+static void music_stop(void);
 static void launch(const char *path, int argc, char **argv) {
+    music_stop();
     busy("Abrindo...");
     net_quiet();
     LoadELFFromFileWithPartitionNoReset(path, NULL, argc, argv);
@@ -956,8 +992,8 @@ static void draw_list(const char **labels, int n, int sel) {
     }
 }
 
-static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil"};
-#define NSET 10
+static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", ""};
+#define NSET 11
 static int pin_mode; static char pin_buf[8]; static int pin_n;
 static int info_open, offl = -1;
 static int cc_open, cc_sel; static float cc_k;   // central de controle
@@ -996,7 +1032,8 @@ static void frame(void) {
         char v[64]; snprintf(v, sizeof v, "Imagem: %s", hd ? "1080i (como o OPL)" : "480i");
         if (offl < 0) offl = file_exists(APPDIR "offline.txt");
         char nt[64]; snprintf(nt, sizeof nt, "Internet ao ligar: %s", offl ? "desligada" : "ligada");
-        const char *l[NSET]; for (int i = 0; i < NSET; i++) l[i] = SET[i]; l[0] = v; l[2] = nt;
+        char mu[48]; snprintf(mu, sizeof mu, "Musica dos jogos: %s", mus_off > 0 ? "desligada" : "ligada");
+        const char *l[NSET]; for (int i = 0; i < NSET; i++) l[i] = SET[i]; l[0] = v; l[2] = nt; l[10] = mu;
         draw_list(l, NSET, sel_s);
         text_r(CW - 48, CH - 26 - line_h(0) / 2, "PS2 Console " VERSION, 0, RGBA(120, 132, 170, 0x80));
         if (pin_mode) {
@@ -1250,6 +1287,7 @@ static void input(u32 p) {
             if (sel_s == 7) { busy("Saindo..."); net_quiet(); SifExitRpc(); LoadExecPS2("rom0:OSDSYS", 0, NULL); }
             if (sel_s == 8) { busy("Desligando..."); net_quiet(); poweroffShutdown(); }
             if (sel_s == 9) { pin_mode = 1; pin_n = 0; pin_buf[0] = 0; return; }
+            if (sel_s == 10) { if (mus_off > 0) { fileXioRemove(APPDIR "musica_off.txt"); mus_off = 0; } else { write_file(APPDIR "musica_off.txt", "1\n", 0); mus_off = 1; } }
         }
     }
 }
@@ -1504,6 +1542,7 @@ int main(void) {
         if (tab == 0 && ngames && cover_for != sel_g && hold == 0 && grow > 0.9f) cover_load(sel_g);
         else if (hold == 0 && t > 30 && (t & 1)) thumbs_tick();
         if (++clock_frame % 120 == 0) clock_read();
+        music_tick(tab == 0 && ngames && cover_for == sel_g && !cc_open ? sel_g : -1);
         if (upd_state == 2) install_update();
         if (off_req && upd_state != 1) { busy("Desligando..."); net_quiet(); poweroffShutdown(); }
         if (pk_state == 1) pk_write();

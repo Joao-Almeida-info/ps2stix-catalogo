@@ -12,14 +12,14 @@ endif
 EE_OBJS = src/main.o irx.o
 EE_INCS += -I$(GSKIT)/include -I$(PS2SDK)/ports/include -Isrc
 EE_LDFLAGS += -L$(GSKIT)/lib -L$(PS2SDK)/ports/lib -s
-EE_LIBS = -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lpatches -lelf-loader -lnetman -lps2ip -lpoweroff -lm -lc
+EE_LIBS = -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lpatches -lelf-loader -lnetman -lps2ip -lpoweroff -laudsrv -lm -lc
 EE_CFLAGS += -O2 -Wall
 
 all: $(EE_BIN)
 
 irx.o: irx.c
 
-IRXS = iomanX fileXio usbd bdm bdmfs_fatfs usbmass_bd ps2dev9 netman smap poweroff
+IRXS = iomanX fileXio usbd bdm bdmfs_fatfs usbmass_bd ps2dev9 netman smap poweroff audsrv
 
 irx.c:
 	rm -f irx.c
