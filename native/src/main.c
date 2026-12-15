@@ -37,6 +37,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 
 #define VERSION "1.3"
 #define APPDIR "mass0:/APPS/PS2Console/"
+#define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 
 // ---------------------------------------------------------------- modulos do IOP
 #define IRX(n) extern unsigned char n##_irx[]; extern unsigned int size_##n##_irx;
@@ -765,7 +766,6 @@ static void glow_ring(float x, float y, float s, float r) {
 
 static const char *OPT[] = {"Jogar", "", "Abrir no OPL", "Recarregar jogos e capas", "Fechar"};
 #define NOPT 5
-#define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 static void overlays(void);
 static void control_center(void);
 static void draw_media(void);
