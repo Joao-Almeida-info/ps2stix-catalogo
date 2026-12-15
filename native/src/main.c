@@ -410,6 +410,7 @@ static void clock_read(void) {
     sceCdCLOCK c;
     if (!sceCdReadClock(&c)) return;
     int h = bcd(c.hour), m = bcd(c.minute);
+    { static int logged; if (!logged) { char lm[64]; snprintf(lm, sizeof lm, "relogio do PS2 %02d:%02d dia %d", h, m, bcd(c.day)); nlog(lm); logged = 1; } }
     int t = h * 60 + m - 9 * 60;            // o relogio do PS2 fica no horario do Japao: vira UTC
     char b[32]; int off;
     if (read_file(APPDIR "clock_offset.txt", b, sizeof b) > 0 && sscanf(b, "%d", &off) == 1) t += off - 180;   // corrigido pela internet, horario de Brasilia
