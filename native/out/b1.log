@@ -61,21 +61,7 @@ src/main.c:441:9: warning: this 'if' clause does not guard... [-Wmisleading-inde
 src/main.c:441:35: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
   441 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
       |                                   ^~
-src/main.c: In function 'frame':
-src/main.c:898:9: error: implicit declaration of function 'draw_media' [-Wimplicit-function-declaration]
-  898 |         draw_media();
-      |         ^~~~~~~~~~
 src/main.c: At top level:
-src/main.c:1001:13: warning: conflicting types for 'draw_media'; have 'void(void)'
- 1001 | static void draw_media(void) {
-      |             ^~~~~~~~~~
-src/main.c:1001:13: error: static declaration of 'draw_media' follows non-static declaration
-src/main.c:898:9: note: previous implicit declaration of 'draw_media' with type 'void(void)'
-  898 |         draw_media();
-      |         ^~~~~~~~~~
-src/main.c:1001:13: warning: 'draw_media' defined but not used [-Wunused-function]
- 1001 | static void draw_media(void) {
-      |             ^~~~~~~~~~
 src/main.c:615:13: warning: 'fix_ule' defined but not used [-Wunused-function]
   615 | static void fix_ule(void) {
       |             ^~~~~~~
