@@ -3,7 +3,7 @@ Setting $HOME to /home/runner/work/ps2stix-catalogo/ps2stix-catalogo/RetroArch-L
 [WARN] [Config]: GameMode unsupported - disabling..
 [INFO] RetroArch 1.19.1 (Git 427e3fa)
 [INFO] === Build =======================================
-[INFO] CPU Model Name: AMD EPYC 7763 64-Core Processor                
+[INFO] CPU Model Name: INTEL(R) XEON(R) PLATINUM 8573C
 [INFO] Capabilities: MMX MMXEXT SSE SSE2 SSE3 SSSE3 SSE4 SSE42 AES AVX 
 [INFO] Version: 1.19.1
 [INFO] Git: 427e3fa
@@ -75,20 +75,6 @@ ALSA lib seq_hw.c:466:(snd_seq_hw_open) open /dev/snd/seq failed: No such file o
 [ERROR] failed_to_start_audio_driver
 [INFO] [Playlist]: Written to playlist file: "/home/runner/work/ps2stix-catalogo/ps2stix-catalogo/content_history.lpl".
 InitializeImpl
-[WARN] [GLX]: glXSwapInterval(1) failed.
-[WARN] [GLX]: glXSwapInterval(1) failed.
-[WARN] [GLX]: glXSwapInterval(1) failed.
-[WARN] [GLX]: glXSwapInterval(1) failed.
-[WARN] [GLX]: glXSwapInterval(1) failed.
-[WARN] [GLX]: glXSwapInterval(1) failed.
-[WARN] [GLX]: glXSwapInterval(1) failed.
-[WARN] [GLX]: glXSwapInterval(1) failed.
-[WARN] [GLX]: glXSwapInterval(1) failed.
-[WARN] [GLX]: glXSwapInterval(1) failed.
-[WARN] [GLX]: glXSwapInterval(1) failed.
-[WARN] [GLX]: glXSwapInterval(1) failed.
-[WARN] [GLX]: glXSwapInterval(1) failed.
-[WARN] [GLX]: glXSwapInterval(1) failed.
 [WARN] [GLX]: glXSwapInterval(1) failed.
 [WARN] [GLX]: glXSwapInterval(1) failed.
 [WARN] [GLX]: glXSwapInterval(1) failed.
