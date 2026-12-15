@@ -1,0 +1,334 @@
+// Internet do PS2 Console nativo (incluido no main.c)
+// - liga a rede em segundo plano: o menu abre na hora; sem cabo/roteador em ~20 s desiste calado
+// - manda os registros guardados (pending_logs.txt) para o ntfy
+// - procura atualizacao do nativo (comando no ntfy -> native/out do commit) e baixa para a memoria
+// - controle remoto: le ntfy.sh/ps2console-ctl-jp-9q4r7t ("msg <texto>", "status", "atualizar", "jogar <nome>")
+// A thread da rede NUNCA mexe em arquivo (fileXio nao aguenta duas threads): quem grava e a thread principal.
+#ifndef DEMO
+#include <netman.h>
+#include <ps2ip.h>
+#include <netdb.h>
+
+#define NET_REPO "Joao-Almeida-info/ps2stix-catalogo"
+#define NTFY_HOST "ntfy.sh"
+#define LOG_PATH "/ps2console-jp-7f3k9q2m"
+#define CMD_PATH "/ps2console-cmd-jp-4h8w2x/raw?poll=1&since=12h"
+#define CTL_TOPIC "/ps2console-ctl-jp-9q4r7t/json?poll=1&since="
+
+IRX(ps2dev9) IRX(netman) IRX(smap)
+
+static volatile int net_state;            // 0 desligada, 1 conectando, 2 ok, 3 sem rede
+static char net_ip[20];
+static volatile int net_busy;              // 1 enquanto a thread usa a rede
+static volatile int upd_state;             // 0 nada, 1 baixando, 2 baixado (na memoria), 3 falhou
+static volatile int upd_prog, upd_total;
+static char upd_ver[16];
+static char *upd_buf; static int upd_len;
+static char rmsg[240]; static volatile int rmsg_seq;      // mensagem remota para a tela
+static char ctl_play[96]; static volatile int ctl_play_seq; // "jogar <nome>" para a thread principal
+static char *logs_buf; static int logs_len; static volatile int logs_sent;
+static char st_line[200];                  // resumo do estado para o comando "status"
+
+// ---------------------------------------------------------------- HTTP simples (HTTP/1.0, sem TLS)
+static int tcp_open(const char *host) {
+    struct hostent *he = gethostbyname(host);
+    if (!he || !he->h_addr_list || !he->h_addr_list[0]) return -1;
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    if (s < 0) return -1;
+    struct sockaddr_in a; memset(&a, 0, sizeof a);
+    a.sin_family = AF_INET; a.sin_port = (in_port_t)(((80 & 0xff) << 8) | (80 >> 8));
+    memcpy(&a.sin_addr, he->h_addr_list[0], 4);
+    if (connect(s, (struct sockaddr *)&a, sizeof a) < 0) { close(s); return -1; }
+    return s;
+}
+static int send_all(int s, const char *b, int n) {
+    while (n > 0) { int r = send(s, b, n, 0); if (r <= 0) return -1; b += r; n -= r; }
+    return 0;
+}
+// faz o pedido e devolve o corpo (malloc) em *out. Retorna o codigo HTTP ou -1.
+// max = tamanho maximo aceito; prog (opcional) recebe os bytes ja lidos do corpo.
+static int http(const char *host, const char *path, const char *body, int blen, char **out, int *olen, int max, volatile int *prog) {
+    *out = NULL; *olen = 0;
+    int s = tcp_open(host);
+    if (s < 0) return -1;
+    char req[640]; int n;
+    if (body) n = snprintf(req, sizeof req, "POST %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: ps2console/" VERSION "\r\nConnection: close\r\nContent-Type: text/plain\r\nContent-Length: %d\r\n\r\n", path, host, blen);
+    else n = snprintf(req, sizeof req, "GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: ps2console/" VERSION "\r\nConnection: close\r\n\r\n", path, host);
+    if (n <= 0 || n >= (int)sizeof req) { close(s); return -1; }
+    if (send_all(s, req, n) < 0 || (body && send_all(s, body, blen) < 0)) { close(s); return -1; }
+    int cap = 16 * 1024, len = 0;
+    char *b = malloc(cap + 1);
+    if (!b) { close(s); return -1; }
+    int hdr_end = -1;
+    for (;;) {
+        if (len == cap) {
+            if (cap >= max + 8192) break;
+            int nc = cap * 2; if (nc > max + 8192) nc = max + 8192;
+            char *nb = realloc(b, nc + 1); if (!nb) break;
+            b = nb; cap = nc;
+        }
+        int r = recv(s, b + len, cap - len, 0);
+        if (r <= 0) break;
+        len += r;
+        if (hdr_end < 0) { b[len] = 0; char *e = strstr(b, "\r\n\r\n"); if (e) hdr_end = e - b + 4; }
+        if (prog && hdr_end >= 0) *prog = len - hdr_end;
+    }
+    close(s);
+    b[len] = 0;
+    if (hdr_end < 0) { free(b); return -1; }
+    int code = 0; sscanf(b, "HTTP/%*s %d", &code);
+    // cabecalhos em minusculas para procurar
+    char h[2048]; int hl = hdr_end < (int)sizeof h - 1 ? hdr_end : (int)sizeof h - 1;
+    for (int i = 0; i < hl; i++) h[i] = tolower((unsigned char)b[i]);
+    h[hl] = 0;
+    if ((code == 301 || code == 302 || code == 307) && !body) {
+        static int depth;
+        char *l = strstr(h, "\r\nlocation: http://");
+        char loc[400] = "";
+        if (l) sscanf(b + (l - h) + 19, "%399[^\r\n]", loc);   // do texto original (caminho com maiusculas)
+        free(b);
+        char *sl = strchr(loc, '/');
+        if (!l || !sl || depth > 1) return code;
+        char host2[128]; int hl2 = sl - loc; if (hl2 > 127) hl2 = 127; memcpy(host2, loc, hl2); host2[hl2] = 0;
+        char path2[300]; snprintf(path2, sizeof path2, "%s", sl);
+        depth++; int c2 = http(host2, path2, NULL, 0, out, olen, max, prog); depth--;
+        return c2;
+    }
+    int body_len = len - hdr_end;
+    memmove(b, b + hdr_end, body_len); b[body_len] = 0;
+    if (strstr(h, "transfer-encoding: chunked")) {   // junta os pedacos
+        int w = 0, r = 0;
+        while (r < body_len) {
+            unsigned sz = 0; if (sscanf(b + r, "%x", &sz) != 1) break;
+            char *e = strstr(b + r, "\r\n"); if (!e) break;
+            r = e - b + 2;
+            if (sz == 0 || r + (int)sz > body_len) break;
+            memmove(b + w, b + r, sz); w += sz; r += sz + 2;
+        }
+        body_len = w; b[w] = 0;
+    }
+    *out = b; *olen = body_len;
+    return code;
+}
+
+// ---------------------------------------------------------------- texto
+static void json_esc(char *dst, int max, const char *src) {
+    int n = 0;
+    for (; *src && n < max - 7; src++) {
+        unsigned char c = *src;
+        if (c == '"' || c == '\\') { dst[n++] = '\\'; dst[n++] = c; }
+        else if (c < 32) dst[n++] = ' ';
+        else dst[n++] = c;
+    }
+    dst[n] = 0;
+}
+// letras acentuadas (UTF-8) viram sem acento: a fonte do console so tem ASCII
+static char fold(unsigned cp) {
+    if (cp >= 0xC0 && cp <= 0xC5) return 'A'; if (cp == 0xC7) return 'C'; if (cp >= 0xC8 && cp <= 0xCB) return 'E';
+    if (cp >= 0xCC && cp <= 0xCF) return 'I'; if (cp >= 0xD2 && cp <= 0xD6) return 'O'; if (cp >= 0xD9 && cp <= 0xDC) return 'U';
+    if (cp >= 0xE0 && cp <= 0xE5) return 'a'; if (cp == 0xE7) return 'c'; if (cp >= 0xE8 && cp <= 0xEB) return 'e';
+    if (cp >= 0xEC && cp <= 0xEF) return 'i'; if (cp >= 0xF2 && cp <= 0xF6) return 'o'; if (cp >= 0xF9 && cp <= 0xFC) return 'u';
+    if (cp == 0xF1) return 'n'; if (cp == 0xD1) return 'N';
+    return cp < 128 ? (char)cp : 0;
+}
+// le um texto JSON (depois da aspa de abertura) e devolve em ASCII
+static const char *json_str(const char *p, char *dst, int max) {
+    int n = 0;
+    while (*p && *p != '"') {
+        unsigned cp;
+        if (*p == '\\') {
+            p++;
+            if (*p == 'u') { cp = 0; sscanf(p + 1, "%4x", &cp); p += 5; }
+            else { cp = *p == 'n' ? ' ' : (unsigned char)*p; p++; }
+        } else if (((unsigned char)*p & 0xE0) == 0xC0 && p[1]) { cp = (((unsigned char)p[0] & 0x1F) << 6) | ((unsigned char)p[1] & 0x3F); p += 2; }
+        else if (((unsigned char)*p & 0xF0) == 0xE0 && p[1] && p[2]) { cp = 0x2026; p += 3; }       // emoji/simbolo: ignora
+        else if (((unsigned char)*p & 0xF8) == 0xF0 && p[1] && p[2] && p[3]) { cp = 0x2026; p += 4; }
+        else { cp = (unsigned char)*p; p++; }
+        char c = fold(cp);
+        if (c && n < max - 1) dst[n++] = c;
+    }
+    dst[n] = 0;
+    return *p == '"' ? p + 1 : p;
+}
+static int json_field(const char *line, const char *key, char *dst, int max) {
+    char k[32]; snprintf(k, sizeof k, "\"%s\":\"", key);
+    const char *p = strstr(line, k); if (!p) { dst[0] = 0; return 0; }
+    json_str(p + strlen(k), dst, max); return 1;
+}
+
+static int post_log(const char *msg, const char *data_json) {
+    int code = -1;
+    char *b = malloc(4200); if (!b) return -1;
+    char m[200]; json_esc(m, sizeof m, msg);
+    int n = snprintf(b, 4200, "{\"device\":\"ps2-slim\",\"version\":\"nativo " VERSION "\",\"boot\":\"nativo\",\"level\":\"info\",\"message\":\"%s\",\"data\":%s}", m, data_json ? data_json : "null");
+    char *o; int ol;
+    if (n > 0 && n < 4200) { code = http(NTFY_HOST, LOG_PATH, b, n, &o, &ol, 4096, NULL); if (o) free(o); }
+    free(b);
+    return code;
+}
+
+// ---------------------------------------------------------------- atualizacao
+static void check_update(void) {
+    char *o; int ol;
+    if (http(NTFY_HOST, CMD_PATH, NULL, 0, &o, &ol, 64 * 1024, NULL) != 200 || !o) { if (o) free(o); return; }
+    // ultimo comando "v<versao>-<commit de 40>-boot..."
+    char commit[41] = ""; const char *p = o;
+    while ((p = strchr(p, 'v'))) {
+        int k = 1; while (p[k] && (isdigit((unsigned char)p[k]) || p[k] == '.')) k++;
+        if (k > 1 && p[k] == '-') {
+            int h = 0; while (h < 40 && isxdigit((unsigned char)p[k + 1 + h])) h++;
+            if (h == 40) { memcpy(commit, p + k + 1, 40); commit[40] = 0; }
+        }
+        p++;
+    }
+    free(o);
+    if (!commit[0]) return;
+    char path[256]; snprintf(path, sizeof path, "/" NET_REPO "/%s/native/out/info.json", commit);
+    if (http("raw.githack.com", path, NULL, 0, &o, &ol, 4096, NULL) != 200 || !o) { if (o) free(o); return; }
+    char ver[16] = ""; int size = 0;
+    const char *v = strstr(o, "\"version\""); if (v) { v = strchr(v + 9, '"'); if (v) sscanf(v + 1, "%15[^\"]", ver); }
+    const char *z = strstr(o, "\"size\""); if (z) sscanf(z + 6, " : %d", &size);
+    free(o);
+    if (!ver[0] || size < 100000 || !strcmp(ver, VERSION)) return;
+    snprintf(upd_ver, sizeof upd_ver, "%s", ver);
+    upd_total = size; upd_prog = 0; upd_state = 1;
+    snprintf(path, sizeof path, "/" NET_REPO "/%s/native/out/ps2console.elf", commit);
+    int code = http("raw.githack.com", path, NULL, 0, &o, &ol, size + 1024, &upd_prog);
+    if (code == 200 && o && ol == size && !memcmp(o, "\x7f" "ELF", 4)) { upd_buf = o; upd_len = ol; upd_state = 2; return; }
+    if (o) free(o);
+    char d[96]; snprintf(d, sizeof d, "{\"http\":%d,\"bytes\":%d,\"esperado\":%d}", code, ol, size);
+    post_log("atualizacao do nativo falhou", d);
+    upd_state = 3;
+}
+
+// ---------------------------------------------------------------- controle remoto
+static char ctl_since[32] = "10m";   // na primeira vez pega o que chegou nos ultimos 10 minutos
+static void ctl_poll(void) {
+    char path[96]; snprintf(path, sizeof path, CTL_TOPIC "%s", ctl_since);
+    char *o; int ol;
+    if (http(NTFY_HOST, path, NULL, 0, &o, &ol, 32 * 1024, NULL) != 200 || !o) { if (o) free(o); return; }
+    char *line = o;
+    while (line && *line) {
+        char *nl = strchr(line, '\n'); if (nl) *nl = 0;
+        char ev[16], id[32], m[240];
+        json_field(line, "event", ev, sizeof ev);
+        if (!strcmp(ev, "message") && json_field(line, "id", id, sizeof id) && json_field(line, "message", m, sizeof m)) {
+            snprintf(ctl_since, sizeof ctl_since, "%s", id);
+            char low[240]; int i; for (i = 0; m[i] && i < 239; i++) low[i] = tolower((unsigned char)m[i]); low[i] = 0;
+            if (!strncmp(low, "msg ", 4) || !strncmp(low, "mensagem ", 9)) {
+                snprintf(rmsg, sizeof rmsg, "%s", strchr(m, ' ') + 1); rmsg_seq++;
+            } else if (!strcmp(low, "status") || !strcmp(low, "ping")) {
+                char d[260]; char e[220]; json_esc(e, sizeof e, st_line);
+                snprintf(d, sizeof d, "{\"ip\":\"%s\",\"estado\":\"%s\"}", net_ip, e);
+                post_log("status", d);
+            } else if (!strcmp(low, "atualizar") || !strcmp(low, "update")) {
+                if (upd_state == 0 || upd_state == 3) { upd_state = 0; check_update(); }
+            } else if (!strncmp(low, "jogar ", 6)) {
+                snprintf(ctl_play, sizeof ctl_play, "%s", low + 6); ctl_play_seq++;
+            } else { snprintf(rmsg, sizeof rmsg, "%s", m); rmsg_seq++; }   // texto solto: mostra na tela
+        }
+        line = nl ? nl + 1 : NULL;
+    }
+    free(o);
+}
+
+// ---------------------------------------------------------------- thread da rede
+static int link_up(void) { return NetManIoctl(NETMAN_NETIF_IOCTL_GET_LINK_STATUS, NULL, 0, NULL, 0) == NETMAN_NETIF_ETH_LINK_STATE_UP; }
+static int dhcp_ok(void) {
+    t_ip_info ii;
+    if (ps2ip_getconfig("sm0", &ii) < 0 || !ii.dhcp_enabled) return 0;
+    return ii.dhcp_status == DHCP_STATE_BOUND;
+}
+static void net_thread(void *arg) {
+    (void)arg;
+    net_busy = 1;
+    int k;
+    for (k = 0; k < 10 && !link_up(); k++) usleep(1000 * 1000);
+    if (k == 10) { net_state = 3; net_busy = 0; for (;;) SleepThread(); }
+    for (k = 0; k < 15 && !dhcp_ok(); k++) usleep(1000 * 1000);
+    if (k == 15) { net_state = 3; net_busy = 0; for (;;) SleepThread(); }
+    t_ip_info ii;
+    if (ps2ip_getconfig("sm0", &ii) >= 0) { struct ip4_addr *ia = (struct ip4_addr *)&ii.ipaddr; snprintf(net_ip, sizeof net_ip, "%d.%d.%d.%d", ip4_addr1(ia), ip4_addr2(ia), ip4_addr3(ia), ip4_addr4(ia)); }
+    net_state = 2;
+    // 1) registros guardados (em pedacos de ate ~3,5 KB: o ntfy corta mensagens maiores)
+    {
+        char *d = malloc(4000);
+        if (d) {
+            int sent = 0, ok = 1, part = 0;
+            if (logs_len <= 0) {
+                snprintf(d, 4000, "{\"ip\":\"%s\"}", net_ip);
+                post_log("nativo conectado", d);
+            }
+            while (sent < logs_len && part < 6) {
+                int n = snprintf(d, 4000, "{\"ip\":\"%s\",\"linhas\":[", net_ip), first = 1;
+                while (sent < logs_len) {
+                    char *e = memchr(logs_buf + sent, '\n', logs_len - sent);
+                    int ll = e ? e - (logs_buf + sent) : logs_len - sent;
+                    if (ll > 600) { sent += ll + 1; continue; }
+                    if (n + ll + 4 > 3500) break;
+                    if (ll > 1) { if (!first) d[n++] = ','; memcpy(d + n, logs_buf + sent, ll); n += ll; first = 0; }
+                    sent += ll + 1;
+                }
+                n += snprintf(d + n, 4000 - n, "]}");
+                char title[48]; snprintf(title, sizeof title, "sessao nativa (%d)", ++part);
+                if (post_log(title, d) != 200) { ok = 0; break; }
+            }
+            free(d);
+            if (ok) logs_sent = 1;
+        }
+    }
+    // 2) atualizacao
+    check_update();
+    // 3) controle remoto a cada ~15 s
+    for (;;) {
+        ctl_poll();
+        net_busy = 0;
+        usleep(15 * 1000 * 1000);
+        net_busy = 1;
+    }
+}
+
+static u8 net_stack[96 * 1024] __attribute__((aligned(16)));
+extern void *_gp;
+static void net_start(void) {
+    // pendentes: le os registros antes (a thread da rede nao mexe em arquivo)
+    {
+        int fd = fileXioOpen(APPDIR "pending_logs.txt", 1);
+        if (fd >= 0) {
+            logs_buf = malloc(20 * 1024 + 1);
+            if (logs_buf) { logs_len = fileXioRead(fd, logs_buf, 20 * 1024); if (logs_len < 0) logs_len = 0; logs_buf[logs_len] = 0; }
+            fileXioClose(fd);
+        }
+    }
+    int r1 = 0, r2 = 0, r3 = 0;
+    SifExecModuleBuffer(ps2dev9_irx, size_ps2dev9_irx, 0, NULL, &r1);
+    SifExecModuleBuffer(netman_irx, size_netman_irx, 0, NULL, &r2);
+    SifExecModuleBuffer(smap_irx, size_smap_irx, 0, NULL, &r3);
+    if (NetManInit() != 0) { net_state = 3; nlog("rede: NetManInit falhou"); return; }
+    NetManSetLinkMode(NETMAN_NETIF_ETH_LINK_MODE_AUTO);
+    struct ip4_addr ip, nm, gw;
+    ip4_addr_set_zero(&ip); ip4_addr_set_zero(&nm); ip4_addr_set_zero(&gw);
+    ps2ipInit(&ip, &nm, &gw);
+    t_ip_info ii;
+    if (ps2ip_getconfig("sm0", &ii) >= 0) { ii.dhcp_enabled = 1; ps2ip_setconfig(&ii); }
+    // a tela (esta thread) fica abaixo da rede: quando a rede tem trabalho, ela roda primeiro
+    ChangeThreadPriority(GetThreadId(), 0x70);
+    ee_thread_t th; memset(&th, 0, sizeof th);
+    th.func = (void *)net_thread; th.stack = net_stack; th.stack_size = sizeof net_stack;
+    th.gp_reg = &_gp; th.initial_priority = 0x5C;
+    int tid = CreateThread(&th);
+    if (tid < 0) { net_state = 3; nlog("rede: thread falhou"); return; }
+    net_state = 1;
+    StartThread(tid, NULL);
+}
+// antes de abrir outro programa: espera a rede ficar parada (no maximo ~1 s)
+static void net_quiet(void) {
+    for (int k = 0; k < 60 && net_state == 2 && net_busy; k++) usleep(16 * 1000);
+}
+#else
+static volatile int net_state, upd_state, upd_prog, upd_total, rmsg_seq, ctl_play_seq, logs_sent;
+static char upd_ver[16], rmsg[240], ctl_play[96], net_ip[20], st_line[200];
+static char *upd_buf; static int upd_len;
+static void net_start(void) {}
+static void net_quiet(void) {}
+#endif

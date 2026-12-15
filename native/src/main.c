@@ -23,6 +23,7 @@
 #include <malloc.h>
 #include <ctype.h>
 #include <unistd.h>
+#include <math.h>
 
 extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char *partition, int argc, char *argv[]);
 
@@ -32,7 +33,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "0.7"
+#define VERSION "0.8"
 #define APPDIR "mass0:/APPS/PS2Console/"
 
 // ---------------------------------------------------------------- modulos do IOP
@@ -80,6 +81,8 @@ static void nlog(const char *m) {
     char line[220]; snprintf(line, sizeof line, "{\"l\":\"info\",\"m\":\"nativo " VERSION ": %s\",\"d\":null}\n", m);
     write_file(APPDIR "pending_logs.txt", line, 1);
 }
+
+#include "net.h"
 
 // ---------------------------------------------------------------- configuracao (video)
 static int cfg_video, cfg_pending, cfg_prev;
@@ -472,10 +475,12 @@ static void busy(const char *s) {
 }
 static void launch(const char *path, int argc, char **argv) {
     busy("Abrindo...");
+    net_quiet();
     LoadELFFromFileWithPartitionNoReset(path, NULL, argc, argv);
 }
 static void relaunch_self(void) {
-    busy("Trocando a imagem...");
+    busy("Reiniciando...");
+    net_quiet();
     LoadELFFromFileWithPartitionNoReset(APPDIR "ps2console.elf", NULL, 0, NULL);
 }
 static void mark_ok(void) { write_file(APPDIR "native_ok.txt", VERSION "\n", 0); nlog(hd ? "rodando bem (3s) em 1080i" : "rodando bem (3s)"); }
@@ -492,6 +497,7 @@ static const char *TABS[] = {"Jogos", "Apps", "Ajustes"};
 #define NTABS 3
 static int tab, sel_g, sel_a, sel_s;
 static float cam, grow;
+static int focus, fbtn, opt_open, opt_sel;   // foco: 0 = fileira de jogos, 1 = botoes (Jogar / ...); menu de opcoes
 static char msg[96]; static int msg_t;
 static void toast(const char *s) { strncpy(msg, s, 95); msg[95] = 0; msg_t = 150; }
 
@@ -526,9 +532,12 @@ static void topbar(void) {
     if (clock_min >= 0) {
         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
         text_r(CW - 48, 20, c, 0, RGBA(255, 255, 255, 0x80));
+        if (net_state == 2) circle(CW - 48 - text_w(c, 0) - 14, 20 + line_h(0) / 2, 4, RGBA(80, 220, 140, 0x80));
     }
 }
 
+static const char *OPT[] = {"Jogar", "Abrir no OPL", "Recarregar jogos e capas", "Fechar"};
+#define NOPT 4
 static void draw_games(void) {
     if (!ngames) {
         text(48, 150, "Nenhum jogo encontrado", 1, RGBA(255, 255, 255, 0x80));
@@ -547,7 +556,7 @@ static void draw_games(void) {
         if (x < -100 || x > CW + 10) continue;
         float y = on ? 66 : 66 + (big - small) / 2;
         Game *g = &games[i];
-        if (on) rrect(x - 3, y - 3, s + 6, s + 6, 17, RGBA(255, 255, 255, 0x80));
+        if (on) rrect(x - 3, y - 3, s + 6, s + 6, 17, focus == 0 ? RGBA(255, 255, 255, 0x80) : RGBA(120, 120, 130, 0x80));
         GSTEXTURE *ct = (on && cover_ok && cover_for == i) ? &cover : (g->thumbState == 1 ? &g->thumb : NULL);
         if (ct) {
             float side = ct->Width < ct->Height ? ct->Width : ct->Height;   // quadrado do alto da capa
@@ -565,10 +574,16 @@ static void draw_games(void) {
     text(48, 172 + line_h(1) + 2, sub, 0, RGBA(184, 194, 224, 0x80));
     // pilula "Jogar" (pontas perfeitamente redondas) + botao redondo de opcoes
     float py = 236, ph = 44;
-    pill(48, py, 150, ph, RGBA(255, 255, 255, 0x80));
-    text_c(48 + 75, py + ph / 2 - line_h(1) / 2, "Jogar", 1, RGBA(16, 24, 40, 0x80));
-    circle(48 + 150 + 12 + ph / 2, py + ph / 2, ph / 2, RGBA(50, 50, 58, 0x80));
-    for (int k = -1; k <= 1; k++) circle(48 + 150 + 12 + ph / 2 + k * 8, py + ph / 2, 2.6f, RGBA(255, 255, 255, 0x80));
+    {   // estilo PS5: o botao com foco fica branco com um anel em volta; sem foco fica grafite
+        int fj = focus == 1 && fbtn == 0, fo = focus == 1 && fbtn == 1;
+        float ox = 48 + 150 + 14 + ph / 2;
+        if (fj) pill(48 - 4, py - 4, 150 + 8, ph + 8, RGBA(255, 255, 255, 0x50));
+        pill(48, py, 150, ph, focus == 0 || fj ? RGBA(255, 255, 255, 0x80) : RGBA(58, 58, 66, 0x80));
+        text_c(48 + 75, py + ph / 2 - line_h(1) / 2, "Jogar", 1, focus == 0 || fj ? RGBA(16, 24, 40, 0x80) : RGBA(255, 255, 255, 0x80));
+        if (fo) circle(ox, py + ph / 2, ph / 2 + 4, RGBA(255, 255, 255, 0x50));
+        circle(ox, py + ph / 2, ph / 2, fo ? RGBA(255, 255, 255, 0x80) : RGBA(58, 58, 66, 0x80));
+        for (int k = -1; k <= 1; k++) circle(ox + k * 8, py + ph / 2, 2.6f, fo ? RGBA(16, 24, 40, 0x80) : RGBA(255, 255, 255, 0x80));
+    }
     // cartoes de informacao
     float cy = CH * 0.62f + 16, cw = (CW - 96 - 2 * 14) / 3, chh = 76;
     const char *lab[3] = {"Abre com", "Pasta", "Jogo"};
@@ -579,6 +594,15 @@ static void draw_games(void) {
         rrect(x, cy, cw, chh, 12, RGBA(30, 30, 36, 0x80));
         text(x + 14, cy + 8, lab[k], 0, RGBA(154, 166, 200, 0x80));
         text(x + 14, cy + 10 + line_h(0), val[k], 1, RGBA(255, 255, 255, 0x80));
+    }
+    if (opt_open) {   // menu do "..." (ou triangulo): cartao ao lado do botao
+        float mx = 48 + 150 + 14 + ph + 12, my = 150, mw = 300, rh = 38;
+        rrect(mx, my, mw, NOPT * rh + 16, 16, RGBA(40, 40, 48, 0x80));
+        for (int i = 0; i < NOPT; i++) {
+            float y = my + 8 + i * rh;
+            if (i == opt_sel) pill(mx + 8, y, mw - 16, rh - 4, RGBA(255, 255, 255, 0x80));
+            text(mx + 26, y + (rh - 4) / 2 - line_h(0) / 2, OPT[i], 0, i == opt_sel ? RGBA(16, 24, 40, 0x80) : RGBA(235, 240, 255, 0x80));
+        }
     }
 }
 
@@ -601,8 +625,10 @@ static const char *SET[] = {"", "Abrir o OPL", "Abrir o PS2 Console antigo (Athe
 
 static void hints(int kind) {
     float y = CH - 26, x = 48;
-    x = btn(x, y, B_CROSS, kind == 0 ? "Jogar" : (kind == 1 ? "Abrir" : "Escolher"));
+    if (kind == 0 && opt_open) { x = btn(x, y, B_CROSS, "Escolher"); x = btn(x, y, B_CIRCLE, "Fechar"); return; }
+    x = btn(x, y, B_CROSS, kind == 0 ? (focus == 1 && fbtn == 1 ? "Opcoes" : "Jogar") : (kind == 1 ? "Abrir" : "Escolher"));
     if (kind == 0) x = btn(x, y, B_TRI, "Opcoes");
+    if (kind == 0 && focus == 1) x = btn(x, y, B_CIRCLE, "Voltar");
     x = shoulder(x, y, "L1"); x = shoulder(x, y, "R1");
     text(x + 2, y - line_h(0) / 2, "Abas", 0, RGBA(235, 240, 255, 0x80));
 }
@@ -628,6 +654,66 @@ static void frame(void) {
         pill(CW / 2 - w / 2, CH - 92, w, 38, RGBA(50, 50, 58, 0x80));
         text_c(CW / 2, CH - 92 + 19 - line_h(0) / 2, msg, 0, RGBA(255, 255, 255, 0x80));
     }
+    overlays();
+}
+
+// texto quebrado em linhas (devolve quantas linhas desenhou)
+static int text_wrap(float x, float y, float maxw, const char *s, int maxl, u64 c) {
+    char line[160]; int nl = 0; const char *p = s;
+    while (*p && nl < maxl) {
+        int n = 0, cut = 0;
+        while (p[n] && n < 158) {
+            char t[160]; memcpy(t, p, n + 1); t[n + 1] = 0;
+            if (text_w(t, 0) > maxw) break;
+            if (p[n] == ' ') cut = n;
+            n++;
+        }
+        if (p[n] && cut > 0) n = cut;
+        memcpy(line, p, n); line[n] = 0;
+        if (nl == maxl - 1 && p[n]) { int L = strlen(line); if (L > 3) strcpy(line + L - 3, "..."); }
+        text(x, y + nl * line_h(0), line, 0, c);
+        nl++; p += n; while (*p == ' ') p++;
+    }
+    return nl;
+}
+static unsigned anim_t;
+static void spinner(float cx, float cy, float R) {   // anel estilo PS5: arco claro com rastro girando
+    int N = 28, head = (anim_t / 2) % N;
+    for (int d = 0; d < N; d++) {
+        float a = d * 6.2832f / N; int back = (head - d + N) % N;
+        int al = back < 11 ? 0x80 - back * 10 : 0x14;
+        circle(cx + cosf(a) * R, cy + sinf(a) * R, 3.2f, RGBA(255, 255, 255, al));
+    }
+}
+static int rmsg_seen, rmsg_t;
+static void overlays(void) {
+    anim_t++;
+    if (upd_state == 1 || upd_state == 2) {   // baixando a atualizacao: cartao no centro
+        rect(0, 0, CW, CH, RGBA(0, 0, 0, 0x50));
+        float w = 460, h = 170, x = CW / 2 - w / 2, y = CH / 2 - h / 2;
+        rrect(x, y, w, h, 20, RGBA(34, 34, 42, 0x80));
+        spinner(x + 70, y + h / 2, 26);
+        text(x + 120, y + 42, "Atualizando", 1, RGBA(255, 255, 255, 0x80));
+        char t[64];
+        if (upd_state == 2) snprintf(t, sizeof t, "Instalando a versao %s...", upd_ver);
+        else snprintf(t, sizeof t, "Versao %s  -  %d%%", upd_ver, upd_total ? (int)((long long)upd_prog * 100 / upd_total) : 0);
+        text(x + 120, y + 52 + line_h(1), t, 0, RGBA(184, 194, 224, 0x80));
+        float bw = w - 150, pr = upd_total ? (float)upd_prog / upd_total : 0; if (pr > 1) pr = 1;
+        pill(x + 120, y + h - 40, bw, 8, RGBA(70, 70, 80, 0x80));
+        if (pr > 0.02f) pill(x + 120, y + h - 40, bw * pr, 8, RGBA(255, 255, 255, 0x80));
+    }
+    if (rmsg_seq != rmsg_seen) { rmsg_seen = rmsg_seq; rmsg_t = 720; }
+    if (rmsg_t > 0) {   // notificacao estilo PS5 no canto de cima
+        rmsg_t--;
+        float k = rmsg_t > 700 ? (720 - rmsg_t) / 20.0f : (rmsg_t < 20 ? rmsg_t / 20.0f : 1);
+        float w = 380, x = CW - w - 24 + (1 - k) * 60, y = 56;
+        int al = (int)(0x80 * k);
+        rrect(x, y, w, 132, 16, RGBA(40, 40, 50, al));
+        circle(x + 30, y + 30, 13, RGBA(120, 170, 255, al));
+        text_c(x + 30, y + 30 - line_h(0) / 2, "C", 0, RGBA(16, 24, 40, al));
+        text(x + 52, y + 30 - line_h(0) / 2, "Mensagem do Claude", 0, RGBA(154, 166, 200, al));
+        text_wrap(x + 18, y + 54, w - 36, rmsg, 3, RGBA(255, 255, 255, al));
+    }
 }
 
 static void set_video(int v) {
@@ -637,14 +723,35 @@ static void set_video(int v) {
 }
 
 static void input(u32 p) {
-    if (p & PAD_R1) { tab = (tab + 1) % NTABS; return; }
-    if (p & PAD_L1) { tab = (tab + NTABS - 1) % NTABS; return; }
+    if (p & PAD_R1) { tab = (tab + 1) % NTABS; opt_open = 0; return; }
+    if (p & PAD_L1) { tab = (tab + NTABS - 1) % NTABS; opt_open = 0; return; }
+    if (tab == 0 && ngames && opt_open) {
+        if (p & PAD_DOWN) opt_sel = (opt_sel + 1) % NOPT;
+        if (p & PAD_UP) opt_sel = (opt_sel + NOPT - 1) % NOPT;
+        if (p & (PAD_CIRCLE | PAD_TRIANGLE)) opt_open = 0;
+        if (p & PAD_CROSS) {
+            opt_open = 0;
+            if (opt_sel == 0) { if (file_exists("mass0:/APPS/neutrino/neutrino.elf")) play(&games[sel_g]); else toast("Neutrino nao encontrado em APPS/neutrino"); }
+            if (opt_sel == 1) { if (file_exists("mass0:/APPS/OPL/OPNPS2LD.ELF")) launch("mass0:/APPS/OPL/OPNPS2LD.ELF", 0, NULL); else toast("OPL nao encontrado em APPS/OPL"); }
+            if (opt_sel == 2) { cover_free(); cover_for = -1; for (int i = 0; i < ngames; i++) { img_free(&games[i].thumb); games[i].thumbState = 0; } scan_all(); sel_g = sel_a = 0; focus = 0; char t[64]; snprintf(t, sizeof t, "%d jogos, %d apps", ngames, napps); toast(t); }
+        }
+        return;
+    }
     if (tab == 0 && ngames) {
         int old = sel_g;
-        if (p & PAD_RIGHT) sel_g = (sel_g + 1) % ngames;
-        if (p & PAD_LEFT) sel_g = (sel_g + ngames - 1) % ngames;
+        if (p & PAD_TRIANGLE) { opt_open = 1; opt_sel = 0; return; }
+        if (focus == 0) {
+            if (p & PAD_RIGHT) sel_g = (sel_g + 1) % ngames;
+            if (p & PAD_LEFT) sel_g = (sel_g + ngames - 1) % ngames;
+            if (p & PAD_DOWN) { focus = 1; fbtn = 0; }
+        } else {
+            if (p & (PAD_UP | PAD_CIRCLE)) focus = 0;
+            if (p & PAD_RIGHT) fbtn = 1;
+            if (p & PAD_LEFT) fbtn = 0;
+        }
         if (old != sel_g) grow = 0;
-        if (p & PAD_CROSS) {
+        if ((p & PAD_CROSS) && focus == 1 && fbtn == 1) { opt_open = 1; opt_sel = 0; }
+        else if (p & PAD_CROSS) {
             if (file_exists("mass0:/APPS/neutrino/neutrino.elf")) play(&games[sel_g]);
             else toast("Neutrino nao encontrado em APPS/neutrino");
         }
@@ -667,6 +774,34 @@ static void input(u32 p) {
             if (sel_s == 4) { SifExitRpc(); LoadExecPS2("rom0:OSDSYS", 0, NULL); }
         }
     }
+}
+
+// grava o nativo novo que a rede baixou (so a thread principal mexe em arquivo)
+static int write_all(const char *p, const char *b, int n) {
+    int fd = fileXioOpen(p, 0x0002 | 0x0200 | 0x0400);
+    if (fd < 0) return -1;
+    int w = 0;
+    while (w < n) { int c = n - w > 65536 ? 65536 : n - w; int r = fileXioWrite(fd, (void *)(b + w), c); if (r <= 0) break; w += r; }
+    fileXioClose(fd);
+    fd = fileXioOpen(p, 1); if (fd < 0) return -1;
+    int sz = fileXioLseek(fd, 0, 2); fileXioClose(fd);
+    return sz == n ? 0 : -1;
+}
+static void install_update(void) {
+    frame(); present();
+    char m[96];
+    if (write_all(APPDIR "ps2console_novo.elf", upd_buf, upd_len) || write_all(APPDIR "ps2console.elf", upd_buf, upd_len)) {
+        snprintf(m, sizeof m, "atualizacao %s: falhou ao gravar", upd_ver); nlog(m);
+        upd_state = 3; toast("Nao consegui gravar a atualizacao"); return;
+    }
+    fileXioRemove(APPDIR "ps2console_novo.elf");
+    { char v[24]; snprintf(v, sizeof v, "%s\n", upd_ver); write_file(APPDIR "native_version.txt", v, 0); }
+    write_file(APPDIR "native_ok.txt", "", 0);
+    // copia do memory card (boot direto do FreeMcBoot) tambem fica nova
+    int fd = fileXioOpen("mc0:/PS2CONSOLE/ps2console.elf", 1);
+    if (fd >= 0) { fileXioClose(fd); if (write_all("mc0:/PS2CONSOLE/ps2console.elf", upd_buf, upd_len)) nlog("copia do memory card nao atualizou"); }
+    snprintf(m, sizeof m, "atualizado sozinho pela internet: %s -> %s", VERSION, upd_ver); nlog(m);
+    relaunch_self();
 }
 
 // contagem de 3 s depois de trocar a imagem: sem X, volta para a anterior
@@ -717,6 +852,9 @@ int main(void) {
     { char m[80]; snprintf(m, sizeof m, "abriu: %d jogos, %d apps, %s", ngames, napps, hd ? "1080i" : "480i"); nlog(m); }
 #endif
     if (cfg_pending) confirm_video();
+#ifndef DEMO
+    if (!file_exists(APPDIR "offline.txt")) net_start();   // offline.txt no pendrive desliga a internet
+#endif
 
     unsigned long t = 0; u32 old = 0; int hold = 0;
     while (1) {
@@ -734,6 +872,14 @@ int main(void) {
         if (tab == 0 && ngames && cover_for != sel_g && hold == 0 && grow > 0.9f) cover_load(sel_g);
         else if (hold == 0 && t > 30 && (t & 1)) thumbs_tick();
         if (++clock_frame % 1800 == 0) clock_read();
+        if (upd_state == 2) install_update();
+        if (logs_sent == 1) { logs_sent = 2; write_file(APPDIR "pending_logs.txt", "", 0); }
+        {   // "jogar <nome>" pelo controle remoto
+            static int seen; if (ctl_play_seq != seen) { seen = ctl_play_seq;
+                for (int i = 0; i < ngames; i++) { char lt[96]; int j; for (j = 0; games[i].title[j] && j < 95; j++) lt[j] = tolower((unsigned char)games[i].title[j]); lt[j] = 0;
+                    if (strstr(lt, ctl_play)) { sel_g = i; tab = 0; char mm[120]; snprintf(mm, sizeof mm, "remoto: jogar %s", games[i].title); nlog(mm); play(&games[i]); break; } } }
+        }
+        if (t % 60 == 0) snprintf(st_line, sizeof st_line, "aba %d, jogo %s, %d jogos, %s, rede %d, atualizacao %d", tab, ngames ? games[sel_g].title : "-", ngames, hd ? "1080i" : "480i", net_state, upd_state);
         frame();
         present();
         t++;
