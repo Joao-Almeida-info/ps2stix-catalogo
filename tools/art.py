@@ -36,6 +36,17 @@ def get(path):
     url = f"https://raw.githubusercontent.com/{REPO}/master/" + urllib.parse.quote(path)
     return Image.open(io.BytesIO(urllib.request.urlopen(url, timeout=60).read())).convert("RGB")
 
+UPSCALER = os.environ.get("UPSCALER")   # realesrgan-ncnn-vulkan (IA que redesenha bordas e tira os pixels)
+def upscale(im):
+    if not UPSCALER: return im
+    import tempfile
+    d = tempfile.mkdtemp(); a = os.path.join(d, "in.png"); b = os.path.join(d, "out.png")
+    im.save(a)
+    r = subprocess.run([UPSCALER, "-i", a, "-o", b, "-n", "realesrgan-x4plus", "-s", "4", "-g", "-1"], capture_output=True)
+    if r.returncode != 0 or not os.path.exists(b):
+        print("ampliador falhou:", r.stderr.decode()[-300:]); return im
+    return Image.open(b).convert("RGB")
+
 def fit(im, w, h):
     im.thumbnail((w, h), Image.LANCZOS); return im
 
@@ -53,7 +64,7 @@ for gid, words in GAMES.items():
         im = fit(get(b), 256, 256); f = f"capas2/{gid}.png"; im.save(os.path.join(OUT, f), optimize=True); print(gid, "capa", b, im.size)
     for k, src in enumerate([best(snp, words), best(tit, words)]):
         if not src: continue
-        im = get(src); im.thumbnail((512, 384), Image.LANCZOS); f = f"snaps/{gid}_{k + 1}.jpg"
+        im = upscale(get(src)); im.thumbnail((512, 384), Image.LANCZOS); f = f"snaps/{gid}_{k + 1}.jpg"
         im.save(os.path.join(OUT, f), quality=94); print(gid, "print", src, im.size)
 for base, _, files in os.walk(OUT):
     for f in files:

@@ -12,7 +12,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           pip install pillow >/dev/null
-          python3 tools/art.py
+          sudo apt-get update -qq && sudo apt-get install -y -qq mesa-vulkan-drivers libvulkan1 unzip >/dev/null
+          gh release download v0.2.5.0 -R xinntao/Real-ESRGAN -p '*ubuntu*.zip' -D /tmp/esr || true
+          cd /tmp/esr && unzip -q -o *.zip || true; cd -
+          B=$(find /tmp/esr -name realesrgan-ncnn-vulkan -type f | head -1); [ -n "$B" ] && chmod +x "$B"
+          echo "ampliador: $B"; ls "$(dirname "$B")" || true
+          (cd "$(dirname "$B")" && UPSCALER="$B" python3 $GITHUB_WORKSPACE/tools/art.py)
           python3 tools/b64.py
           git config user.name "Claude"; git config user.email "noreply@anthropic.com"
           git add -A console/art bin64 && git commit -m "Capas HD e prints para o PS2" && git pull --rebase && git push
