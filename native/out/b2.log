@@ -7,39 +7,39 @@ src/main.c:75:23: note: ...this statement, but the latter is misleadingly indent
    75 |     if (n < 0) n = 0; buf[n] = 0; return n;
       |                       ^~~
 src/main.c: At top level:
-src/main.c:428:13: warning: 'mark_ok' defined but not used [-Wunused-function]
-  428 | static void mark_ok(void) { write_file(APPDIR "native_ok.txt", VERSION "\n", 0); nlog(hd ? "rodando bem (3s) em 1080i" : "rodando bem (3s)"); }
+src/main.c:429:13: warning: 'mark_ok' defined but not used [-Wunused-function]
+  429 | static void mark_ok(void) { write_file(APPDIR "native_ok.txt", VERSION "\n", 0); nlog(hd ? "rodando bem (3s) em 1080i" : "rodando bem (3s)"); }
       |             ^~~~~~~
-src/main.c:397:13: warning: 'padbuf' defined but not used [-Wunused-variable]
-  397 | static char padbuf[256] __attribute__((aligned(64)));
+src/main.c:398:13: warning: 'padbuf' defined but not used [-Wunused-variable]
+  398 | static char padbuf[256] __attribute__((aligned(64)));
       |             ^~~~~~
-src/main.c:382:12: warning: 'bcd' defined but not used [-Wunused-function]
-  382 | static int bcd(int v) { return (v >> 4) * 10 + (v & 15); }
+src/main.c:383:12: warning: 'bcd' defined but not used [-Wunused-function]
+  383 | static int bcd(int v) { return (v >> 4) * 10 + (v & 15); }
       |            ^~~
-src/main.c:331:12: warning: 'wait_usb' defined but not used [-Wunused-function]
-  331 | static int wait_usb(void) {
+src/main.c:332:12: warning: 'wait_usb' defined but not used [-Wunused-function]
+  332 | static int wait_usb(void) {
       |            ^~~~~~~~
-src/main.c:317:13: warning: 'read_iso_id' defined but not used [-Wunused-function]
-  317 | static void read_iso_id(Game *g) {
+src/main.c:318:13: warning: 'read_iso_id' defined but not used [-Wunused-function]
+  318 | static void read_iso_id(Game *g) {
       |             ^~~~~~~~~~~
-src/main.c:292:13: warning: 'scan_apps' defined but not used [-Wunused-function]
-  292 | static void scan_apps(void) {
+src/main.c:293:13: warning: 'scan_apps' defined but not used [-Wunused-function]
+  293 | static void scan_apps(void) {
       |             ^~~~~~~~~
-src/main.c:290:12: warning: 'cmp_game' defined but not used [-Wunused-function]
-  290 | static int cmp_game(const void *a, const void *b) { return strcasecmp(((const Game *)a)->title, ((const Game *)b)->title); }
+src/main.c:291:12: warning: 'cmp_game' defined but not used [-Wunused-function]
+  291 | static int cmp_game(const void *a, const void *b) { return strcasecmp(((const Game *)a)->title, ((const Game *)b)->title); }
       |            ^~~~~~~~
-src/main.c:266:13: warning: 'scan_folder' defined but not used [-Wunused-function]
-  266 | static void scan_folder(const char *dir) {
+src/main.c:267:13: warning: 'scan_folder' defined but not used [-Wunused-function]
+  267 | static void scan_folder(const char *dir) {
       |             ^~~~~~~~~~~
 src/main.c: In function 'topbar':
-src/main.c:466:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
-  466 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+src/main.c:467:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+  467 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                                               ^
-src/main.c:466:42: note: directive argument in the range [0, 59]
-  466 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+src/main.c:467:42: note: directive argument in the range [0, 59]
+  467 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                                          ^~~~~~~~~~~
-src/main.c:466:20: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
-  466 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+src/main.c:467:20: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+  467 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 mips64r5900el-ps2-elf-gcc -T/usr/local/ps2dev/ps2sdk/ee/startup/linkfile -O2 -o ps2console_demo.elf src/main.o irx.o -L/usr/local/ps2dev/ps2sdk/ee/lib -Wl,-zmax-page-size=128 -L/usr/local/ps2dev/gsKit/lib -L/usr/local/ps2dev/ps2sdk/ports/lib -s  -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lpatches -lelf-loader -lc
 mips64r5900el-ps2-elf-gcc -D_EE -G0 -O2 -Wall -gdwarf-2 -gz -DDEMO -DDEMO_HD -O2 -Wall -I/usr/local/ps2dev/ps2sdk/ee/include -I/usr/local/ps2dev/ps2sdk/common/include -I. -I/usr/local/ps2dev/gsKit/include -I/usr/local/ps2dev/ps2sdk/ports/include -Isrc -c src/main.c -o src/main.o
@@ -51,38 +51,38 @@ src/main.c:75:23: note: ...this statement, but the latter is misleadingly indent
    75 |     if (n < 0) n = 0; buf[n] = 0; return n;
       |                       ^~~
 src/main.c: At top level:
-src/main.c:428:13: warning: 'mark_ok' defined but not used [-Wunused-function]
-  428 | static void mark_ok(void) { write_file(APPDIR "native_ok.txt", VERSION "\n", 0); nlog(hd ? "rodando bem (3s) em 1080i" : "rodando bem (3s)"); }
+src/main.c:429:13: warning: 'mark_ok' defined but not used [-Wunused-function]
+  429 | static void mark_ok(void) { write_file(APPDIR "native_ok.txt", VERSION "\n", 0); nlog(hd ? "rodando bem (3s) em 1080i" : "rodando bem (3s)"); }
       |             ^~~~~~~
-src/main.c:397:13: warning: 'padbuf' defined but not used [-Wunused-variable]
-  397 | static char padbuf[256] __attribute__((aligned(64)));
+src/main.c:398:13: warning: 'padbuf' defined but not used [-Wunused-variable]
+  398 | static char padbuf[256] __attribute__((aligned(64)));
       |             ^~~~~~
-src/main.c:382:12: warning: 'bcd' defined but not used [-Wunused-function]
-  382 | static int bcd(int v) { return (v >> 4) * 10 + (v & 15); }
+src/main.c:383:12: warning: 'bcd' defined but not used [-Wunused-function]
+  383 | static int bcd(int v) { return (v >> 4) * 10 + (v & 15); }
       |            ^~~
-src/main.c:331:12: warning: 'wait_usb' defined but not used [-Wunused-function]
-  331 | static int wait_usb(void) {
+src/main.c:332:12: warning: 'wait_usb' defined but not used [-Wunused-function]
+  332 | static int wait_usb(void) {
       |            ^~~~~~~~
-src/main.c:317:13: warning: 'read_iso_id' defined but not used [-Wunused-function]
-  317 | static void read_iso_id(Game *g) {
+src/main.c:318:13: warning: 'read_iso_id' defined but not used [-Wunused-function]
+  318 | static void read_iso_id(Game *g) {
       |             ^~~~~~~~~~~
-src/main.c:292:13: warning: 'scan_apps' defined but not used [-Wunused-function]
-  292 | static void scan_apps(void) {
+src/main.c:293:13: warning: 'scan_apps' defined but not used [-Wunused-function]
+  293 | static void scan_apps(void) {
       |             ^~~~~~~~~
-src/main.c:290:12: warning: 'cmp_game' defined but not used [-Wunused-function]
-  290 | static int cmp_game(const void *a, const void *b) { return strcasecmp(((const Game *)a)->title, ((const Game *)b)->title); }
+src/main.c:291:12: warning: 'cmp_game' defined but not used [-Wunused-function]
+  291 | static int cmp_game(const void *a, const void *b) { return strcasecmp(((const Game *)a)->title, ((const Game *)b)->title); }
       |            ^~~~~~~~
-src/main.c:266:13: warning: 'scan_folder' defined but not used [-Wunused-function]
-  266 | static void scan_folder(const char *dir) {
+src/main.c:267:13: warning: 'scan_folder' defined but not used [-Wunused-function]
+  267 | static void scan_folder(const char *dir) {
       |             ^~~~~~~~~~~
 src/main.c: In function 'topbar':
-src/main.c:466:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
-  466 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+src/main.c:467:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+  467 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                                               ^
-src/main.c:466:42: note: directive argument in the range [0, 59]
-  466 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+src/main.c:467:42: note: directive argument in the range [0, 59]
+  467 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                                          ^~~~~~~~~~~
-src/main.c:466:20: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
-  466 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+src/main.c:467:20: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+  467 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 mips64r5900el-ps2-elf-gcc -T/usr/local/ps2dev/ps2sdk/ee/startup/linkfile -O2 -o ps2console_demohd.elf src/main.o irx.o -L/usr/local/ps2dev/ps2sdk/ee/lib -Wl,-zmax-page-size=128 -L/usr/local/ps2dev/gsKit/lib -L/usr/local/ps2dev/ps2sdk/ports/lib -s  -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lpatches -lelf-loader -lc
