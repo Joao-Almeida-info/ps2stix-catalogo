@@ -197,6 +197,7 @@ static int b64_decode(const char *in, int n, u8 *out, int max) {
 }
 
 // ---------------------------------------------------------------- atualizacao
+static char last_commit[41];
 static void check_update(void) {
     char *o; int ol;
     if (http(NTFY_HOST, CMD_PATH, NULL, 0, &o, &ol, 64 * 1024, NULL) != 200 || !o) { if (o) free(o); return; }
@@ -212,6 +213,7 @@ static void check_update(void) {
     }
     free(o);
     if (!commit[0]) return;
+    memcpy(last_commit, commit, 41);
     char path[256]; snprintf(path, sizeof path, "/" NET_REPO "/%s/native/out/info.json", commit);
     if (http("raw.githack.com", path, NULL, 0, &o, &ol, 4096, NULL) != 200 || !o) { if (o) free(o); return; }
     char ver[16] = ""; int size = 0;
@@ -244,6 +246,49 @@ static void check_update(void) {
     upd_state = 3;
 }
 
+// ---------------------------------------------------------------- pacotes (ex.: instalador do FreeMcBoot)
+// a rede baixa um arquivo por vez para a memoria; a thread principal grava (fileXio so numa thread)
+static char pk_dest[220]; static char *pk_buf; static int pk_len; static volatile int pk_state;   // 1 = gravar, 2 = gravado, 3 = erro
+static volatile int inst_state, inst_k, inst_n;   // 1 baixando, 2 pronto, 3 falhou
+static char inst_name[32];
+static int is_text(const char *p) { const char *e = strrchr(p, '.'); return e && (!strcasecmp(e, ".txt") || !strcasecmp(e, ".js") || !strcasecmp(e, ".json") || !strcasecmp(e, ".md")); }
+static void install_pkg(const char *name, const char *dest_dir) {
+    if (!last_commit[0]) { check_update(); }
+    if (!last_commit[0]) { post_log("pacote: sem commit", NULL); return; }
+    snprintf(inst_name, sizeof inst_name, "%s", name);
+    char path[300]; char *o; int ol;
+    snprintf(path, sizeof path, "/" NET_REPO "/%s/console/%s/manifest.txt", last_commit, name);
+    if (http("raw.githack.com", path, NULL, 0, &o, &ol, 64 * 1024, NULL) != 200 || !o) { if (o) free(o); post_log("pacote: sem lista", NULL); inst_state = 3; return; }
+    char *list = o; int n = 0; for (char *q = list; *q; q++) if (*q == '\n') n++;
+    inst_n = n; inst_k = 0; inst_state = 1;
+    int ok = 1; char *line = list;
+    while (line && *line && ok) {
+        char *nl = strchr(line, '\n'); if (nl) *nl = 0;
+        int size = 0; char rel[200] = "";
+        if (sscanf(line, "%d %199[^\r\n]", &size, rel) == 2 && !strstr(rel, "NotoSansJP")) {
+            int text = is_text(rel);
+            if (text) snprintf(path, sizeof path, "/" NET_REPO "/%s/console/%s/pkg/%s", last_commit, name, rel);
+            else snprintf(path, sizeof path, "/" NET_REPO "/%s/bin64/console/%s/pkg/%s.txt", last_commit, name, rel);
+            int code = http("raw.githack.com", path, NULL, 0, &o, &ol, size * 14 / 10 + 4096, NULL);
+            if (code != 200 || !o) { ok = 0; if (o) free(o); char d[300]; char e[220]; json_esc(e, sizeof e, rel); snprintf(d, sizeof d, "{\"arquivo\":\"%s\",\"http\":%d}", e, code); post_log("pacote: falhou", d); break; }
+            char *buf = o; int len = ol;
+            if (!text) { buf = malloc(size + 16); if (!buf) { free(o); ok = 0; break; } len = b64_decode(o, ol, (u8 *)buf, size); free(o); }
+            if (len != size) { free(buf); ok = 0; char d[300]; char e[220]; json_esc(e, sizeof e, rel); snprintf(d, sizeof d, "{\"arquivo\":\"%s\",\"bytes\":%d,\"esperado\":%d}", e, len, size); post_log("pacote: tamanho errado", d); break; }
+            snprintf(pk_dest, sizeof pk_dest, "%s%s", dest_dir, rel);
+            pk_buf = buf; pk_len = len; pk_state = 1;
+            for (int w = 0; w < 600 && pk_state == 1; w++) usleep(50 * 1000);   // a tela grava
+            free(buf); pk_buf = NULL;
+            if (pk_state != 2) { ok = 0; post_log("pacote: nao gravou no pendrive", NULL); break; }
+        }
+        inst_k++;
+        line = nl ? nl + 1 : NULL;
+    }
+    free(list);
+    inst_state = ok ? 2 : 3;
+    char d[80]; snprintf(d, sizeof d, "{\"arquivos\":%d,\"ok\":%d}", inst_k, ok);
+    post_log(ok ? "pacote instalado" : "pacote incompleto", d);
+}
+
 // ---------------------------------------------------------------- controle remoto
 static char ctl_since[32] = "10m";   // na primeira vez pega o que chegou nos ultimos 10 minutos
 static void ctl_poll(void) {
@@ -268,6 +313,8 @@ static void ctl_poll(void) {
                 if (upd_state == 0 || upd_state == 3) { upd_state = 0; check_update(); }
             } else if (!strncmp(low, "ls ", 3) || !strncmp(low, "ver ", 4) || !strncmp(low, "str ", 4)) {
                 snprintf(fs_req, sizeof fs_req, "%s", m); fs_req_seq++;
+            } else if (!strcmp(low, "baixar fmcb")) {
+                install_pkg("fmcb", "mass0:/APPS/FMCB/");
             } else if (!strncmp(low, "jogar ", 6)) {
                 snprintf(ctl_play, sizeof ctl_play, "%s", low + 6); ctl_play_seq++;
             } else { snprintf(rmsg, sizeof rmsg, "%s", m); rmsg_seq++; }   // texto solto: mostra na tela
@@ -377,7 +424,8 @@ static void net_quiet(void) {
     for (int k = 0; k < 60 && net_state == 2 && net_busy; k++) usleep(16 * 1000);
 }
 #else
-static volatile int net_state, upd_state, upd_prog, upd_total, rmsg_seq, ctl_play_seq, logs_sent, net_clock_ok, fs_req_seq, fs_out_ready;
+static volatile int net_state, upd_state, upd_prog, upd_total, rmsg_seq, ctl_play_seq, logs_sent, net_clock_ok, fs_req_seq, fs_out_ready, pk_state, inst_state, inst_k, inst_n;
+static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len;
 static char fs_req[200], fs_out[1700];
 static volatile long net_clock_off;
 static char upd_ver[16], rmsg[240], ctl_play[96], net_ip[20], st_line[200];

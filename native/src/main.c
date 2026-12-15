@@ -34,7 +34,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "0.9.7"
+#define VERSION "0.9.8"
 #define APPDIR "mass0:/APPS/PS2Console/"
 
 // ---------------------------------------------------------------- modulos do IOP
@@ -552,6 +552,7 @@ static void fix_fmcb(void) {
     static char b[16384], o[16600];
     int n = read_file(CNF, b, sizeof b);
     if (n <= 0 || !strstr(b, "CNF_version")) return;
+    int has_e2 = strstr(b, "LK_Auto_E2") != NULL;
     int changed = 0, w = 0; char *line = b;
     while (line && *line) {
         char *nl = strchr(line, '\n'); if (nl) *nl = 0;
@@ -568,6 +569,7 @@ static void fix_fmcb(void) {
         line = nl ? nl + 1 : NULL;
         if (w >= (int)sizeof o - 200) return;
     }
+    if (!has_e2 && w < (int)sizeof o - 200) { w += snprintf(o + w, sizeof o - w, "LK_Auto_E2 = %s\n", MASS); changed = 1; }
     if (!changed) return;
     // reler para conferir; se nao gravou certo, volta o original
     static char orig[16384]; read_file(CNF, orig, sizeof orig);
@@ -855,6 +857,14 @@ static void overlays(void) {
         pill(x + 120, y + h - 40, bw, 8, RGBA(70, 70, 80, 0x80));
         if (pr > 0.02f) pill(x + 120, y + h - 40, bw * pr, 8, RGBA(255, 255, 255, 0x80));
     }
+    if (inst_state == 1) {   // baixando um pacote (ex.: instalador do FreeMcBoot)
+        float w = 420, h = 120, x = CW / 2 - w / 2, y = CH - h - 60;
+        rrect(x, y, w, h, 18, RGBA(34, 34, 42, 0x80));
+        spinner(x + 56, y + h / 2, 20);
+        text(x + 100, y + 28, "Baixando o instalador", 0, RGBA(255, 255, 255, 0x80));
+        char t[48]; snprintf(t, sizeof t, "Arquivo %d de %d", inst_k + 1, inst_n);
+        text(x + 100, y + 30 + line_h(0), t, 0, RGBA(184, 194, 224, 0x80));
+    }
     if (rmsg_seq != rmsg_seen) { rmsg_seen = rmsg_seq; rmsg_t = 720; }
     if (rmsg_t > 0) {   // notificacao estilo PS5 no canto de cima
         rmsg_t--;
@@ -962,6 +972,17 @@ static void fs_run(void) {
         else { fileXioLseek(fd, off, 0); int r = fileXioRead(fd, fs_out, sizeof fs_out - 1); fileXioClose(fd); fs_out[r > 0 ? r : 0] = 0; }
     }
     fs_out_ready = 1;
+}
+
+// grava um arquivo de pacote (cria as pastas no caminho)
+static void pk_write(void) {
+    char d[220]; snprintf(d, sizeof d, "%s", pk_dest);
+    for (char *p = d + 7; *p; p++) if (*p == '/') { *p = 0; fileXioMkdir(d, 0777); *p = '/'; }
+    int fd = fileXioOpen(pk_dest, 0x0002 | 0x0200 | 0x0400);
+    if (fd < 0) { pk_state = 3; return; }
+    int w = 0; while (w < pk_len) { int c = pk_len - w > 65536 ? 65536 : pk_len - w; int r = fileXioWrite(fd, pk_buf + w, c); if (r <= 0) break; w += r; }
+    fileXioClose(fd);
+    pk_state = w == pk_len ? 2 : 3;
 }
 
 // grava o nativo novo que a rede baixou (so a thread principal mexe em arquivo)
@@ -1085,6 +1106,8 @@ int main(void) {
         else if (hold == 0 && t > 30 && (t & 1)) thumbs_tick();
         if (++clock_frame % 120 == 0) clock_read();
         if (upd_state == 2) install_update();
+        if (pk_state == 1) pk_write();
+        { static int was; if (inst_state == 2 && was != 2) { scan_all(); toast("Instalador do FreeMcBoot pronto em Apps"); } was = inst_state; }
         {   // pedido remoto de pasta/arquivo
             static int seen; if (fs_req_seq != seen && !fs_out_ready) { seen = fs_req_seq; fs_run(); }
         }
