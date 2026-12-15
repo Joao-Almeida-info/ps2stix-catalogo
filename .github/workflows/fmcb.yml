@@ -7,19 +7,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Baixar
+      - name: Baixar e preparar
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p /tmp/f && cd /tmp/f
-          gh release view latest -R israpps/FreeMcBoot-Installer --json assets -q '.assets[]|.name+" "+(.size|tostring)' | tee assets.txt
-          gh release download latest -R israpps/FreeMcBoot-Installer -D dl || true
-          ls -la dl
+          gh release download latest -R israpps/FreeMcBoot-Installer -p 'FMCB-1966.7z' -D dl
           sudo apt-get install -y p7zip-full >/dev/null
-          mkdir -p x
-          for f in dl/*; do 7z x -y -ox/"$(basename "$f")" "$f" >/dev/null || true; done
-          find x -maxdepth 4 | head -200 > tree.txt
+          7z x -y -ox dl/FMCB-1966.7z >/dev/null
+          S=$(ls -d x/FMCBinst-1966*)
+          cd "$S"
+          rm -rf FMCB_EXFAT FMCBInstaller_EXFAT.elf INSTALL/APPS-HDD INSTALL/BOOT-HDD Changelog Changelog.md lang/NotoSansJP-Bold.otf lang/Kimberly-bl.html
+          du -a . | sort -k2 > /tmp/f/sizes.txt
+          D=$GITHUB_WORKSPACE/console/fmcb/pkg
+          rm -rf $D && mkdir -p $D && cp -r . $D/
+          cd $D && find . -type f | sed 's|^\./||' | sort | while read f; do echo "$(stat -c %s "$f") $f"; done > ../manifest.txt
           cd $GITHUB_WORKSPACE
-          mkdir -p tools/fmcb && cp /tmp/f/assets.txt /tmp/f/tree.txt tools/fmcb/
+          cp /tmp/f/sizes.txt tools/fmcb/sizes.txt
+          sed -i 's|"dist", "native/out"|"dist", "native/out", "console/fmcb"|' tools/b64.py
+          python3 tools/b64.py
           git config user.name "Claude"; git config user.email "noreply@anthropic.com"
-          git add tools/fmcb && git commit -m "FMCB: lista do instalador" && git pull --rebase && git push || true
+          git add -A console/fmcb bin64 tools && git commit -m "FMCB 1.966: pacote do instalador para o PS2 baixar" && git pull --rebase && git push
