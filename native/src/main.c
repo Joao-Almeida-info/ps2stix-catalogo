@@ -468,7 +468,7 @@ static void thumbs_tick(void) {
         Game *g = &games[i];
         if (g->thumbState) continue;
         char p[128];
-        g->thumbState = (cover_path(g, p, sizeof p) && img_load(p, 64, &g->thumb)) ? 1 : 2;
+        g->thumbState = (cover_path(g, p, sizeof p) && img_load(p, 128, &g->thumb)) ? 1 : 2;
         return;
     }
 #endif
