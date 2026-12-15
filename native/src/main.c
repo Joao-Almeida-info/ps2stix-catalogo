@@ -35,7 +35,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "1.0.1"
+#define VERSION "1.1"
 #define APPDIR "mass0:/APPS/PS2Console/"
 
 // ---------------------------------------------------------------- modulos do IOP
@@ -233,6 +233,7 @@ static glyph_t *glyphs(int big) { return hd ? (big ? fhl_glyph : fhs_glyph) : (b
 // as letras foram geradas na escala B (1 no 480i, 2,25 no 1080i): desenha em X e em Y na escala da tela
 // (antes saiam com o dobro da altura: cada linha do PS2 aparece 2 vezes na TV)
 static float FB(void) { return hd ? 2.25f : 1.0f; }
+static int intro_fade = 24;   // o menu surge saindo do escuro
 static float TS = 1;   // escala do texto (as dicas de baixo usam menor)
 static float text_w(const char *s, int big) {
     glyph_t *g = glyphs(big);
@@ -694,10 +695,39 @@ static void topbar(void) {
     if (clock_min >= 0) {
         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
         text_r(CW - 48, 20, c, 0, RGBA(255, 255, 255, 0x80));
-        if (net_state == 2) circle(CW - 48 - text_w(c, 0) - 14, 20 + line_h(0) / 2, 4, RGBA(80, 220, 140, 0x80));
+        float cx0 = CW - 48 - text_w(c, 0);
+        if (net_state == 2) circle(cx0 - 14, 20 + line_h(0) / 2, 4, RGBA(80, 220, 140, 0x80));
+        // perfil: bolinha colorida com a inicial (como o avatar do PS5)
+        float ax = cx0 - 46, ay = 20 + line_h(0) / 2;
+        circle(ax, ay, 15, RGBA(255, 255, 255, 0x80));
+        circle(ax, ay, 13.5f, RGBA(60, 110, 230, 0x80));
+        text_c(ax, ay - line_h(0) / 2, "J", 0, RGBA(255, 255, 255, 0x80));
     }
 }
 
+// ponto no contorno de um quadrado arredondado (d = distancia andada no contorno)
+static void rr_point(float x, float y, float w, float h, float r, float d, float *px, float *py) {
+    float sw = w - 2 * r, sh = h - 2 * r, q = 1.5708f * r, P = 2 * sw + 2 * sh + 4 * q;
+    d = fmodf(d, P); if (d < 0) d += P;
+    float a;
+    if (d < sw) { *px = x + r + d; *py = y; return; } d -= sw;
+    if (d < q) { a = -1.5708f + d / r; *px = x + w - r + cosf(a) * r; *py = y + r + sinf(a) * r; return; } d -= q;
+    if (d < sh) { *px = x + w; *py = y + r + d; return; } d -= sh;
+    if (d < q) { a = d / r; *px = x + w - r + cosf(a) * r; *py = y + h - r + sinf(a) * r; return; } d -= q;
+    if (d < sw) { *px = x + w - r - d; *py = y + h; return; } d -= sw;
+    if (d < q) { a = 1.5708f + d / r; *px = x + r + cosf(a) * r; *py = y + h - r + sinf(a) * r; return; } d -= q;
+    if (d < sh) { *px = x; *py = y + h - r - d; return; } d -= sh;
+    a = 3.1416f + d / r; *px = x + r + cosf(a) * r; *py = y + r + sinf(a) * r;
+}
+// brilho que corre em volta da capa (como no PS5): uma "cauda" de pontinhos claros
+static void glow_ring(float x, float y, float s, float r) {
+    float P = 4 * (s - 2 * r) + 6.2832f * r, head = fmodf(anim_t * 2.2f, P);
+    for (int k = 0; k < 18; k++) {
+        float px, py; rr_point(x, y, s, s, r, head - k * 3.2f, &px, &py);
+        int al = 0x80 - k * 7; if (al < 8) al = 8;
+        circle(px, py, 3.4f - k * 0.12f, RGBA(170, 210, 255, al));
+    }
+}
 static const char *OPT[] = {"Jogar", "Abrir no OPL", "Recarregar jogos e capas", "Fechar"};
 #define NOPT 4
 static void overlays(void);
@@ -709,6 +739,7 @@ static void draw_games(void) {
     }
     // fileira de icones no alto: o selecionado cresce (animado)
     float big = 86, small = 58, gap = 12;
+    int glow_after = 0; float gx = 0, gy = 0, gs = 0;
     float target = sel_g * (small + gap);
     cam += (target - cam) * 0.25f;
     grow += (1 - grow) * 0.3f;
@@ -720,6 +751,7 @@ static void draw_games(void) {
         float y = on ? 66 : 66 + (big - small) / 2;
         Game *g = &games[i];
         if (on) rrect(x - 3, y - 3, s + 6, s + 6, 17, focus == 0 ? RGBA(255, 255, 255, 0x80) : RGBA(120, 120, 130, 0x80));
+        if (on && focus == 0 && grow > 0.9f) glow_after = 1, gx = x - 3, gy = y - 3, gs = s + 6;
         GSTEXTURE *ct = (on && cover_ok && cover_for == i) ? &cover : (g->thumbState == 1 ? &g->thumb : NULL);
         if (ct) {
             // quadrado da capa sem a faixa "PlayStation 2" do alto, com os cantos redondos
@@ -732,6 +764,7 @@ static void draw_games(void) {
             text_c(x + s / 2, y + s / 2 - line_h(on) / 2, g->ini, on, RGBA(255, 255, 255, 0x80));
         }
     }
+    if (glow_after) glow_ring(gx, gy, gs, 17);
     Game *g = &games[sel_g];
     char t[128]; fit(t, g->title, CW - 96, 1);
     text(48, 172, t, 1, RGBA(255, 255, 255, 0x80));
@@ -849,6 +882,7 @@ static void frame(void) {
     if (tab_fade > 0) { DX = 0; rect(0, 52, CW, CH - 52, RGBA(14, 14, 18, tab_fade * 8)); tab_fade--; }   // troca de aba suave
     DX = 0;
     overlays();
+    if (intro_fade > 0) { rect(0, 0, CW, CH, RGBA(8, 12, 30, intro_fade * 5)); intro_fade--; }
 }
 
 // texto quebrado em linhas (devolve quantas linhas desenhou)
@@ -1078,12 +1112,17 @@ static void confirm_video(void) {
 // abertura: fundo com bolhas + nome + circulo girando, enquanto o pendrive acorda
 static void background(void);
 static void spinner(float cx, float cy, float R);
+static int splash_f;
 static void splash(const char *sub) {
-    anim_t++;
+    anim_t++; splash_f++;
     int keep = tab; tab = 1; background(); tab = keep;   // bolhas (sem capa)
-    text_c(CW / 2, CH / 2 - 46, "PS2 Console", 1, RGBA(255, 255, 255, 0x80));
+    int al = splash_f * 6; if (al > 0x80) al = 0x80;      // nome aparece devagar
+    TS = 1.25f; text_c(CW / 2, CH / 2 - 56, "PS2 Console", 1, RGBA(255, 255, 255, al)); TS = 1;
     spinner(CW / 2, CH / 2 + 30, 16);
-    if (sub) text_c(CW / 2, CH / 2 + 62, sub, 0, RGBA(170, 190, 230, 0x80));
+    if (sub) {
+        char t[64]; int dots = (anim_t / 20) % 4; snprintf(t, sizeof t, "%s%.*s", sub, dots, "...");
+        text_c(CW / 2, CH / 2 + 62, t, 0, RGBA(170, 190, 230, al));
+    }
     present();
 }
 
@@ -1113,7 +1152,7 @@ int main(void) {
 #ifndef DEMO
     if (!usb) {   // espera o pendrive com a tela ja acesa (ate ~6 s)
         for (int f = 0; f < 360; f++) {
-            splash(f > 90 ? "Procurando o pendrive..." : NULL);
+            splash(f > 90 ? "Procurando o pendrive" : NULL);
             if (f % 4 == 0) { int fd = fileXioDopen("mass0:/"); if (fd >= 0) { fileXioDclose(fd); usb = 1; break; } }
         }
         for (int f = 0; f < 18; f++) splash(NULL);
@@ -1121,7 +1160,7 @@ int main(void) {
     }
     cfg_save();   // garante a copia no memory card
 #endif
-    splash("Procurando jogos...");
+    splash("Procurando jogos");
     scan_all();
     clock_read();
 #ifndef DEMO
