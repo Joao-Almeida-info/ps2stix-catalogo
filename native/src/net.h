@@ -490,7 +490,7 @@ static void net_quiet(void) {
 #else
 static volatile int upd_req, off_req;
 static volatile int net_state, upd_state, upd_prog, upd_total, rmsg_seq, ctl_play_seq, logs_sent, net_clock_ok, fs_req_seq, fs_out_ready, pk_state, inst_state, inst_k, inst_n;
-static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len;
+static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len, pk_off, pk_total;
 static char fs_req[200], fs_out[1700];
 static volatile long net_clock_off;
 static char upd_ver[16], rmsg[240], ctl_play[96], net_ip[20], st_line[200];
