@@ -36,7 +36,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "2.1"
+#define VERSION "2.2"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 
@@ -523,7 +523,7 @@ static void make_blur(void) {
 // capa anterior: fica no fundo ate a nova aparecer por cima
 static GSTEXTURE snaps[2]; static int nsnaps; static unsigned snap_t;
 // ---- musica de cada jogo (como o PS5): musica/<ID>.pcm (22050 Hz, 16 bits, estereo), entra e sai com fade
-static int mus_fd = -1, mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames; static float mus_gain; static char mus_name[80]; static float mus_ang;
+static int mus_fd = -1, mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames, mus_target = -1; static float mus_gain; static char mus_name[80]; static float mus_ang;
 static void music_stop(void) {
 #ifdef DEMO
     return;
@@ -534,12 +534,13 @@ static void music_tick(int want) {   // want = jogo que deveria tocar (-1 = nenh
     if (mus_off < 0) mus_off = file_exists(APPDIR "musica_off.txt");
     if (mus_off) want = -1;
     if (mus_ok < 0) return;
-    /* Aguarda a selecao estabilizar antes de trocar arquivos e reiniciar o stream. */
-    if (want != mus_for) {
-        if (want != mus_pending) { mus_pending = want; mus_pending_frames = 0; }
-        if (++mus_pending_frames < 24) want = mus_for;
-        else { mus_pending = -2; mus_pending_frames = 0; }
-    } else { mus_pending = -2; mus_pending_frames = 0; }
+    /* Aguarda a selecao ficar parada ~0,4 s antes de trocar de musica (evita engasgos ao passar pelas capas).
+       A escolha estavel fica guardada em mus_target, para o fade de saida continuar quadro a quadro ate o fim
+       (antes ela era zerada depois de 24 quadros e o fade voltava a subir: a primeira musica nunca trocava). */
+    if (want != mus_pending) { mus_pending = want; mus_pending_frames = 0; }
+    else if (mus_pending_frames < 24) mus_pending_frames++;
+    if (mus_pending_frames >= 24) mus_target = mus_pending;
+    want = mus_target;
     if (want != mus_for) {
         mus_gain -= 0.06f;                                   // apaga a anterior
         if (mus_gain <= 0 || mus_fd < 0) {
