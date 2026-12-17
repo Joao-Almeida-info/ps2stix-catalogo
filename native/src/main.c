@@ -649,6 +649,7 @@ static __attribute__((unused)) unsigned ms_since(clock_t c0) { clock_t d = clock
 // ao som a cada 10 ms. Carregar capa, prints e miniaturas trava a tela por um instante; antes isso deixava o som
 // sem dados (engasgo). Agora a thread continua tocando da reserva enquanto a tela carrega.
 static int mus_fd = -1, mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames, mus_target = -1; static volatile float mus_gain; static char mus_name[80]; static float mus_ang;
+static GSTEXTURE mus_art; static int mus_art_ok;   // foto da musica (musica/<ID>.png ou .jpg), opcional: sem ela o disco usa a capa do jogo
 #ifndef DEMO
 #define MUS_RING (256 * 1024)                    // ~3 s de musica (22050 Hz x 4 bytes = 88 KB por segundo)
 static u8 mus_ring[MUS_RING] __attribute__((aligned(64)));
@@ -711,7 +712,10 @@ static void music_tick(int want) {   // want = jogo que deveria tocar (-1 = nenh
             mus_for = want;
             if (want >= 0 && games[want].id[0]) { char p[128]; snprintf(p, sizeof p, APPDIR "musica/%s.pcm", games[want].id); mus_fd = fileXioOpen(p, 1);
                 mus_name[0] = 0; snprintf(p, sizeof p, APPDIR "musica/%s.txt", games[want].id);   // nome da musica (1a linha)
-                int nf = fileXioOpen(p, 1); if (nf >= 0) { int r = fileXioRead(nf, mus_name, sizeof mus_name - 1); fileXioClose(nf); mus_name[r > 0 ? r : 0] = 0; for (char *c = mus_name; *c; c++) if (*c == '\r' || *c == '\n') { *c = 0; break; } } }
+                int nf = fileXioOpen(p, 1); if (nf >= 0) { int r = fileXioRead(nf, mus_name, sizeof mus_name - 1); fileXioClose(nf); mus_name[r > 0 ? r : 0] = 0; for (char *c = mus_name; *c; c++) if (*c == '\r' || *c == '\n') { *c = 0; break; } }
+                img_free(&mus_art); mus_art_ok = 0;   // pequena (96 px): abre uma vez so, ao trocar de musica
+                snprintf(p, sizeof p, APPDIR "musica/%s.png", games[want].id); mus_art_ok = img_load(p, 96, &mus_art);
+                if (!mus_art_ok) { snprintf(p, sizeof p, APPDIR "musica/%s.jpg", games[want].id); mus_art_ok = img_load(p, 96, &mus_art); } }
         } else mus_gain = g;
     } else if (mus_fd >= 0 && mus_gain < 1) { float g = mus_gain + 0.02f; mus_gain = g > 1 ? 1 : g; }
     if (mus_fd < 0) return;
@@ -1179,6 +1183,7 @@ static void draw_vinyl(float x, float cy, GSTEXTURE *ct) {
     circle(dx + 1, cy + 2, r + 2, RGBA(0, 0, 0, a / 2));               // sombra
     circle(dx, cy, r, RGBA(14, 14, 18, a));                             // vinil
     for (int g = 0; g < 4; g++) circle(dx, cy, r - 3 - g * 3, RGBA(g & 1 ? 14 : 24, g & 1 ? 14 : 24, g & 1 ? 18 : 30, a));   // sulcos
+    if (mus_art_ok) ct = &mus_art;                                      // foto da propria musica, quando existe
     if (ct) {
         float side = ct->Width < ct->Height ? ct->Width : ct->Height;
         float v0 = ct->Height - side; if (v0 > ct->Height * 0.12f) v0 = ct->Height * 0.12f;
@@ -1945,23 +1950,19 @@ static void profile_screen(void) {
 #ifndef DEMO
     const char *name = prof_name; char pin[16] = "";
     { char b[16]; if (read_file(APPDIR "perfil_senha.txt", b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; snprintf(pin, sizeof pin, "%s", b); } }
-    int stage = 0, got = 0, err = 0; char typed[8] = "";
+    int stage = 0, got = 0, err = 0, go = -1; char typed[8] = "";
     for (int f = 0; ; f++) {
         anim_t++;
         boot_bg(0.5f);
         int al = f * 6 > 0x80 ? 0x80 : f * 6;
         text_c(CW / 2, 70, stage ? "Digite a senha" : "Quem esta jogando?", 1, RGBA(255, 255, 255, al));
-        // avatar vivo como no PS5: entra crescendo, "respira", anel branco pulsando e uma luz correndo pelo anel
+        // 2.7: avatar parado (so entra crescendo); brilha uma vez quando aperta X, como a capa no Jogar
         float in = f < 24 ? f / 24.0f : 1; in = 1 - (1 - in) * (1 - in) * (1 - in);
-        float cx = CW / 2, cy = CH / 2 - 10 - 4 * sinf(f * 0.03f), R = (48 + 8 * in) * (1 + 0.025f * sinf(f * 0.06f));
-        float rg = R + 7 + 2 * sinf(f * 0.08f);
-        circle(cx, cy, rg + 10, RGBA(90, 150, 255, (int)(0x14 * in)));                 // halo
-        circle(cx, cy, rg, RGBA(255, 255, 255, (int)((0x60 + 0x20 * sinf(f * 0.08f)) * in)));
+        float gk = go >= 0 ? sinf(3.1416f * go / 22.0f) : 0;
+        float cx = CW / 2, cy = CH / 2 - 10, R = 48 + 8 * in, rg = R + 7;
+        circle(cx, cy, rg + 10 + 8 * gk, RGBA(90, 150, 255, (int)((0x14 + 0x30 * gk) * in)));   // halo
+        circle(cx, cy, rg, RGBA(255, 255, 255, (int)((0x70 + 0x10 * gk) * in)));
         circle(cx, cy, rg - 2.5f, RGBA(0, 0, 0, 0x80));                                 // vazio entre o anel e a foto
-        for (int k = 0; k < 26; k++) {                                                   // luz correndo pelo anel
-            float a = f * 0.05f - k * 0.045f; int la = (int)(0x80 * (1 - k / 26.0f) * in);
-            circle(cx + cosf(a) * (rg - 1.2f), cy + sinf(a) * (rg - 1.2f), 2.0f, RGBA(255, 255, 255, la));
-        }
         avatar(cx, cy, R, 1, 1.6f, al);
         text_c(cx, cy + R + 16, name, 1, RGBA(255, 255, 255, al));
         if (stage) {   // 4 bolinhas da senha
@@ -1969,12 +1970,13 @@ static void profile_screen(void) {
             if (err) text_c(cx, cy + R + 92, "Senha errada", 0, RGBA(255, 120, 120, 0x80));
         } else text_c(cx, CH - 50, "X  Entrar", 0, RGBA(200, 210, 235, al));
         present();
+        if (go >= 0) { if (++go >= 22) break; continue; }   // brilho do aperto e entra
         u32 p = pad_read(); static u32 last; u32 pr = p & ~last; last = p;
-        if (!stage && (pr & PAD_CROSS) && f > 10) { if (!pin[0]) break; stage = 1; got = 0; err = 0; continue; }
+        if (!stage && (pr & PAD_CROSS) && f > 10) { if (!pin[0]) { go = 0; continue; } stage = 1; got = 0; err = 0; continue; }
         if (stage) {
             char c = (pr & PAD_CROSS) ? 'X' : (pr & PAD_CIRCLE) ? 'O' : (pr & PAD_TRIANGLE) ? 'T' : (pr & PAD_SQUARE) ? 'Q' : 0;
             if (c && got < 4) { typed[got++] = c; typed[got] = 0; err = 0; }
-            if (got == 4) { if (!strcmp(typed, pin)) break; err = 1; got = 0; }
+            if (got == 4) { if (!strcmp(typed, pin)) { go = 0; continue; } err = 1; got = 0; }
         }
     }
     for (int f = 0; f < 16; f++) { anim_t++; boot_bg(0.5f); rect(0, 0, CW, CH, RGBA(8, 12, 30, f * 8)); present(); }
