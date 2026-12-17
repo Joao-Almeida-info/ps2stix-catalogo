@@ -164,7 +164,7 @@ src/main.c:807:55: warning: '%s' directive output may be truncated writing up to
   807 |             char cur[200]; snprintf(cur, sizeof cur, "%s", line); int L = strlen(cur); if (L && cur[L - 1] == '\r') cur[L - 1] = 0;
       |                                                       ^~
 In function 'fix_fmcb',
-    inlined from 'main' at src/main.c:1797:36:
+    inlined from 'main' at src/main.c:1799:36:
 src/main.c:807:28: note: 'snprintf' output between 1 and 16384 bytes into a destination of size 200
   807 |             char cur[200]; snprintf(cur, sizeof cur, "%s", line); int L = strlen(cur); if (L && cur[L - 1] == '\r') cur[L - 1] = 0;
       |                            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
