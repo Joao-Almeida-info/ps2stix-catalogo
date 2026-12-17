@@ -502,6 +502,56 @@ static void img_free(GSTEXTURE *t) { if (t->Mem) { gsKit_TexManager_free(gs, t);
 // passa a imagem de uma variavel para outra. A memoria de video e marcada pelo endereco da variavel,
 // entao solta o lugar antigo antes: a proxima imagem nao reaproveita um lugar de outro tamanho.
 static void tex_move(GSTEXTURE *dst, GSTEXTURE *src) { gsKit_TexManager_free(gs, src); *dst = *src; memset(src, 0, sizeof *src); }
+// ---------------------------------------------------------------- perfil: nome e foto
+// a foto fica guardada ja pequena (96x96, sem compressao): ao ligar nao precisa abrir jpg/png
+#define AV_S 96
+#define AV_FILE APPDIR "perfil_foto.raw"
+static GSTEXTURE av_tex; static int av_ok;
+static char prof_name[16] = "Joao";
+static void av_set(u32 *px) {
+    img_free(&av_tex);
+    av_tex.Width = AV_S; av_tex.Height = AV_S; av_tex.PSM = GS_PSM_CT32; av_tex.Mem = px;
+    av_tex.Filter = GS_FILTER_LINEAR; av_tex.Delayed = 1; av_ok = 1;
+}
+// recorta o quadrado do meio de uma imagem ja aberta e guarda como foto do perfil
+static int av_from(GSTEXTURE *s) {
+    if (!s->Mem || s->PSM != GS_PSM_CT32 || s->Width < 8 || s->Height < 8) return 0;
+    int w = s->Width, h = s->Height, side = w < h ? w : h, x0 = (w - side) / 2, y0 = (h - side) / 2;
+    u32 *px = memalign(128, AV_S * AV_S * 4); if (!px) return 0;
+    const u32 *src = (const u32 *)s->Mem;
+    for (int y = 0; y < AV_S; y++) for (int x = 0; x < AV_S; x++) px[y * AV_S + x] = src[(y0 + y * side / AV_S) * w + x0 + x * side / AV_S] | 0x80000000u;
+    int fd = fileXioOpen(AV_FILE, 0x0002 | 0x0200 | 0x0400);
+    if (fd >= 0) { fileXioWrite(fd, (void *)px, AV_S * AV_S * 4); fileXioClose(fd); }
+    av_set(px);
+    return fd >= 0;
+}
+static void profile_load(void) {
+    char b[64]; if (read_file(APPDIR "perfil.txt", b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(prof_name, sizeof prof_name, "%s", b); }
+#ifdef DEMO
+    {   // so para a foto do emulador: uma "foto" de degrade no lugar da do pendrive
+        u32 *px = memalign(128, AV_S * AV_S * 4);
+        for (int y = 0; y < AV_S; y++) for (int x = 0; x < AV_S; x++) {
+            int dx = x - 48, dy = y - 40, d = dx * dx + dy * dy;
+            u32 r = d < 300 ? 250 : 40 + x, g = d < 300 ? 200 : 90 + y, bl = d < 300 ? 120 : 200;
+            px[y * AV_S + x] = r | (g << 8) | (bl << 16) | 0x80000000u;
+        }
+        av_set(px);
+    }
+#else
+    int fd = fileXioOpen(AV_FILE, 1); if (fd < 0) return;
+    u32 *px = memalign(128, AV_S * AV_S * 4);
+    int n = px ? fileXioRead(fd, (void *)px, AV_S * AV_S * 4) : 0; fileXioClose(fd);
+    if (n == AV_S * AV_S * 4) av_set(px); else if (px) free(px);
+#endif
+}
+static void av_remove(void) { img_free(&av_tex); av_ok = 0; fileXioRemove(AV_FILE); }
+// desenha a foto redonda (ou a bolinha com a inicial) com centro em cx, cy
+static void avatar(float cx, float cy, float r, int big, float ts, int al) {
+    if (av_ok) { tex_rrect(&av_tex, cx - r, cy - r, 2 * r, 2 * r, r, 0, 0, AV_S, AV_S, RGBA(255, 255, 255, al)); return; }
+    circle(cx, cy, r, RGBA(60, 110, 230, al));
+    char ini[2] = {(char)toupper((unsigned char)prof_name[0]), 0};
+    float o = TS; TS = ts; text_c(cx, cy - line_h(big) / 2, ini, big, RGBA(255, 255, 255, al)); TS = o;
+}
 // capa do jogo: as pequenas que o PS2 Console antigo baixou, ou as do OPL (pasta ART)
 static int cover_path(Game *g, char *out, int n) {
     if (!g->idTried) read_iso_id(g);
@@ -956,8 +1006,7 @@ static void topbar(void) {
         // perfil: bolinha colorida com a inicial (como o avatar do PS5)
         float ax = cx0 - 46, ay = 20 + line_h(0) / 2;
         circle(ax, ay, 15, RGBA(255, 255, 255, 0x80));
-        circle(ax, ay, 13.5f, RGBA(60, 110, 230, 0x80));
-        text_c(ax, ay - line_h(0) / 2, "J", 0, RGBA(255, 255, 255, 0x80));
+        avatar(ax, ay, 13.5f, 0, 1, 0x80);
     }
 }
 
@@ -1086,7 +1135,11 @@ static void draw_vinyl(float x, float cy, GSTEXTURE *ct) {
         rrect(tx + b * 5, cy - 4 - h, 3, h, 1.5f, RGBA(235, 240, 255, ta));
     }
     TS = 0.66f; text(tx + 19, cy - line_h(0) - 1, "Tocando agora", 0, RGBA(154, 166, 200, ta));
-    TS = 0.74f; char nm[80]; fit(nm, mus_name[0] ? mus_name : "Musica do jogo", CW - tx - 24, 1); text(tx, cy + 1, nm, 1, RGBA(255, 255, 255, ta)); TS = 1;
+    {   // nome da musica: diminui ate caber inteiro antes da borda (a TV corta as pontas da imagem)
+        const char *mn = mus_name[0] ? mus_name : "Musica do jogo"; float maxw = CW - tx - 64;
+        TS = 0.62f; while (TS > 0.46f && text_w(mn, 1) > maxw) TS -= 0.04f;
+        char nm[80]; fit(nm, mn, maxw, 1); text(tx, cy + 1, nm, 1, RGBA(255, 255, 255, ta)); TS = 1;
+    }
 }
 static void draw_games(void) {
     if (!ngames) {
@@ -1202,9 +1255,18 @@ static void draw_list(const char **labels, int n, int sel) {
     }
 }
 
-static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", ""};
-#define NSET 11
+static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", "", "", ""};
+#define NSET 13
 static int pin_mode; static char pin_buf[8]; static int pin_n;
+// nome do perfil pelo controle: setas mudam a letra e a posicao
+static const char NCH[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+#define NAME_MAX 12
+static int name_mode, name_cur; static char name_buf[NAME_MAX + 1];
+static void name_open(void) { snprintf(name_buf, sizeof name_buf, "%s", prof_name); name_cur = strlen(name_buf) - 1; if (name_cur < 0) { strcpy(name_buf, "A"); name_cur = 0; } name_mode = 1; }
+static void name_step(int d) {
+    const char *q = strchr(NCH, name_buf[name_cur]); int i = q ? (int)(q - NCH) : 0, n = sizeof NCH - 1;
+    name_buf[name_cur] = NCH[(i + d + n) % n];
+}
 static int info_open, offl = -1;
 static int cc_open, cc_sel; static float cc_k;   // central de controle
 static const char *CC[] = {"Jogos", "Imagem", "Atualizar", "Reiniciar", "Desligar"};
@@ -1243,7 +1305,9 @@ static void frame(void) {
         if (offl < 0) offl = file_exists(APPDIR "offline.txt");
         char nt[64]; snprintf(nt, sizeof nt, "Internet ao ligar: %s", offl ? "desligada" : "ligada");
         char mu[48]; snprintf(mu, sizeof mu, "Musica dos jogos: %s", mus_off > 0 ? "desligada" : "ligada");
-        const char *l[NSET]; for (int i = 0; i < NSET; i++) l[i] = SET[i]; l[0] = v; l[2] = nt; l[10] = mu;
+        char pn[40]; snprintf(pn, sizeof pn, "Nome do perfil: %s", prof_name);
+        const char *pf = av_ok ? "Foto do perfil: tirar a foto" : "Foto do perfil: escolher na aba Midia";
+        const char *l[NSET]; for (int i = 0; i < NSET; i++) l[i] = SET[i]; l[0] = v; l[2] = nt; l[10] = mu; l[11] = pn; l[12] = pf;
         draw_list(l, NSET, sel_s);
         text_r(CW - 48, CH - 26 - line_h(0) / 2, "PS2 Console " VERSION, 0, RGBA(120, 132, 170, 0x80));
         if (pin_mode) {
@@ -1252,6 +1316,28 @@ static void frame(void) {
             text_c(CW / 2, CH / 2 - 60, "Aperte 4 botoes para a senha", 0, RGBA(255, 255, 255, 0x80));
             for (int k = 0; k < 4; k++) circle(CW / 2 - 36 + k * 24, CH / 2 + 4, 7, k < pin_n ? RGBA(255, 255, 255, 0x80) : RGBA(90, 100, 120, 0x80));
             text_c(CW / 2, CH / 2 + 40, "SELECT tira a senha", 0, RGBA(160, 170, 200, 0x80));
+        }
+        if (name_mode) {   // editor do nome
+            float w = 520, h = 190, x0 = CW / 2 - w / 2, y0 = CH / 2 - h / 2;
+            rect(0, 0, CW, CH, RGBA(0, 0, 0, 0x50));
+            rrect(x0, y0, w, h, 18, RGBA(36, 36, 46, 0x80));
+            text_c(CW / 2, y0 + 16, "Nome do perfil", 0, RGBA(200, 208, 230, 0x80));
+            int n = strlen(name_buf); float cw = 0, tw = 0;
+            for (int i = 0; i < n; i++) { char c[2] = {name_buf[i] == ' ' ? '_' : name_buf[i], 0}; tw += text_w(c, 1) + 4; }
+            float x = CW / 2 - tw / 2, ty = y0 + 58;
+            for (int i = 0; i < n; i++) {
+                char c[2] = {name_buf[i] == ' ' ? '_' : name_buf[i], 0}; cw = text_w(c, 1);
+                if (i == name_cur) {
+                    rrect(x - 4, ty - 6, cw + 8, line_h(1) + 12, 8, RGBA(255, 255, 255, 0x80));
+                    pill(x + cw / 2 - 6, ty - 16, 12, 4, RGBA(255, 255, 255, 0x80));
+                    pill(x + cw / 2 - 6, ty + line_h(1) + 12, 12, 4, RGBA(255, 255, 255, 0x80));
+                }
+                text(x, ty, c, 1, i == name_cur ? RGBA(16, 24, 40, 0x80) : RGBA(255, 255, 255, 0x80));
+                x += cw + 4;
+            }
+            TS = 0.78f; float hx = x0 + 24, hy = y0 + h - 28;
+            hx = btn(hx, hy, B_CROSS, "Salvar"); hx = btn(hx, hy, B_CIRCLE, "Cancelar"); hx = btn(hx, hy, B_SQUARE, "Apagar letra");
+            text(hx, hy - line_h(0) / 2, "Setas: letra", 0, RGBA(160, 170, 200, 0x80)); TS = 1;
         }
         if (info_open) {   // cartao de informacoes
             float w = 420, h = 210, x = CW / 2 - w / 2, y = CH / 2 - h / 2;
@@ -1364,6 +1450,7 @@ static void draw_media(void) {
         char t[32]; snprintf(t, sizeof t, "%d / %d", sel_p + 1, nphotos);
         pill(CW / 2 - 50, CH - 44, 100, 30, RGBA(30, 30, 36, 0x80));
         text_c(CW / 2, CH - 29 - line_h(0) / 2, t, 0, RGBA(255, 255, 255, 0x80));
+        if (ptex_ok) { TS = 0.78f; pill(40, CH - 46, text_w("Usar no perfil", 0) + 64, 34, RGBA(30, 30, 36, 0x80)); btn(48, CH - 29, B_TRI, "Usar no perfil"); TS = 1; }
         return;
     }
     const char *l[MAXP]; for (int i = 0; i < nphotos; i++) l[i] = base_name(photos[i]);
@@ -1410,6 +1497,27 @@ static void set_video(int v) {
 }
 
 static void input(u32 p) {
+    if (name_mode) {
+#ifdef DEMO
+        if (p & (PAD_R1 | PAD_L1)) name_mode = 0; else
+#endif
+        {
+        int n = strlen(name_buf);
+        if (p & PAD_UP) name_step(1);
+        if (p & PAD_DOWN) name_step(-1);
+        if (p & PAD_LEFT) { if (name_cur > 0) name_cur--; }
+        if (p & PAD_RIGHT) { if (name_cur < n - 1) name_cur++; else if (n < NAME_MAX) { name_buf[n] = 'a'; name_buf[n + 1] = 0; name_cur = n; } }
+        if ((p & PAD_SQUARE) && n > 1) { memmove(name_buf + name_cur, name_buf + name_cur + 1, n - name_cur); if (name_cur >= n - 1) name_cur = n - 2; }
+        if (p & PAD_CIRCLE) name_mode = 0;
+        if (p & (PAD_CROSS | PAD_START)) {
+            int e = strlen(name_buf); while (e > 0 && name_buf[e - 1] == ' ') name_buf[--e] = 0;
+            char *b = name_buf; while (*b == ' ') b++;
+            if (*b) { snprintf(prof_name, sizeof prof_name, "%s", b); char f[24]; snprintf(f, sizeof f, "%s\n", prof_name); write_file(APPDIR "perfil.txt", f, 0); toast("Nome salvo"); }
+            name_mode = 0;
+        }
+        return;
+        }
+    }
     if ((p & PAD_SELECT) && !pin_mode) { cc_open = !cc_open; cc_sel = 0; opt_open = 0; return; }
     if (cc_open) {
         if (p & PAD_RIGHT) cc_sel = (cc_sel + 1) % NCC;
@@ -1462,6 +1570,7 @@ static void input(u32 p) {
         if (view_open) {
             if (p & (PAD_RIGHT | PAD_R2)) sel_p = (sel_p + 1) % nphotos;
             if (p & (PAD_LEFT | PAD_L2)) sel_p = (sel_p + nphotos - 1) % nphotos;
+            if ((p & PAD_TRIANGLE) && ptex_ok && ptex_for == sel_p) toast(av_from(&ptex) ? "Foto do perfil trocada" : "Nao consegui guardar a foto");
             if (p & (PAD_CIRCLE | PAD_CROSS)) { view_open = 0; img_free(&ptex); ptex_ok = 0; ptex_for = -1; }
         } else {
             if (p & PAD_DOWN) sel_p = (sel_p + 1) % nphotos;
@@ -1498,6 +1607,8 @@ static void input(u32 p) {
             if (sel_s == 7) { busy("Saindo..."); net_quiet(); SifExitRpc(); LoadExecPS2("rom0:OSDSYS", 0, NULL); }
             if (sel_s == 8) { busy("Desligando..."); net_quiet(); poweroffShutdown(); }
             if (sel_s == 9) { pin_mode = 1; pin_n = 0; pin_buf[0] = 0; return; }
+            if (sel_s == 11) { name_open(); return; }
+            if (sel_s == 12) { if (av_ok) { av_remove(); toast("Foto do perfil tirada"); } else toast("Na aba Midia, abra uma foto e aperte triangulo"); }
             if (sel_s == 10) { if (mus_off > 0) { fileXioRemove(APPDIR "musica_off.txt"); mus_off = 0; } else { write_file(APPDIR "musica_off.txt", "1\n", 0); mus_off = 1; } }
         }
     }
@@ -1656,8 +1767,7 @@ static void splash(const char *sub) {
 // "Quem esta jogando?" + senha opcional (sequencia de 4 botoes), como no PS5
 static void profile_screen(void) {
 #ifndef DEMO
-    char name[32] = "Joao", pin[16] = "";
-    { char b[64]; if (read_file(APPDIR "perfil.txt", b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(name, sizeof name, "%s", b); } }
+    const char *name = prof_name; char pin[16] = "";
     { char b[16]; if (read_file(APPDIR "perfil_senha.txt", b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; snprintf(pin, sizeof pin, "%s", b); } }
     int stage = 0, got = 0, err = 0; char typed[8] = "";
     for (int f = 0; ; f++) {
@@ -1676,8 +1786,7 @@ static void profile_screen(void) {
             float a = f * 0.05f - k * 0.045f; int la = (int)(0x80 * (1 - k / 26.0f) * in);
             circle(cx + cosf(a) * (rg - 1.2f), cy + sinf(a) * (rg - 1.2f), 2.0f, RGBA(255, 255, 255, la));
         }
-        circle(cx, cy, R, RGBA(60, 110, 230, al));
-        char ini[2] = {name[0], 0}; TS = 1.6f; text_c(cx, cy - line_h(1) / 2, ini, 1, RGBA(255, 255, 255, al)); TS = 1;
+        avatar(cx, cy, R, 1, 1.6f, al);
         text_c(cx, cy + R + 16, name, 1, RGBA(255, 255, 255, al));
         if (stage) {   // 4 bolinhas da senha
             for (int k = 0; k < 4; k++) circle(cx - 36 + k * 24, cy + R + 70, 7, k < got ? RGBA(255, 255, 255, 0x80) : RGBA(90, 100, 120, 0x80));
@@ -1732,6 +1841,7 @@ int main(void) {
 #endif
     splash("Procurando jogos");
     scan_all();
+    profile_load();
     profile_screen();
     clock_read();
 #ifndef DEMO
@@ -1762,6 +1872,7 @@ int main(void) {
         if (press) input(press);
 #ifdef DEMO
         press_f = tab == 0 ? PRESS_UP : -1;   // so para a foto do emulador: mostra o brilho no ponto mais forte
+        if (tab == 2 && !name_mode) name_open();
 #else
         if (press_f >= 0 && ++press_f >= PRESS_LEN) { press_f = -1; play(&games[press_g]); }
 #endif
