@@ -79,4 +79,4 @@ jobs:
           git config user.name "ps2stix-bot"; git config user.email "ps2stix-bot@users.noreply.github.com"
           git add native/out bin64
           git commit -m "Resultado do PS2 Console nativo no emulador" || exit 0
-          git pull --rebase --autostash origin "${GITHUB_REF_NAME}"; git push
+          git pull --rebase -X theirs --autostash origin "${GITHUB_REF_NAME}"; git push   # duas rodadas seguidas: fica o resultado da mais nova
