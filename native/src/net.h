@@ -250,7 +250,8 @@ static void check_update(void) {
 
 // ---------------------------------------------------------------- pacotes (ex.: instalador do FreeMcBoot)
 // a rede baixa um arquivo por vez para a memoria; a thread principal grava (fileXio so numa thread)
-static char pk_dest[220]; static char *pk_buf; static int pk_len; static volatile int pk_state;   // 1 = gravar, 2 = gravado, 3 = erro
+static char pk_dest[220]; static char *pk_buf; static int pk_len, pk_off, pk_total; static volatile int pk_state;   // 1 = gravar, 2 = gravado, 3 = erro, 4 = ja estava completo
+// pk_off > 0: continua o arquivo a partir dali (arquivo grande em pedacos); pk_total: tamanho final (0 = nao confere)
 static volatile int inst_state, inst_k, inst_n;   // 1 baixando, 2 pronto, 3 falhou
 static char inst_name[32];
 static int is_text(const char *p) { const char *e = strrchr(p, '.'); return e && (!strcasecmp(e, ".txt") || !strcasecmp(e, ".js") || !strcasecmp(e, ".json") || !strcasecmp(e, ".md")); }
@@ -269,6 +270,27 @@ static void install_pkg(const char *name, const char *dest_dir) {
         int size = 0; char rel[200] = "";
         if (sscanf(line, "%d %199[^\r\n]", &size, rel) == 2 && !strstr(rel, "NotoSansJP")) {
             int text = is_text(rel);
+            if (!text && size > 512 * 1024) {   // arquivo grande (musica): baixa e grava em pedacos de 256 KB, como o b64.py separa
+                int parts = (size + 262143) / 262144, got = 0;
+                char *buf = malloc(262144 + 16); if (!buf) { ok = 0; break; }
+                for (int k = 0; k < parts && ok; k++) {
+                    snprintf(path, sizeof path, "/" NET_REPO "/%s/bin64/console/%s/pkg/%s.p%03d.txt", last_commit, name, rel, k);
+                    int code = http("raw.githack.com", path, NULL, 0, &o, &ol, 360 * 1024, NULL);
+                    if (code != 200 || !o) { ok = 0; if (o) free(o); char d[300]; char e[220]; json_esc(e, sizeof e, rel); snprintf(d, sizeof d, "{\"arquivo\":\"%s\",\"parte\":%d,\"http\":%d}", e, k, code); post_log("pacote: falhou", d); break; }
+                    int want = size - got > 262144 ? 262144 : size - got;
+                    int len = b64_decode(o, ol, (u8 *)buf, want); free(o);
+                    if (len != want) { ok = 0; post_log("pacote: parte errada", NULL); break; }
+                    snprintf(pk_dest, sizeof pk_dest, "%s%s", dest_dir, rel);
+                    pk_buf = buf; pk_len = len; pk_off = got; pk_total = size; pk_state = 1;
+                    for (int w = 0; w < 600 && pk_state == 1; w++) usleep(50 * 1000);   // a tela grava
+                    pk_buf = NULL;
+                    if (pk_state == 4) break;   // ja estava no pendrive, completo: nao baixa o resto
+                    if (pk_state != 2) { ok = 0; post_log("pacote: nao gravou no pendrive", NULL); break; }
+                    got += len;
+                }
+                free(buf); pk_off = pk_total = 0;
+                inst_k++; line = nl ? nl + 1 : NULL; continue;
+            }
             if (text) snprintf(path, sizeof path, "/" NET_REPO "/%s/console/%s/pkg/%s", last_commit, name, rel);
             else snprintf(path, sizeof path, "/" NET_REPO "/%s/bin64/console/%s/pkg/%s.txt", last_commit, name, rel);
             int code = http("raw.githack.com", path, NULL, 0, &o, &ol, size * 14 / 10 + 4096, NULL);
@@ -277,7 +299,7 @@ static void install_pkg(const char *name, const char *dest_dir) {
             if (!text) { buf = malloc(size + 16); if (!buf) { free(o); ok = 0; break; } len = b64_decode(o, ol, (u8 *)buf, size); free(o); }
             if (len != size) { free(buf); ok = 0; char d[300]; char e[220]; json_esc(e, sizeof e, rel); snprintf(d, sizeof d, "{\"arquivo\":\"%s\",\"bytes\":%d,\"esperado\":%d}", e, len, size); post_log("pacote: tamanho errado", d); break; }
             snprintf(pk_dest, sizeof pk_dest, "%s%s", dest_dir, rel);
-            pk_buf = buf; pk_len = len; pk_state = 1;
+            pk_buf = buf; pk_len = len; pk_off = pk_total = 0; pk_state = 1;
             for (int w = 0; w < 600 && pk_state == 1; w++) usleep(50 * 1000);   // a tela grava
             free(buf); pk_buf = NULL;
             if (pk_state != 2) { ok = 0; post_log("pacote: nao gravou no pendrive", NULL); break; }
@@ -327,7 +349,7 @@ static void ctl_poll(void) {
                     if (code == 200 && o && ol > 10000) {
                         for (int k = 0; id[k]; k++) id[k] = toupper((unsigned char)id[k]);
                         snprintf(pk_dest, sizeof pk_dest, APPDIR "musica/%s.pcm", id);
-                        pk_buf = o; pk_len = ol; pk_state = 1;
+                        pk_buf = o; pk_len = ol; pk_off = pk_total = 0; pk_state = 1;
                         for (int w = 0; w < 600 && pk_state == 1; w++) usleep(50 * 1000);
                         int ok = pk_state == 2; free(o); o = NULL;
                         if (nome[0]) {   // grava o nome ao lado (musica/<ID>.txt), mostrado junto do disco
@@ -403,6 +425,8 @@ static void net_thread(void *arg) {
     check_update();
     // 2b) capas e prints da IA: uma vez so (se nao veio atualizacao para instalar agora)
     if (art_auto && upd_state == 0 && last_commit[0]) { art_auto = 0; install_pkg("art", APPDIR); }
+    // 2c) musicas novas: uma vez so, depois das capas
+    if (mus_auto && upd_state == 0 && last_commit[0]) { mus_auto = 0; install_pkg("musica", APPDIR "musica/"); }
     // 3) controle remoto a cada ~15 s
     for (;;) {
         if (net_stop_req) { net_busy = 0; for (;;) SleepThread(); }
@@ -466,7 +490,7 @@ static void net_quiet(void) {
 #else
 static volatile int upd_req, off_req;
 static volatile int net_state, upd_state, upd_prog, upd_total, rmsg_seq, ctl_play_seq, logs_sent, net_clock_ok, fs_req_seq, fs_out_ready, pk_state, inst_state, inst_k, inst_n;
-static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len;
+static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len, pk_off, pk_total;
 static char fs_req[200], fs_out[1700];
 static volatile long net_clock_off;
 static char upd_ver[16], rmsg[240], ctl_play[96], net_ip[20], st_line[200];

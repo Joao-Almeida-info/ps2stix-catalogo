@@ -36,7 +36,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "2.4"
+#define VERSION "2.5"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 
@@ -98,6 +98,9 @@ static void nlog(const char *m) {
 #define ART_VER "ia1"
 #define ART_MARK APPDIR "art_ver.txt"
 static volatile int art_auto;
+#define MUS_VER "m1"   // trocar quando o pacote de musicas mudar: o PS2 baixa de novo uma vez
+#define MUS_MARK APPDIR "musica_ver.txt"
+static volatile int mus_auto;
 #include "net.h"
 
 // ---------------------------------------------------------------- configuracao (video)
@@ -122,7 +125,7 @@ static void cfg_save(void) {
 static GSGLOBAL *gs;
 static int hd;                 // 1 = 1080i (hires)
 static float CW, CH, SX, SY;   // tamanho da tela "logica" e escala para pixels
-static GSTEXTURE tex_s, tex_l, tex_ico, tex_hg, tex_vg, tex_sh, tex_bm;   // hg/vg: degrades suaves (sem faixas, sem linhas)
+static GSTEXTURE tex_s, tex_l, tex_ico, tex_hg, tex_vg, tex_sh, tex_bm, tex_pg;   // hg/vg: degrades suaves (sem faixas, sem linhas)
 #define RGBA(r, g, b, a) GS_SETREG_RGBAQ((r) >> 1, (g) >> 1, (b) >> 1, (a), 0x00)   // tudo e desenhado com textura: 128 = cor cheia
 
 static void alpha_tex32(GSTEXTURE *t, const unsigned char *alpha, int w, int h, int linear) {
@@ -192,6 +195,13 @@ static void video_init(void) {
             bm[y * 128 + x] = a > 255 ? 255 : (int)a;
         }
         alpha_tex32(&tex_bm, bm, 128, 128, 1);
+        static unsigned char pg[128 * 128];   // brilho do aperto: luz suave que preenche a capa, mais forte embaixo a esquerda
+        for (int y = 0; y < 128; y++) for (int x = 0; x < 128; x++) {
+            float dx = (x - 50) / 128.0f, dy = (y - 80) / 128.0f, d2 = dx * dx + dy * dy;
+            float a = 150 + 105 * expf(-d2 * 5.0f);
+            pg[y * 128 + x] = a > 255 ? 255 : (int)a;
+        }
+        alpha_tex32(&tex_pg, pg, 128, 128, 1);
         alpha_tex32(&tex_vg, v, 8, 64, 1);
     }
 }
@@ -654,8 +664,11 @@ static void snaps_step(int i) {
     snaps_k++;
 }
 static void cover_load(int i) {
-    img_free(&prevc); prev_ok = 0;
-    if (cover_ok && nsnaps > 0 && snap_fade >= 0.5f) {   // estava no carrossel: guarda a imagem que estava na tela
+    int keep = prev_ok && cover_ok && ((nsnaps == 0 && snaps_k < 2 && games[cover_for].id[0]) || (nsnaps > 0 && snap_fade < 0.5f));
+    if (keep) { img_free(&cover); cover_ok = 0; }   // o que esta na tela ainda e o fundo anterior: continua ele
+    else { img_free(&prevc); prev_ok = 0; }
+    if (keep) {}
+    else if (cover_ok && nsnaps > 0 && snap_fade >= 0.5f) {   // estava no carrossel: guarda a imagem que estava na tela
         int a = (snap_t / 420) % nsnaps; tex_move(&prevc, &snaps[a]); prev_ok = 1;
         img_free(&cover); cover_ok = 0;
     } else if (cover_ok) { tex_move(&prevc, &cover); prev_ok = 1; cover_ok = 0; }
@@ -884,17 +897,20 @@ static void background(void) {
         if (cover_fade < 1 && cover_ok) { cover_fade += 1.0f / 20; if (cover_fade > 1) cover_fade = 1; }
         float fa = 1 - (1 - cover_fade) * (1 - cover_fade);
         int carousel = nsnaps > 0 && cover_ok;
-        if (carousel && snap_fade < 1) { snap_fade += 1.0f / 30; if (snap_fade > 1) snap_fade = 1; }   // print entra por cima da capa
-        if (prev_ok && (!cover_ok || fa < 1)) {
+        // 2.5: jogo com prints fica com o fundo anterior ate o 1o print abrir (antes a capa grande aparecia antes do carrossel)
+        int waiting = cover_ok && cover_for >= 0 && games[cover_for].id[0] && nsnaps == 0 && snaps_k < 2;
+        if (!waiting && cover_ok && snap_fade < 1) { snap_fade += 1.0f / 30; if (snap_fade > 1) snap_fade = 1; }   // fundo novo entra por cima do anterior
+        float nf = prev_ok ? snap_fade : fa;
+        if (prev_ok && (!cover_ok || nf < 1)) {
             float vh = prevc.Width * CH / CW; if (vh > prevc.Height) vh = prevc.Height;
             tex_part(&prevc, 0, 0, CW, CH, 0.5f, 0.5f, prevc.Width - 1, vh - 1, RGBA(230, 230, 230, 0x80));
         }
-        if (cover_ok && (!carousel || snap_fade < 1)) {
+        if (cover_ok && ((!carousel && (!waiting || !prev_ok)) || (carousel && !prev_ok && snap_fade < 1))) {   // capa so para jogo sem print
             GSTEXTURE *bg = &cover;
             float vh = bg->Width * CH / CW; if (vh > bg->Height) vh = bg->Height;
-            tex_part(bg, 0, 0, CW, CH, 0.5f, 0.5f, bg->Width - 1, vh - 1, RGBA(230, 230, 230, (int)(0x80 * fa)));
+            tex_part(bg, 0, 0, CW, CH, 0.5f, 0.5f, bg->Width - 1, vh - 1, RGBA(230, 230, 230, (int)(0x80 * (carousel ? fa : nf))));
         }
-        if (cover_ok && fa >= 1 && prev_ok) { img_free(&prevc); prev_ok = 0; }
+        if (cover_ok && prev_ok && !waiting && nf >= 1) { img_free(&prevc); prev_ok = 0; }
         if (carousel) {   // carrossel: uma imagem por vez (duas grandes juntas faltavam memoria de video e piscava)
             snap_t++;
             unsigned per = 420; int a = (snap_t / per) % nsnaps; float ph = (snap_t % per) / (float)per;
@@ -988,13 +1004,26 @@ static void sheen(float x, float y, float s, float r) {
 }
 // brilho que corre pelo contorno da capa: uma luz branca suave e longa dando a volta devagar
 // feixe do PS5: uma faixa de luz horizontal e larga que desce pela capa inteira, de cima para baixo
-static void beam(float x, float y, float s, float r) {
+static __attribute__((unused)) void beam(float x, float y, float s, float r) {
     unsigned f = (anim_t - sheen_t0) % 300;   // passa ao escolher o jogo e repete a cada ~5 s
     if (f > 45) return;
     float k = f / 45.0f; k = k * k * (3 - 2 * k);
     float o = 64 - k * 64;                          // janela desce: a faixa vai do alto ate embaixo
     int al = (int)(0x78 * (f < 8 ? f / 8.0f : 1) * (f > 37 ? (45 - f) / 8.0f : 1));
     tex_rrect(&tex_bm, x, y, s, s, r, 32, o, 64, 64, RGBA(255, 255, 255, al));
+}
+// aperto do X (video do PS5): a capa acende por dentro (~0,35 s), apaga (~0,35 s) e so entao o jogo abre
+#define PRESS_UP 21
+#define PRESS_LEN 42
+static int press_f = -1, press_g;
+static float press_k(void) {
+    if (press_f < 0) return 0;
+    float k = press_f < PRESS_UP ? press_f / (float)PRESS_UP : 1 - (press_f - PRESS_UP) / (float)(PRESS_LEN - PRESS_UP);
+    if (k < 0) k = 0; return k * k * (3 - 2 * k);
+}
+static void press_glow(float x, float y, float s, float r) {
+    float k = press_k(); if (k <= 0) return;
+    tex_rrect(&tex_pg, x, y, s, s, r, 0, 0, 128, 128, RGBA(255, 255, 255, (int)(0x5C * k)));
 }
 static void outline_gleam(float x, float y, float s, float r) {
     float P = 4 * (s - 2 * r) + 6.2832f * r, head = fmodf(anim_t * (P / 200.0f), P), L = P * 0.35f;
@@ -1079,11 +1108,11 @@ static void draw_games(void) {
         float y = on ? 66 : 66 + (big - small) / 2;
         Game *g = &games[i];
         if (on) {   // como no video do PS5: contorno branco fino com folga escura, que aparece junto com o crescimento
-            int oa = (int)(0x80 * grow) ; if (focus != 0) oa /= 2;
+            int oa = (int)(0x80 * grow) ; if (focus != 0 && press_f < 0) oa /= 2;
             rrect(x - 5, y - 5, s + 10, s + 10, 19, RGBA(235, 238, 245, oa));
             rrect(x - 3, y - 3, s + 6, s + 6, 17, RGBA(12, 14, 20, 0x80));
         }
-        if (on && focus == 0 && grow > 0.9f) glow_after = 1, gx = x, gy = y, gs = s;
+        if (on) glow_after = 1, gx = x, gy = y, gs = s;   // posicao da capa escolhida (para o brilho do aperto)
         GSTEXTURE *ct = (on && cover_ok && cover_for == i) ? &cover : (g->thumbState == 1 ? &g->thumb : NULL);
         if (ct) {
             // quadrado da capa sem a faixa "PlayStation 2" do alto, com os cantos redondos
@@ -1096,7 +1125,7 @@ static void draw_games(void) {
             text_c(x + s / 2, y + s / 2 - line_h(on) / 2, g->ini, on, RGBA(255, 255, 255, 0x80));
         }
     }
-    if (glow_after) beam(gx, gy, gs, 14);   // feixe de luz descendo pela capa inteira (como no PS5)
+    if (glow_after && press_f >= 0) press_glow(gx, gy, gs, 14);   // 2.5: sem o feixe repetindo; a capa so brilha quando aperta X
     Game *g = &games[sel_g];
     {   // como no PS5: selo da plataforma + nome do jogo embaixo das outras capas
         float bx = 48 + big + 22, by = 66 + big - 2 - (big - small) / 2 + 6;
@@ -1404,7 +1433,7 @@ static void input(u32 p) {
         if (p & (PAD_CIRCLE | PAD_TRIANGLE)) opt_open = 0;
         if (p & PAD_CROSS) {
             opt_open = 0;
-            if (opt_sel == 0) { if (file_exists("mass0:/APPS/neutrino/neutrino.elf")) play(&games[sel_g]); else toast("Neutrino nao encontrado em APPS/neutrino"); }
+            if (opt_sel == 0) { if (file_exists("mass0:/APPS/neutrino/neutrino.elf")) { press_f = 0; press_g = sel_g; } else toast("Neutrino nao encontrado em APPS/neutrino"); }
             if (opt_sel == 1) { Game *g = &games[sel_g]; g->gsm = (g->gsm + 1) % 5; gsm_save(); toast(g->gsm ? "Se o jogo travar ou tremer, troque o modo aqui" : "Video original do jogo"); opt_open = 1; }
             if (opt_sel == 2) { if (file_exists("mass0:/APPS/OPL/OPNPS2LD.ELF")) launch("mass0:/APPS/OPL/OPNPS2LD.ELF", 0, NULL); else toast("OPL nao encontrado em APPS/OPL"); }
             if (opt_sel == 3) { cover_free(); cover_for = -1; for (int i = 0; i < ngames; i++) { img_free(&games[i].thumb); games[i].thumbState = 0; games[i].noCover = 0; } scan_all(); sel_g = sel_a = 0; focus = 0; char t[64]; snprintf(t, sizeof t, "%d jogos, %d apps", ngames, napps); toast(t); }
@@ -1426,7 +1455,7 @@ static void input(u32 p) {
         if (old != sel_g) { grow = 0; sheen_t0 = anim_t + 10; }
         if ((p & PAD_CROSS) && focus == 1 && fbtn == 1) { opt_open = 1; opt_sel = 0; }
         else if (p & PAD_CROSS) {
-            if (file_exists("mass0:/APPS/neutrino/neutrino.elf")) play(&games[sel_g]);
+            if (file_exists("mass0:/APPS/neutrino/neutrino.elf")) { press_f = 0; press_g = sel_g; }   // brilho primeiro, o jogo abre no fim dele
             else toast("Neutrino nao encontrado em APPS/neutrino");
         }
     } else if (tab == 3 && nphotos) {
@@ -1533,8 +1562,13 @@ static void fs_run(void) {
 static void pk_write(void) {
     char d[220]; snprintf(d, sizeof d, "%s", pk_dest);
     for (char *p = d + 7; *p; p++) if (*p == '/') { *p = 0; fileXioMkdir(d, 0777); *p = '/'; }
-    int fd = fileXioOpen(pk_dest, 0x0002 | 0x0200 | 0x0400);
+    if (pk_total > 0 && pk_off == 0) {   // arquivo grande: se ja esta inteiro no pendrive, nao regrava
+        int fr = fileXioOpen(pk_dest, 1);
+        if (fr >= 0) { int sz = fileXioLseek(fr, 0, SEEK_END); fileXioClose(fr); if (sz == pk_total) { pk_state = 4; return; } }
+    }
+    int fd = fileXioOpen(pk_dest, pk_off > 0 ? 0x0002 : (0x0002 | 0x0200 | 0x0400));
     if (fd < 0) { pk_state = 3; return; }
+    if (pk_off > 0 && fileXioLseek(fd, pk_off, SEEK_SET) != pk_off) { fileXioClose(fd); pk_state = 3; return; }
     int w = 0; while (w < pk_len) { int c = pk_len - w > 65536 ? 65536 : pk_len - w; int r = fileXioWrite(fd, pk_buf + w, c); if (r <= 0) break; w += r; }
     fileXioClose(fd);
     pk_state = w == pk_len ? 2 : 3;
@@ -1706,6 +1740,7 @@ int main(void) {
     if (cfg_pending) confirm_video();
 #ifndef DEMO
     { char b[16] = ""; art_auto = read_file(ART_MARK, b, sizeof b) <= 0 || strncmp(b, ART_VER, strlen(ART_VER)) != 0; }
+    { char b[16] = ""; mus_auto = read_file(MUS_MARK, b, sizeof b) <= 0 || strncmp(b, MUS_VER, strlen(MUS_VER)) != 0; }
     if (!file_exists(APPDIR "offline.txt")) net_start();   // offline.txt no pendrive desliga a internet
 #endif
 
@@ -1717,17 +1752,25 @@ int main(void) {
         if (t % 40 == 20) now = (t / 40) % 9 == 8 ? PAD_R1 : ((t / 400) % 3 == 0 ? PAD_RIGHT : PAD_DOWN);
 #endif
         u32 press = now & ~old;
+#ifndef DEMO
+        if (press_f >= 0) press = 0;   // durante o brilho do aperto o controle espera
+#endif
         // segurar esquerda/direita/cima/baixo repete
         u32 dirs = now & (PAD_LEFT | PAD_RIGHT | PAD_UP | PAD_DOWN);
         if (dirs && dirs == (old & dirs)) { if (++hold > 22 && hold % 6 == 0) press |= dirs; } else hold = 0;
         old = now;
         if (press) input(press);
+#ifdef DEMO
+        press_f = tab == 0 ? PRESS_UP : -1;   // so para a foto do emulador: mostra o brilho no ponto mais forte
+#else
+        if (press_f >= 0 && ++press_f >= PRESS_LEN) { press_f = -1; play(&games[press_g]); }
+#endif
         // leitura do pendrive em etapas, uma por quadro e so com o jogo parado:
         // capa (ou a do vizinho que ja estava aberta) -> prints -> capas dos vizinhos -> miniaturas
         { static int last_sel = -1; static unsigned rest;
           if (sel_g != last_sel || tab != 0 || hold) { last_sel = sel_g; rest = 0; } else if (rest < 100000) rest++;
           if (tab == 0 && ngames && cover_for != sel_g && hold == 0 && grow > 0.9f) cover_load(sel_g);
-          else if (tab == 0 && ngames && cover_for == sel_g && snaps_k < 2 && rest >= 40u + snaps_k * 25u && (cover_fade >= 1 || !cover_ok)) snaps_step(sel_g);
+          else if (tab == 0 && ngames && cover_for == sel_g && snaps_k < 2 && rest >= 20u + snaps_k * 40u) snaps_step(sel_g);
           else if (tab == 0 && ngames && cover_for == sel_g && snaps_k >= 2 && rest >= 100 && rest % 20 == 0 && near_step(sel_g)) {}
           else if (hold == 0 && t > 30 && (t & 1)) thumbs_tick(); }
         if (++clock_frame % 120 == 0) clock_read();
@@ -1736,7 +1779,8 @@ int main(void) {
         if (off_req && upd_state != 1) { busy("Desligando..."); net_quiet(); poweroffShutdown(); }
         if (pk_state == 1) pk_write();
         { static int was; if (inst_state == 2 && was != 2) {
-            if (!strcmp(inst_name, "art")) { cover_free(); cover_for = -1; for (int i = 0; i < ngames; i++) { img_free(&games[i].thumb); games[i].thumbState = 0; games[i].noCover = 0; } write_file(ART_MARK, ART_VER "\n", 0); toast("Capas e prints em alta definicao prontos"); }
+            if (!strcmp(inst_name, "musica")) { mus_for = -2; write_file(MUS_MARK, MUS_VER "\n", 0); toast("Musicas novas prontas"); }
+            else if (!strcmp(inst_name, "art")) { cover_free(); cover_for = -1; for (int i = 0; i < ngames; i++) { img_free(&games[i].thumb); games[i].thumbState = 0; games[i].noCover = 0; } write_file(ART_MARK, ART_VER "\n", 0); toast("Capas e prints em alta definicao prontos"); }
             else { scan_all(); toast("Instalador do FreeMcBoot pronto em Apps"); } } was = inst_state; }
         {   // pedido remoto de pasta/arquivo
             static int seen; if (fs_req_seq != seen && !fs_out_ready) { seen = fs_req_seq; fs_run(); }
