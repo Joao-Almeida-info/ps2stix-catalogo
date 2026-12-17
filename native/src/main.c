@@ -1752,14 +1752,16 @@ int main(void) {
         if (t % 40 == 20) now = (t / 40) % 9 == 8 ? PAD_R1 : ((t / 400) % 3 == 0 ? PAD_RIGHT : PAD_DOWN);
 #endif
         u32 press = now & ~old;
+#ifndef DEMO
         if (press_f >= 0) press = 0;   // durante o brilho do aperto o controle espera
+#endif
         // segurar esquerda/direita/cima/baixo repete
         u32 dirs = now & (PAD_LEFT | PAD_RIGHT | PAD_UP | PAD_DOWN);
         if (dirs && dirs == (old & dirs)) { if (++hold > 22 && hold % 6 == 0) press |= dirs; } else hold = 0;
         old = now;
         if (press) input(press);
 #ifdef DEMO
-        { unsigned c = t % 150; if (tab == 0 && c < PRESS_LEN) press_f = c; else if (press_f >= 0 && c >= PRESS_LEN) press_f = -1; }   // so para a foto do emulador
+        press_f = tab == 0 ? PRESS_UP : -1;   // so para a foto do emulador: mostra o brilho no ponto mais forte
 #else
         if (press_f >= 0 && ++press_f >= PRESS_LEN) { press_f = -1; play(&games[press_g]); }
 #endif
