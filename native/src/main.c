@@ -1499,7 +1499,8 @@ static void set_video(int v) {
 static void input(u32 p) {
     if (name_mode) {
 #ifdef DEMO
-        if (p & (PAD_R1 | PAD_L1)) name_mode = 0; else
+        if (p & (PAD_R1 | PAD_L1)) name_mode = 0;   // so na foto do emulador: fecha e segue trocando de aba
+        if (!name_mode) {} else
 #endif
         {
         int n = strlen(name_buf);
@@ -1872,7 +1873,7 @@ int main(void) {
         if (press) input(press);
 #ifdef DEMO
         press_f = tab == 0 ? PRESS_UP : -1;   // so para a foto do emulador: mostra o brilho no ponto mais forte
-        if (tab == 2 && !name_mode) name_open();
+        { static int last_tab = -1, vis; if (tab == 2 && last_tab != 2) { vis++; if (vis == 1) name_open(); else sel_s = NSET - 3; } last_tab = tab; }   // 1a visita aos Ajustes: editor do nome; depois: lista no fim, com nome e foto do perfil
 #else
         if (press_f >= 0 && ++press_f >= PRESS_LEN) { press_f = -1; play(&games[press_g]); }
 #endif
