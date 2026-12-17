@@ -36,7 +36,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "2.6"
+#define VERSION "2.7"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 
@@ -615,12 +615,20 @@ static void mus_thread(void *arg) {
         if (mus_stopreq) { audsrv_stop_audio(); mus_rd = mus_wr; mus_stopreq = 0; }
         if (mus_flush) { mus_rd = mus_wr; mus_flush = 0; }
         int room = audsrv_available();
-        while (room >= (int)sizeof buf && !mus_flush && !mus_stopreq && mus_wr - mus_rd >= sizeof buf) {
+        static int primed;                        // so volta a tocar com ~0,4 s guardado (sem picotar no comeco)
+        if (mus_wr - mus_rd < sizeof buf) primed = 0; else if (mus_wr - mus_rd >= 32 * 1024) primed = 1;
+        while (primed && room >= (int)sizeof buf && !mus_flush && !mus_stopreq && mus_wr - mus_rd >= sizeof buf) {
             unsigned at = mus_rd % MUS_RING, n1 = MUS_RING - at; if (n1 > sizeof buf) n1 = sizeof buf;
             memcpy(buf, mus_ring + at, n1); if (n1 < sizeof buf) memcpy((u8 *)buf + n1, mus_ring, sizeof buf - n1);
             int g = (int)(mus_gain * 256);
             if (g < 256) for (int i = 0; i < (int)(sizeof buf / 2); i++) buf[i] = (short)((buf[i] * g) >> 8);
             audsrv_play_audio((char *)buf, sizeof buf); room -= sizeof buf; mus_rd += sizeof buf;
+        }
+        // 2.7: sem musica na reserva (saiu da aba Jogos, troca de jogo, comeco), entrega silencio.
+        // Antes o som ficava sem dados e repetia o que sobrou no buffer dele: era o zumbido.
+        if (!mus_stopreq && (!primed || mus_wr - mus_rd < sizeof buf)) {
+            memset(buf, 0, sizeof buf);
+            while (room >= (int)sizeof buf) { audsrv_play_audio((char *)buf, sizeof buf); room -= sizeof buf; }
         }
         usleep(10 * 1000);
     }
@@ -690,6 +698,7 @@ static void music_tick(int want) {   // want = jogo que deveria tocar (-1 = nenh
             if (g < 256) for (int i = 0; i < (int)(sizeof buf / 2); i++) buf[i] = (short)((buf[i] * g) >> 8);
             audsrv_play_audio((char *)buf, sizeof buf); room -= sizeof buf; mus_rd += sizeof buf;
         }
+        if (mus_wr - mus_rd < sizeof buf) { memset(buf, 0, sizeof buf); while (room >= (int)sizeof buf) { audsrv_play_audio((char *)buf, sizeof buf); room -= sizeof buf; } }
     }
 #else
     mus_for = want; mus_fd = want >= 0 ? 99 : -1; mus_gain = 1; strcpy(mus_name, "Cha-La Head-Cha-La");   // so para a foto do emulador
