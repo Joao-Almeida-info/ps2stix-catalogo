@@ -401,6 +401,8 @@ static void net_thread(void *arg) {
     }
     // 2) atualizacao
     check_update();
+    // 2b) capas e prints da IA: uma vez so (se nao veio atualizacao para instalar agora)
+    if (art_auto && upd_state == 0 && last_commit[0]) { art_auto = 0; install_pkg("art", APPDIR); }
     // 3) controle remoto a cada ~15 s
     for (;;) {
         if (net_stop_req) { net_busy = 0; for (;;) SleepThread(); }
