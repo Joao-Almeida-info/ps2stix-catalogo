@@ -8,7 +8,7 @@ O PS2 so fala HTTP puro e o raw.githack.com so entrega por HTTP arquivos de text
 import base64, os
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-DIRS = ["console/athena", "console/mc", "console/neutrino", "console/covers", "dist", "native/out", "console/fmcb", "console/art"]
+DIRS = ["console/athena", "console/mc", "console/neutrino", "console/covers", "dist", "native/out", "console/fmcb", "console/art", "console/musica"]
 TEXT = (".js", ".json", ".txt", ".md")
 
 
