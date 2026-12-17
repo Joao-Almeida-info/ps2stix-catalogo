@@ -20,16 +20,6 @@ src/main.c:1022:5: warning: this 'if' clause does not guard... [-Wmisleading-ind
 src/main.c:1022:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
  1022 |     if (k < 0) k = 0; return k * k * (3 - 2 * k);
       |                       ^~~~~~
-src/main.c: In function 'pk_write':
-src/main.c:1565:9: error: 'pk_total' undeclared (first use in this function); did you mean 'upd_total'?
- 1565 |     if (pk_total > 0 && pk_off == 0) {   // arquivo grande: se ja esta inteiro no pendrive, nao regrava
-      |         ^~~~~~~~
-      |         upd_total
-src/main.c:1565:9: note: each undeclared identifier is reported only once for each function it appears in
-src/main.c:1565:25: error: 'pk_off' undeclared (first use in this function); did you mean 'pk_buf'?
- 1565 |     if (pk_total > 0 && pk_off == 0) {   // arquivo grande: se ja esta inteiro no pendrive, nao regrava
-      |                         ^~~~~~
-      |                         pk_buf
 src/main.c: In function 'main':
 src/main.c:1701:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
  1701 |     int usb = 0;
@@ -123,7 +113,45 @@ src/net.h:498:13: warning: 'net_start' defined but not used [-Wunused-function]
 src/main.c:48:12: warning: 'aud_loaded' defined but not used [-Wunused-variable]
    48 | static int aud_loaded;   // audsrv carregou de verdade (sem ele, audsrv_init trava para sempre)
       |            ^~~~~~~~~~
-make: *** [/usr/local/ps2dev/ps2sdk/samples/Makefile.eeglobal:65: src/main.o] Error 1
+src/main.c: In function 'rm_rf':
+src/main.c:1513:124: warning: '%s' directive output may be truncated writing up to 219 bytes into a region of size 160 [-Wformat-truncation=]
+ 1513 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+      |                                                                                                                            ^~     ~
+src/main.c:1513:97: note: 'snprintf' output between 1 and 475 bytes into a destination of size 160
+ 1513 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+      |                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'topbar':
+src/main.c:952:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+  952 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                               ^
+src/main.c:952:42: note: directive argument in the range [0, 59]
+  952 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                          ^~~~~~~~~~~
+src/main.c:952:20: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+  952 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'frame':
+src/main.c:1383:76: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+ 1383 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                                                            ^
+In function 'control_center',
+    inlined from 'frame' at src/main.c:1279:5:
+src/main.c:1383:71: note: directive argument in the range [0, 59]
+ 1383 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                                                       ^~~~~~~~~~~
+src/main.c:1383:47: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+ 1383 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'main':
+src/main.c:1483:69: warning: 'snprintf' output may be truncated before the last format character [-Wformat-truncation=]
+ 1483 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(APPDIR "perfil_senha.txt", b, 0); pin_mode = 0; toast("Senha salva"); }
+      |                                                                     ^
+In function 'input',
+    inlined from 'main' at src/main.c:1762:20:
+src/main.c:1483:42: note: 'snprintf' output between 2 and 9 bytes into a destination of size 8
+ 1483 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(APPDIR "perfil_senha.txt", b, 0); pin_mode = 0; toast("Senha salva"); }
+      |                                          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+mips64r5900el-ps2-elf-gcc -T/usr/local/ps2dev/ps2sdk/ee/startup/linkfile -O2 -o ps2console_demo.elf src/main.o irx.o -L/usr/local/ps2dev/ps2sdk/ee/lib -Wl,-zmax-page-size=128 -L/usr/local/ps2dev/gsKit/lib -L/usr/local/ps2dev/ps2sdk/ports/lib -s  -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lpatches -lelf-loader -lnetman -lps2ip -lpoweroff -laudsrv -lm -lc
 mips64r5900el-ps2-elf-gcc -D_EE -G0 -O2 -Wall -gdwarf-2 -gz -DDEMO -DDEMO_HD -O2 -Wall -I/usr/local/ps2dev/ps2sdk/ee/include -I/usr/local/ps2dev/ps2sdk/common/include -I. -I/usr/local/ps2dev/gsKit/include -I/usr/local/ps2dev/ps2sdk/ports/include -Isrc -c src/main.c -o src/main.o
 src/main.c: In function 'read_file':
 src/main.c:90:5: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
@@ -146,16 +174,6 @@ src/main.c:1022:5: warning: this 'if' clause does not guard... [-Wmisleading-ind
 src/main.c:1022:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
  1022 |     if (k < 0) k = 0; return k * k * (3 - 2 * k);
       |                       ^~~~~~
-src/main.c: In function 'pk_write':
-src/main.c:1565:9: error: 'pk_total' undeclared (first use in this function); did you mean 'upd_total'?
- 1565 |     if (pk_total > 0 && pk_off == 0) {   // arquivo grande: se ja esta inteiro no pendrive, nao regrava
-      |         ^~~~~~~~
-      |         upd_total
-src/main.c:1565:9: note: each undeclared identifier is reported only once for each function it appears in
-src/main.c:1565:25: error: 'pk_off' undeclared (first use in this function); did you mean 'pk_buf'?
- 1565 |     if (pk_total > 0 && pk_off == 0) {   // arquivo grande: se ja esta inteiro no pendrive, nao regrava
-      |                         ^~~~~~
-      |                         pk_buf
 src/main.c: In function 'main':
 src/main.c:1701:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
  1701 |     int usb = 0;
@@ -249,4 +267,42 @@ src/net.h:498:13: warning: 'net_start' defined but not used [-Wunused-function]
 src/main.c:48:12: warning: 'aud_loaded' defined but not used [-Wunused-variable]
    48 | static int aud_loaded;   // audsrv carregou de verdade (sem ele, audsrv_init trava para sempre)
       |            ^~~~~~~~~~
-make: *** [/usr/local/ps2dev/ps2sdk/samples/Makefile.eeglobal:65: src/main.o] Error 1
+src/main.c: In function 'rm_rf':
+src/main.c:1513:124: warning: '%s' directive output may be truncated writing up to 219 bytes into a region of size 160 [-Wformat-truncation=]
+ 1513 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+      |                                                                                                                            ^~     ~
+src/main.c:1513:97: note: 'snprintf' output between 1 and 475 bytes into a destination of size 160
+ 1513 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+      |                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'topbar':
+src/main.c:952:47: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+  952 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                               ^
+src/main.c:952:42: note: directive argument in the range [0, 59]
+  952 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                          ^~~~~~~~~~~
+src/main.c:952:20: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+  952 |         char c[8]; snprintf(c, sizeof c, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'frame':
+src/main.c:1383:76: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+ 1383 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                                                            ^
+In function 'control_center',
+    inlined from 'frame' at src/main.c:1279:5:
+src/main.c:1383:71: note: directive argument in the range [0, 59]
+ 1383 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                                                       ^~~~~~~~~~~
+src/main.c:1383:47: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+ 1383 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'main':
+src/main.c:1483:69: warning: 'snprintf' output may be truncated before the last format character [-Wformat-truncation=]
+ 1483 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(APPDIR "perfil_senha.txt", b, 0); pin_mode = 0; toast("Senha salva"); }
+      |                                                                     ^
+In function 'input',
+    inlined from 'main' at src/main.c:1762:20:
+src/main.c:1483:42: note: 'snprintf' output between 2 and 9 bytes into a destination of size 8
+ 1483 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(APPDIR "perfil_senha.txt", b, 0); pin_mode = 0; toast("Senha salva"); }
+      |                                          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+mips64r5900el-ps2-elf-gcc -T/usr/local/ps2dev/ps2sdk/ee/startup/linkfile -O2 -o ps2console_demohd.elf src/main.o irx.o -L/usr/local/ps2dev/ps2sdk/ee/lib -Wl,-zmax-page-size=128 -L/usr/local/ps2dev/gsKit/lib -L/usr/local/ps2dev/ps2sdk/ports/lib -s  -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lpatches -lelf-loader -lnetman -lps2ip -lpoweroff -laudsrv -lm -lc
