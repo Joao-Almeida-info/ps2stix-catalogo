@@ -1728,7 +1728,7 @@ int main(void) {
           if (sel_g != last_sel || tab != 0 || hold) { last_sel = sel_g; rest = 0; } else if (rest < 100000) rest++;
           if (tab == 0 && ngames && cover_for != sel_g && hold == 0 && grow > 0.9f) cover_load(sel_g);
           else if (tab == 0 && ngames && cover_for == sel_g && snaps_k < 2 && rest >= 40u + snaps_k * 25u && (cover_fade >= 1 || !cover_ok)) snaps_step(sel_g);
-          else if (tab == 0 && ngames && cover_for == sel_g && snaps_k >= 2 && rest >= 100 && near_step(sel_g)) {}
+          else if (tab == 0 && ngames && cover_for == sel_g && snaps_k >= 2 && rest >= 100 && rest % 20 == 0 && near_step(sel_g)) {}
           else if (hold == 0 && t > 30 && (t & 1)) thumbs_tick(); }
         if (++clock_frame % 120 == 0) clock_read();
         music_tick(tab == 0 && ngames && cover_for == sel_g && !cc_open ? sel_g : -1);
