@@ -36,7 +36,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "2.5"
+#define VERSION "2.6"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 
@@ -98,7 +98,7 @@ static void nlog(const char *m) {
 #define ART_VER "ia1"
 #define ART_MARK APPDIR "art_ver.txt"
 static volatile int art_auto;
-#define MUS_VER "m1"   // trocar quando o pacote de musicas mudar: o PS2 baixa de novo uma vez
+#define MUS_VER "m2"   // trocar quando o pacote de musicas mudar: o PS2 baixa de novo uma vez
 #define MUS_MARK APPDIR "musica_ver.txt"
 static volatile int mus_auto;
 #include "net.h"
