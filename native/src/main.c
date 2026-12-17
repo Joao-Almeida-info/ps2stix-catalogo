@@ -295,7 +295,7 @@ static void text(float x, float y, const char *s, int big, u64 col) {
 static void text_r(float rx, float y, const char *s, int big, u64 col) { text(rx - text_w(s, big), y, s, big, col); }
 static void text_c(float cx, float y, const char *s, int big, u64 col) { text(cx - text_w(s, big) / 2, y, s, big, col); }
 static void fit(char *dst, const char *src, float max, int big) {
-    strncpy(dst, src, 127); dst[127] = 0;
+    snprintf(dst, 128, "%s", src);   // dst precisa de 132 bytes (sem preencher o resto com zeros)
     if (text_w(dst, big) <= max) return;
     int n = strlen(dst);
     while (n > 0) { dst[--n] = 0; char tmp[132]; snprintf(tmp, sizeof tmp, "%s...", dst); if (text_w(tmp, big) <= max) { strcpy(dst, tmp); return; } }
@@ -1203,7 +1203,7 @@ static void draw_vinyl(float x, float cy, GSTEXTURE *ct) {
     {   // nome da musica: diminui ate caber inteiro antes da borda (a TV corta as pontas da imagem)
         const char *mn = mus_name[0] ? mus_name : "Musica do jogo"; float maxw = CW - tx - 64;
         TS = 0.62f; while (TS > 0.46f && text_w(mn, 1) > maxw) TS -= 0.04f;
-        char nm[80]; fit(nm, mn, maxw, 1); text(tx, cy + 1, nm, 1, RGBA(255, 255, 255, ta)); TS = 1;
+        char nm[132]; fit(nm, mn, maxw, 1); text(tx, cy + 1, nm, 1, RGBA(255, 255, 255, ta)); TS = 1;
     }
 }
 static void draw_games(void) {
@@ -1252,10 +1252,10 @@ static void draw_games(void) {
         TS = 0.7f;
         rrect(bx, by, 38, 18, 4, RGBA(245, 246, 250, 0x80));   // selo branco solido, letras proprias escuras
         ps2_mark(bx + 19, by + 9, 10, RGBA(20, 24, 34, 0x80));
-        char nm[96]; fit(nm, g->title, CW - bx - 120, 0); text(bx + 44, by + 9 - line_h(0) / 2, nm, 0, RGBA(235, 240, 255, 0x80));
+        char nm[132]; fit(nm, g->title, CW - bx - 120, 0); text(bx + 44, by + 9 - line_h(0) / 2, nm, 0, RGBA(235, 240, 255, 0x80));
         TS = 1;
     }
-    char t[128]; fit(t, g->title, CW - 96, 1);
+    char t[132]; fit(t, g->title, CW - 96, 1);
     text(48, 172, t, 1, RGBA(255, 255, 255, 0x80));
     char sub[64]; snprintf(sub, sizeof sub, "PS2  -  %s  -  %.1f GB", g->folder, g->gb);
     text(48, 172 + line_h(1) + 2, sub, 0, RGBA(184, 194, 224, 0x80));
@@ -1319,7 +1319,7 @@ static void draw_list(const char **labels, int n, int sel) {
     for (int i = first; i < first + nv; i++) {
         float y = top + (i - first) * rh;
         int on = fabsf(y - *cy) < rh / 2;   // texto escuro so onde o destaque esta
-        char t[128]; fit(t, labels[i], CW - 140, 0);
+        char t[132]; fit(t, labels[i], CW - 140, 0);
         text(64, y + (rh - 4) / 2 - line_h(0) / 2, t, 0, on ? RGBA(16, 24, 40, 0x80) : RGBA(235, 240, 255, 0x80));
     }
 }
@@ -1473,14 +1473,15 @@ static void frame(void) {
             text(hx, hy - line_h(0) / 2, "Setas: letra", 0, RGBA(160, 170, 200, 0x80)); TS = 1;
         }
         if (hw_open) {   // cartao do teste de hardware
-            float lh = line_h(0) + 4, w = 520, h = 70 + hw_n * lh + 30, x = CW / 2 - w / 2, y = CH / 2 - h / 2;
+            TS = 0.8f; float lh = line_h(0) + 2; TS = 1;   // letra um pouco menor: as 10 linhas cabem na tela de 448
+            float w = 520, h = 22 + line_h(1) + 8 + hw_n * lh + 40, x = CW / 2 - w / 2, y = CH / 2 - h / 2; if (y < 12) y = 12;
             rect(0, 0, CW, CH, RGBA(0, 0, 0, 0x40));
             rrect(x, y, w, h, 18, RGBA(36, 36, 46, 0x80));
             text(x + 24, y + 14, "Teste de hardware", 1, RGBA(255, 255, 255, 0x80));
             for (int i = 0; i < hw_n; i++) {
-                float ly = y + 22 + line_h(1) + i * lh;
+                float ly = y + 22 + line_h(1) + 4 + i * lh; TS = 0.8f;
                 circle(x + 30, ly + line_h(0) / 2, 4, hw_ok[i] == 1 ? RGBA(80, 220, 140, 0x80) : hw_ok[i] == 0 ? RGBA(240, 90, 80, 0x80) : RGBA(150, 160, 190, 0x80));
-                char t[72]; fit(t, hw_l[i], w - 70, 0); text(x + 44, ly, t, 0, RGBA(200, 208, 230, 0x80));
+                char t[132]; fit(t, hw_l[i], w - 70, 0); text(x + 44, ly, t, 0, RGBA(200, 208, 230, 0x80)); TS = 1;
             }
             TS = 0.78f; float bx = x + 24, by = y + h - 22; bx = btn(bx, by, B_CROSS, "Fechar"); btn(bx, by, B_TRI, "Testar de novo"); TS = 1;
         }
@@ -1618,7 +1619,7 @@ static void control_center(void) {
         float x = x0 + i * (cw + 14);
         rrect(x, y, cw, chh, 16, RGBA(40, 40, 52, 0x80));
         text(x + 16, y + 14, a[i], 0, RGBA(154, 166, 200, 0x80));
-        char t[64]; fit(t, b[i], cw - 32, 1); TS = 0.85f; text(x + 16, y + 20 + line_h(0), t, 1, RGBA(255, 255, 255, 0x80)); TS = 1;
+        char t[132]; fit(t, b[i], cw - 32, 1); TS = 0.85f; text(x + 16, y + 20 + line_h(0), t, 1, RGBA(255, 255, 255, 0x80)); TS = 1;
     }
     // barra de icones
     float by = CH - 110 + off;
