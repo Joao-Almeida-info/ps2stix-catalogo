@@ -98,11 +98,11 @@ src/main.c:572:13: warning: 'make_blur' defined but not used [-Wunused-function]
   572 | static void make_blur(void) {
       |             ^~~~~~~~~
 src/main.c: In function 'rm_rf':
-src/main.c:1624:124: warning: '%s' directive output may be truncated writing up to 219 bytes into a region of size 160 [-Wformat-truncation=]
- 1624 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+src/main.c:1625:124: warning: '%s' directive output may be truncated writing up to 219 bytes into a region of size 160 [-Wformat-truncation=]
+ 1625 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
       |                                                                                                                            ^~     ~
-src/main.c:1624:97: note: 'snprintf' output between 1 and 475 bytes into a destination of size 160
- 1624 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+src/main.c:1625:97: note: 'snprintf' output between 1 and 475 bytes into a destination of size 160
+ 1625 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
       |                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/net.h: In function 'net_thread':
 src/net.h:371:54: warning: '%s' directive output may be truncated writing up to 233 bytes into a region of size 96 [-Wformat-truncation=]
@@ -172,7 +172,7 @@ src/main.c:529:148: warning: '%s' directive output may be truncated writing up t
   529 |     char b[64]; if (read_file(APPDIR "perfil.txt", b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(prof_name, sizeof prof_name, "%s", b); }
       |                                                                                                                                                    ^~   ~
 In function 'profile_load',
-    inlined from 'main' at src/main.c:1844:5:
+    inlined from 'main' at src/main.c:1845:5:
 src/main.c:529:109: note: 'snprintf' output between 1 and 64 bytes into a destination of size 16
   529 |     char b[64]; if (read_file(APPDIR "perfil.txt", b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(prof_name, sizeof prof_name, "%s", b); }
       |                                                                                                             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -181,8 +181,8 @@ src/main.c:1265:68: warning: '%s' directive output may be truncated writing up t
  1265 | static void name_open(void) { snprintf(name_buf, sizeof name_buf, "%s", prof_name); name_cur = strlen(name_buf) - 1; if (name_cur < 0) { strcpy(name_buf, "A"); name_cur = 0; } name_mode = 1; }
       |                                                                    ^~   ~~~~~~~~~
 In function 'name_open',
-    inlined from 'input' at src/main.c:1610:32,
-    inlined from 'main' at src/main.c:1872:20:
+    inlined from 'input' at src/main.c:1611:32,
+    inlined from 'main' at src/main.c:1873:20:
 src/main.c:1265:31: note: 'snprintf' output between 1 and 16 bytes into a destination of size 13
  1265 | static void name_open(void) { snprintf(name_buf, sizeof name_buf, "%s", prof_name); name_cur = strlen(name_buf) - 1; if (name_cur < 0) { strcpy(name_buf, "A"); name_cur = 0; } name_mode = 1; }
       |                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -191,7 +191,7 @@ src/main.c:857:55: warning: '%s' directive output may be truncated writing up to
   857 |             char cur[200]; snprintf(cur, sizeof cur, "%s", line); int L = strlen(cur); if (L && cur[L - 1] == '\r') cur[L - 1] = 0;
       |                                                       ^~
 In function 'fix_fmcb',
-    inlined from 'main' at src/main.c:1910:36:
+    inlined from 'main' at src/main.c:1911:36:
 src/main.c:857:28: note: 'snprintf' output between 1 and 16384 bytes into a destination of size 200
   857 |             char cur[200]; snprintf(cur, sizeof cur, "%s", line); int L = strlen(cur); if (L && cur[L - 1] == '\r') cur[L - 1] = 0;
       |                            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
