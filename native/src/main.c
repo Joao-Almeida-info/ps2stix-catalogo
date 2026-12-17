@@ -36,7 +36,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "2.2"
+#define VERSION "2.3"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 
@@ -523,47 +523,99 @@ static void make_blur(void) {
 // capa anterior: fica no fundo ate a nova aparecer por cima
 static GSTEXTURE snaps[2]; static int nsnaps; static unsigned snap_t;
 // ---- musica de cada jogo (como o PS5): musica/<ID>.pcm (22050 Hz, 16 bits, estereo), entra e sai com fade
-static int mus_fd = -1, mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames, mus_target = -1; static float mus_gain; static char mus_name[80]; static float mus_ang;
+// A tela le o arquivo para uma reserva na memoria (~3 s) e uma thread pequena, acima da tela, entrega a reserva
+// ao som a cada 10 ms. Carregar capa, prints e miniaturas trava a tela por um instante; antes isso deixava o som
+// sem dados (engasgo). Agora a thread continua tocando da reserva enquanto a tela carrega.
+static int mus_fd = -1, mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames, mus_target = -1; static volatile float mus_gain; static char mus_name[80]; static float mus_ang;
+#ifndef DEMO
+#define MUS_RING (256 * 1024)                    // ~3 s de musica (22050 Hz x 4 bytes = 88 KB por segundo)
+static u8 mus_ring[MUS_RING] __attribute__((aligned(64)));
+static volatile unsigned mus_wr, mus_rd;         // so a tela avanca mus_wr, so a thread avanca mus_rd
+static volatile int mus_flush, mus_stopreq, mus_th = -1;
+static u8 mus_stack[16 * 1024] __attribute__((aligned(16)));
+extern void *_gp;
+static void mus_thread(void *arg) {
+    static short buf[1024];                       // 2 KB por vez
+    (void)arg;
+    for (;;) {
+        if (mus_stopreq) { audsrv_stop_audio(); mus_rd = mus_wr; mus_stopreq = 0; }
+        if (mus_flush) { mus_rd = mus_wr; mus_flush = 0; }
+        int room = audsrv_available();
+        while (room >= (int)sizeof buf && !mus_flush && !mus_stopreq && mus_wr - mus_rd >= sizeof buf) {
+            unsigned at = mus_rd % MUS_RING, n1 = MUS_RING - at; if (n1 > sizeof buf) n1 = sizeof buf;
+            memcpy(buf, mus_ring + at, n1); if (n1 < sizeof buf) memcpy((u8 *)buf + n1, mus_ring, sizeof buf - n1);
+            int g = (int)(mus_gain * 256);
+            if (g < 256) for (int i = 0; i < (int)(sizeof buf / 2); i++) buf[i] = (short)((buf[i] * g) >> 8);
+            audsrv_play_audio((char *)buf, sizeof buf); room -= sizeof buf; mus_rd += sizeof buf;
+        }
+        usleep(10 * 1000);
+    }
+}
+static void mus_drop(void) { if (mus_th >= 0) mus_flush = 1; else mus_rd = mus_wr; }   // joga fora o que estava na reserva
+#endif
 static void music_stop(void) {
 #ifdef DEMO
     return;
+#else
+    if (mus_fd >= 0) { fileXioClose(mus_fd); mus_fd = -1; }
+    if (mus_th >= 0) { mus_stopreq = 1; for (int k = 0; k < 50 && mus_stopreq; k++) usleep(10 * 1000); }
+    else if (mus_ok > 0) audsrv_stop_audio();
 #endif
-    if (mus_fd >= 0) { fileXioClose(mus_fd); mus_fd = -1; } if (mus_ok > 0) audsrv_stop_audio(); }
+}
 static void music_tick(int want) {   // want = jogo que deveria tocar (-1 = nenhum)
 #ifndef DEMO
     if (mus_off < 0) mus_off = file_exists(APPDIR "musica_off.txt");
     if (mus_off) want = -1;
     if (mus_ok < 0) return;
-    /* Aguarda a selecao ficar parada ~0,4 s antes de trocar de musica (evita engasgos ao passar pelas capas).
-       A escolha estavel fica guardada em mus_target, para o fade de saida continuar quadro a quadro ate o fim
-       (antes ela era zerada depois de 24 quadros e o fade voltava a subir: a primeira musica nunca trocava). */
+    /* Aguarda a selecao ficar parada ~0,4 s antes de trocar de musica (evita trocar a cada capa ao passar).
+       A escolha estavel fica guardada em mus_target, para o fade de saida continuar quadro a quadro ate o fim. */
     if (want != mus_pending) { mus_pending = want; mus_pending_frames = 0; }
     else if (mus_pending_frames < 24) mus_pending_frames++;
     if (mus_pending_frames >= 24) mus_target = mus_pending;
     want = mus_target;
     if (want != mus_for) {
-        mus_gain -= 0.06f;                                   // apaga a anterior
-        if (mus_gain <= 0 || mus_fd < 0) {
+        float g = mus_gain - 0.06f;                    // apaga a anterior
+        if (g <= 0 || mus_fd < 0) {
             mus_gain = 0; if (mus_fd >= 0) { fileXioClose(mus_fd); mus_fd = -1; }
+            mus_drop();
             mus_for = want;
             if (want >= 0 && games[want].id[0]) { char p[128]; snprintf(p, sizeof p, APPDIR "musica/%s.pcm", games[want].id); mus_fd = fileXioOpen(p, 1);
                 mus_name[0] = 0; snprintf(p, sizeof p, APPDIR "musica/%s.txt", games[want].id);   // nome da musica (1a linha)
                 int nf = fileXioOpen(p, 1); if (nf >= 0) { int r = fileXioRead(nf, mus_name, sizeof mus_name - 1); fileXioClose(nf); mus_name[r > 0 ? r : 0] = 0; for (char *c = mus_name; *c; c++) if (*c == '\r' || *c == '\n') { *c = 0; break; } } }
-        }
-    } else if (mus_fd >= 0 && mus_gain < 1) { mus_gain += 0.02f; if (mus_gain > 1) mus_gain = 1; }
+        } else mus_gain = g;
+    } else if (mus_fd >= 0 && mus_gain < 1) { float g = mus_gain + 0.02f; mus_gain = g > 1 ? 1 : g; }
     if (mus_fd < 0) return;
     if (!mus_ok) {   // so liga o som quando existe musica para tocar
         if (!aud_loaded || audsrv_init() != 0) { mus_ok = -1; nlog("som: audsrv nao iniciou"); fileXioClose(mus_fd); mus_fd = -1; return; }
-        struct audsrv_fmt_t f = {22050, 16, 2}; audsrv_set_format(&f); audsrv_set_volume(MAX_VOLUME); mus_ok = 1; nlog("som: ligado");
+        struct audsrv_fmt_t f = {22050, 16, 2}; audsrv_set_format(&f); audsrv_set_volume(MAX_VOLUME); mus_ok = 1;
+        // a tela fica abaixo da thread do som (como faz a rede), senao a thread so roda quando a tela para
+        ChangeThreadPriority(GetThreadId(), 0x70);
+        ee_thread_t th; memset(&th, 0, sizeof th);
+        th.func = (void *)mus_thread; th.stack = mus_stack; th.stack_size = sizeof mus_stack;
+        th.gp_reg = &_gp; th.initial_priority = 0x50;
+        int tid = CreateThread(&th);
+        if (tid >= 0 && StartThread(tid, NULL) >= 0) { mus_th = tid; nlog("som: ligado"); }
+        else nlog("som: ligado sem thread");
     }
-    static short buf[2048];
-    int room = audsrv_available();
-    while (room >= (int)sizeof buf) {
-        int r = fileXioRead(mus_fd, buf, sizeof buf);
+    if (mus_flush) return;   // espera a thread jogar fora a musica anterior antes de encher de novo
+    // enche a reserva aos poucos (no maximo 32 KB por quadro, para a tela nao pesar)
+    for (int budget = 32 * 1024; budget > 0; ) {
+        unsigned used = mus_wr - mus_rd, space = MUS_RING - used; if (space < 4096) break;
+        unsigned at = mus_wr % MUS_RING, n = MUS_RING - at; if (n > space) n = space; if (n > 8192) n = 8192; if ((int)n > budget) n = budget;
+        int r = fileXioRead(mus_fd, mus_ring + at, n) & ~3;
         if (r <= 0) { fileXioLseek(mus_fd, 0, 0); break; }   // volta ao comeco (o trecho ja tem fade)
-        int g = (int)(mus_gain * 256);
-        for (int i = 0; i < r / 2; i++) buf[i] = (short)((buf[i] * g) >> 8);
-        audsrv_play_audio((char *)buf, r); room -= r;
+        mus_wr += r; budget -= r;
+    }
+    if (mus_th < 0) {   // sem a thread: entrega daqui mesmo, como antes
+        static short buf[1024];
+        int room = audsrv_available();
+        while (room >= (int)sizeof buf && mus_wr - mus_rd >= sizeof buf) {
+            unsigned at = mus_rd % MUS_RING, n1 = MUS_RING - at; if (n1 > sizeof buf) n1 = sizeof buf;
+            memcpy(buf, mus_ring + at, n1); if (n1 < sizeof buf) memcpy((u8 *)buf + n1, mus_ring, sizeof buf - n1);
+            int g = (int)(mus_gain * 256);
+            if (g < 256) for (int i = 0; i < (int)(sizeof buf / 2); i++) buf[i] = (short)((buf[i] * g) >> 8);
+            audsrv_play_audio((char *)buf, sizeof buf); room -= sizeof buf; mus_rd += sizeof buf;
+        }
     }
 #else
     mus_for = want; mus_fd = want >= 0 ? 99 : -1; mus_gain = 1; strcpy(mus_name, "Cha-La Head-Cha-La");   // so para a foto do emulador
