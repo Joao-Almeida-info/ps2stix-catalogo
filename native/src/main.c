@@ -36,7 +36,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "2.9"
+#define VERSION "2.9.1"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 
@@ -918,13 +918,25 @@ static int near_step(int sel) {
     return 0;
 }
 // uma miniatura por quadro, so quando esta parado (para nao pesar)
+// 2.9.1: miniatura ja recortada no quadrado que aparece na tela (sem a faixa PlayStation 2 de cima)
+// e reduzida com media para 128x128: nitida como na 2.8 e ocupando menos memoria de video que antes
+static int thumb_load(const char *path, GSTEXTURE *t) {
+    GSTEXTURE f; if (!img_load(path, 512, &f)) return 0;
+    int w = f.Width, h = f.Height, side = w < h ? w : h, v0 = h - side; if (v0 > h * 12 / 100) v0 = h * 12 / 100;
+    int n = side < 128 ? side : 128;
+    u32 *px = av_shrink((const u32 *)f.Mem, w, (w - side) / 2, v0, side, n);
+    free(f.Mem); memset(t, 0, sizeof *t);
+    if (!px) return 0;
+    t->Width = n; t->Height = n; t->PSM = GS_PSM_CT32; t->Mem = px; t->Filter = GS_FILTER_LINEAR; t->Delayed = 1;
+    return 1;
+}
 static void thumbs_tick(void) {
 #ifndef DEMO
     for (int i = 0; i < ngames; i++) {
         Game *g = &games[i];
         if (g->thumbState) continue;
         char p[128];
-        g->thumbState = (cover_path(g, p, sizeof p) && img_load(p, 96, &g->thumb)) ? 1 : 2;
+        g->thumbState = (cover_path(g, p, sizeof p) && thumb_load(p, &g->thumb)) ? 1 : 2;
         return;
     }
 #endif
