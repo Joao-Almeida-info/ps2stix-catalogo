@@ -102,11 +102,11 @@ In file included from /usr/local/ps2dev/ee/mips64r5900el-ps2-elf/include/limits.
    43 | #define NAME_MAX                  255   /* max bytes in a file name */
       |         ^~~~~~~~
 src/main.c: In function 'main':
-src/main.c:2745:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
- 2745 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+src/main.c:2748:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+ 2748 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
       |             ^~
-src/main.c:2745:43: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
- 2745 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+src/main.c:2748:43: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+ 2748 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
       |                                           ^~
 src/main.c: At top level:
 src/main.c:1607:13: warning: 'outline_gleam' defined but not used [-Wunused-function]
