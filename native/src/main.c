@@ -2558,7 +2558,7 @@ static void perf_draw(void) {   // 3.0: painel de desempenho (Ajustes)
     if (pm_gs_pct >= 0) snprintf(c, sizeof c, "cpu %d%%  gs %d%%  leitor %d%%", pm_cpu_pct, pm_gs_pct, pm_wk_pct);
     else snprintf(c, sizeof c, "cpu %d%%  leitor %d%%", pm_cpu_pct, pm_wk_pct);   // 1080i: a parte grafica nao da para medir separada
     snprintf(d, sizeof d, "imagens %u KB  livre %u KB", pm_tex_kb, vram_free_kb);
-    float w = 250, x = CW - w - 16, y = 52;
+    float w = 300, x = CW - w - 16, y = 52;   // 3.1: mais largo (o medidor nao cabia)
     TS = 0.7f; float lh = line_h(0);
     rrect(x, y, w, 10 + lh * 4, 10, RGBA(0, 0, 0, 0x60));
     text(x + 10, y + 5, a, 0, RGBA(150, 255, 170, 0x80)); text(x + 10, y + 5 + lh, b, 0, RGBA(255, 255, 255, 0x80));
