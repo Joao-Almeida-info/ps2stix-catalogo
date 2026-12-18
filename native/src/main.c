@@ -98,7 +98,7 @@ static void nlog(const char *m) {
 // capas e prints melhorados pela IA (Real-ESRGAN, no GitHub): o console baixa sozinho uma vez
 #define ART_VER "ps3b"   // 3.0: capas, miniaturas e prints no formato do PS2 (.psz). 3.1: prints com pontilhado
 #define ART_MARK APPDIR "art_ver.txt"
-static volatile int art_auto;
+static volatile int art_auto, art_req;   // art_req: 3.1, pedido pelo Ajustes
 #define MUS_VER "m2"   // trocar quando o pacote de musicas mudar: o PS2 baixa de novo uma vez
 #define MUS_MARK APPDIR "musica_ver.txt"
 static volatile int mus_auto;
@@ -2385,7 +2385,7 @@ static void input(u32 p) {
                 toast(show_hidden ? "Jogos escondidos aparecem (meio apagados)" : "Jogos escondidos sumiram da lista");
             }
             if (sel_s == 12) { if (av_ok) { av_remove(); toast("Foto do perfil tirada"); } else toast("Na aba Midia, abra uma foto e aperte triangulo"); }
-            if (sel_s == 20) { if (net_state != 2) toast("Sem internet agora"); else { art_auto = 1; toast("Baixando capas e prints de novo..."); } }
+            if (sel_s == 20) { if (net_state != 2) toast("Sem internet agora"); else { art_req = 1; toast("Baixando capas e prints de novo..."); } }
             if (sel_s == 21) { lite_f = !lite_on(); if (lite_f) write_file(APPDIR "modo_leve.txt", "1\n", 0); else fileXioRemove(APPDIR "modo_leve.txt"); }
             if (sel_s == 22) { clk_off = !clk_off; if (clk_off) write_file(APPDIR "som_nav_off.txt", "1\n", 0); else fileXioRemove(APPDIR "som_nav_off.txt"); }
             if (sel_s == 23) { rum_off = !rum_off; if (rum_off) write_file(APPDIR "vibrar_off.txt", "1\n", 0); else { fileXioRemove(APPDIR "vibrar_off.txt"); rumble(12); } }
