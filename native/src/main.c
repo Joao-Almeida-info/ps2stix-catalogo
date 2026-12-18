@@ -36,7 +36,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "2.8"
+#define VERSION "2.9"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 
@@ -176,7 +176,7 @@ static void video_init(void) {
     gsKit_set_primalpha(gs, GS_SETREG_ALPHA(0, 1, 0, 1, 0), 0);
     gsKit_set_test(gs, GS_ZTEST_OFF);
     if (hd) { alpha_tex8(&tex_s, fhs_alpha, FHS_W, FHS_H); alpha_tex8(&tex_l, fhl_alpha, FHL_W, FHL_H); }
-    else { alpha_tex32(&tex_s, fnt_s_alpha, FNT_S_W, FNT_S_H, 1); alpha_tex32(&tex_l, fnt_l_alpha, FNT_L_W, FNT_L_H, 1); }
+    else { alpha_tex8(&tex_s, fnt_s_alpha, FNT_S_W, FNT_S_H); alpha_tex8(&tex_l, fnt_l_alpha, FNT_L_W, FNT_L_H); }   // 2.9: 8 bits (antes 32): sobra memoria de video
     alpha_tex32(&tex_ico, ico_alpha, ICO_W, ICO_H, 1);
     {   // degrade de 64 passos: esticado com filtro linear fica liso (as faixas sobrepostas faziam linhas na TV)
         static unsigned char h[64 * 8], v[8 * 64];
@@ -276,7 +276,22 @@ static float text_w(const char *s, int big) {
     return w * TS / FB();
 }
 static float line_h(int big) { return (hd ? (big ? FHL_LINE : FHS_LINE) : (big ? FNT_L_LINE : FNT_S_LINE)) * TS / FB(); }
+// 2.9: cor do tema (tema.txt): contorno da capa (degrade girando) e o tom de todas as letras
+#define NTHEME 7
+static int theme = -1;
+static const char *THEME_NAME[NTHEME] = {"Branco", "Azul", "Vermelho", "Verde", "Roxo", "Dourado", "Rosa"};
+static const u8 THEME_D[NTHEME][3] = {{120, 124, 140}, {20, 60, 175}, {150, 18, 30}, {18, 120, 60}, {88, 30, 165}, {165, 105, 10}, {170, 35, 110}};   // tom escuro
+static const u8 THEME_L[NTHEME][3] = {{255, 255, 255}, {120, 195, 255}, {255, 115, 110}, {125, 240, 165}, {200, 145, 255}, {255, 215, 100}, {255, 150, 210}};   // tom claro
+static u64 theme_col(u64 col) {   // letra clara pega um pouco da cor do tema; letra cinza-azulada pega mais; letra escura fica igual
+    if (theme <= 0) return col;
+    int r = (col & 0x7F) << 1, g = ((col >> 8) & 0x7F) << 1, b = ((col >> 16) & 0x7F) << 1, a = (col >> 24) & 0xFF;
+    float k = (r >= 200 && g >= 200 && b >= 200) ? 0.30f : (b >= 140 && r >= 90 && r < b) ? 0.55f : 0;
+    if (k == 0) return col;
+    const u8 *L = THEME_L[theme];
+    return RGBA((int)(r + (L[0] - r) * k), (int)(g + (L[1] - g) * k), (int)(b + (L[2] - b) * k), a);
+}
 static void text(float x, float y, const char *s, int big, u64 col) {
+    col = theme_col(col);
     glyph_t *g = glyphs(big);
     GSTEXTURE *t = big ? &tex_l : &tex_s;
     gsKit_TexManager_bind(gs, t);
@@ -841,7 +856,7 @@ static void snaps_step(int i) {
     if (cover_ok && games[i].id[0] && snaps_k < 2) {
         char p[160]; snprintf(p, sizeof p, APPDIR "snaps/%s_%d.jpg", games[i].id, snaps_k + 1);
         clock_t c0 = clock();
-        if (img_load(p, 512, &snaps[nsnaps])) {
+        if (img_load(p, 256, &snaps[nsnaps])) {   // 2.9: 256 (antes 512 = 768 KB cada): a memoria de video estourava e as letras viravam pedacos de print
             nsnaps++;
             unsigned ms = ms_since(c0); tr_snap_ms += ms; tr_snap_n++; if (ms > tr_snap_max) tr_snap_max = ms;
         }
@@ -909,7 +924,7 @@ static void thumbs_tick(void) {
         Game *g = &games[i];
         if (g->thumbState) continue;
         char p[128];
-        g->thumbState = (cover_path(g, p, sizeof p) && img_load(p, 128, &g->thumb)) ? 1 : 2;
+        g->thumbState = (cover_path(g, p, sizeof p) && img_load(p, 96, &g->thumb)) ? 1 : 2;
         return;
     }
 #endif
@@ -1306,9 +1321,15 @@ static void draw_games(void) {
         if (x < -100 || x > CW + 10) continue;
         float y = on ? 66 : 66 + (big - small) / 2;
         Game *g = &games[i];
-        if (on) {   // como no video do PS5: contorno branco fino com folga escura, que aparece junto com o crescimento
+        if (on) {   // 2.9: contorno com degrade da cor do tema (escuro e claro) girando em volta, com folga escura
             int oa = (int)(0x80 * grow) ; if (focus != 0 && press_f < 0) oa /= 2;
-            rrect(x - 5, y - 5, s + 10, s + 10, 19, RGBA(235, 238, 245, oa));
+            int th = theme < 0 ? 1 : theme; const u8 *D = THEME_D[th], *L = THEME_L[th];
+            float bs = s + 8, br = 18, P = 4 * (bs - 2 * br) + 6.2832f * br, rot = anim_t / 240.0f;   // uma volta a cada ~4 s
+            for (float d = 0; d < P; d += 1.6f) {
+                float px, py; rr_point(x - 4, y - 4, bs, bs, br, d, &px, &py);
+                float k = 0.5f + 0.5f * cosf((d / P - rot) * 6.2832f);
+                circle(px, py, 2.0f, RGBA((int)(D[0] + (L[0] - D[0]) * k), (int)(D[1] + (L[1] - D[1]) * k), (int)(D[2] + (L[2] - D[2]) * k), oa));
+            }
             rrect(x - 3, y - 3, s + 6, s + 6, 17, RGBA(12, 14, 20, 0x80));
         }
         if (on) glow_after = 1, gx = x, gy = y, gs = s;   // posicao da capa escolhida (para o brilho do aperto)
@@ -1323,8 +1344,8 @@ static void draw_games(void) {
             rrect(x, y, s, s, 14, RGBA(g->r, g->g, g->b, 0x80));
             text_c(x + s / 2, y + s / 2 - line_h(on) / 2, g->ini, on, RGBA(255, 255, 255, 0x80));
         }
-        if (on && focus == 0 && press_f < 0) {   // 2.8: como no PS5, a capa escolhida "respira" (clareia e volta devagar, ~1,5 s)
-            float k = 0.5f - 0.5f * cosf(anim_t * 6.2832f / 90.0f);
+        if (on && focus == 0 && press_f < 0) {   // 2.8: como no PS5, a capa escolhida "respira" (clareia e volta devagar)
+            float k = 0.5f - 0.5f * cosf(anim_t * 6.2832f / 180.0f);   // 2.9: ~3 s (antes 1,5 s)
             int a = (int)(0x1C * k * grow); if (a > 0) rrect(x, y, s, s, 14, RGBA(255, 255, 255, a));
         }
         if (g->fav) { circle(x + s - 9, y + 9, 7, RGBA(20, 22, 30, 0x80)); circle(x + s - 9, y + 9, 5, RGBA(255, 196, 60, 0x80)); }   // favorito
@@ -1411,8 +1432,8 @@ static void draw_list(const char **labels, int n, int sel) {
     }
 }
 
-static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", "", "", "", "", "Teste de hardware", "", "", "Baixar as capas que faltam", "Novidades"};
-#define NSET 19
+static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", "", "", "", "", "Teste de hardware", "", "", "Baixar as capas que faltam", "Novidades", ""};
+#define NSET 20
 static int pin_mode; static char pin_buf[8]; static int pin_n;
 // nome do perfil pelo controle: setas mudam a letra e a posicao
 static const char NCH[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-:.'&!";
@@ -1536,6 +1557,7 @@ static void frame(void) {
         char od[48]; snprintf(od, sizeof od, "Ordem dos jogos: %s", ORD_NAME[sort_mode < 0 ? 0 : sort_mode]); l[16] = od;
         char cvl[64]; if (cv_state == 1) snprintf(cvl, sizeof cvl, "Baixar as capas que faltam (procurando...)"); else l[17] = SET[17];
         if (cv_state == 1) l[17] = cvl;
+        char tm[40]; snprintf(tm, sizeof tm, "Cor do tema: %s", THEME_NAME[theme < 0 ? 1 : theme]); l[19] = tm;
         draw_list(l, NSET, sel_s);
         text_r(CW - 48, CH - 26 - line_h(0) / 2, "PS2 Console " VERSION, 0, RGBA(120, 132, 170, 0x80));
         if (pin_mode) {
@@ -1968,6 +1990,10 @@ static void input(u32 p) {
                 char t[64]; snprintf(t, sizeof t, "Jogos por %s", ORD_NAME[sort_mode]); toast(t);
             }
             if (sel_s == 17) { int n = covers_missing(1); if (n < 0) toast("Ainda olhando as capas, tente daqui a pouco"); else if (!n) toast("Todos os jogos ja tem capa"); else if (net_state != 2) toast("Sem internet agora"); else toast("Procurando as capas que faltam..."); }
+            if (sel_s == 19) {   // 2.9: troca a cor do tema (contorno da capa e letras)
+                theme = ((theme < 0 ? 1 : theme) + 1) % NTHEME; char b[8]; snprintf(b, sizeof b, "%d\n", theme); write_file(APPDIR "tema.txt", b, 0);
+                char t[48]; snprintf(t, sizeof t, "Tema %s", THEME_NAME[theme]); toast(t);
+            }
             if (sel_s == 18) { if (news_cur[0]) news_show(); else toast("Nenhuma novidade ainda"); news_req = 1; }
             if (sel_s == 15) {
                 show_hidden = !(show_hidden > 0);
@@ -2213,6 +2239,7 @@ int main(void) {
 #endif
     if (cfg_pending) confirm_video();
 #ifndef DEMO
+    { char b[8] = ""; theme = read_file(APPDIR "tema.txt", b, sizeof b - 1) > 0 ? atoi(b) % NTHEME : 1; if (theme < 0) theme = 1; }   // 2.9: Azul se nunca escolheu
     { char b[16] = ""; art_auto = read_file(ART_MARK, b, sizeof b) <= 0 || strncmp(b, ART_VER, strlen(ART_VER)) != 0; }
     { char b[16] = ""; mus_auto = read_file(MUS_MARK, b, sizeof b) <= 0 || strncmp(b, MUS_VER, strlen(MUS_VER)) != 0; }
     if (!file_exists(APPDIR "offline.txt")) net_start();   // offline.txt no pendrive desliga a internet
