@@ -2507,19 +2507,22 @@ static void boot_bg(float k) {
     }
 }
 #ifdef DEMO
-static void demo_probe(void) {   // teste de cor no emulador: vermelho por cor, por textura 32 bits e por paleta
-    static GSTEXTURE a, b; static int made;
+static void demo_probe(void) {   // teste de cor no emulador: vermelho em texturas de tamanhos diferentes
+    static GSTEXTURE a, b, c, d; static int made;
     if (!made) {
-        u8 *pa = memalign(128, 16 * 16 * 4); for (int i = 0; i < 256; i++) { pa[i*4] = 255; pa[i*4+1] = 0; pa[i*4+2] = 0; pa[i*4+3] = 0x80; }
-        a.Width = 16; a.Height = 16; a.PSM = GS_PSM_CT32; a.Mem = (u32 *)pa; a.Delayed = 1;
-        u8 *pb = memalign(128, 16 * 16); memset(pb, 0, 256); u8 *cl = memalign(128, 1024); memset(cl, 0, 1024); cl[0] = 255; cl[3] = 0x80;
-        b.Width = 16; b.Height = 16; b.PSM = GS_PSM_T8; b.Mem = (u32 *)pb; b.Clut = (u32 *)cl; b.ClutPSM = GS_PSM_CT32; b.ClutStorageMode = GS_CLUT_STORAGE_CSM1; b.Delayed = 1;
+        const int S[3] = {16, 128, 256};
+        GSTEXTURE *T[3] = {&a, &b, &c};
+        for (int k = 0; k < 3; k++) { int n = S[k]; u8 *p = memalign(128, n * n * 4); for (int i = 0; i < n * n; i++) { p[i*4] = 255; p[i*4+1] = 0; p[i*4+2] = 0; p[i*4+3] = 0x80; }
+            T[k]->Width = n; T[k]->Height = n; T[k]->PSM = GS_PSM_CT32; T[k]->Mem = (u32 *)p; T[k]->Delayed = 1; }
+        u8 *pb = memalign(128, 640 * 448); memset(pb, 0, 640 * 448); u8 *cl = memalign(128, 1024); memset(cl, 0, 1024); cl[0] = 255; cl[3] = 0x80;
+        d.Width = 640; d.Height = 448; d.PSM = GS_PSM_T8; d.Mem = (u32 *)pb; d.Clut = (u32 *)cl; d.ClutPSM = GS_PSM_CT32; d.ClutStorageMode = GS_CLUT_STORAGE_CSM1; d.Delayed = 1;
         made = 1;
     }
-    float x = CW - 150, y = CH - 60;
-    rect(x, y, 40, 40, RGBA(255, 0, 0, 0x80));
-    tex_part(&a, x + 50, y, 40, 40, 0, 0, 16, 16, RGBA(255, 255, 255, 0x80));
-    tex_part(&b, x + 100, y, 40, 40, 0, 0, 16, 16, RGBA(255, 255, 255, 0x80));
+    float x = 20, y = 300;
+    tex_part(&a, x, y, 40, 40, 0, 0, 16, 16, RGBA(255, 255, 255, 0x80));
+    tex_part(&b, x + 50, y, 40, 40, 0, 0, 128, 128, RGBA(255, 255, 255, 0x80));
+    tex_part(&c, x + 100, y, 40, 40, 0, 0, 256, 256, RGBA(255, 255, 255, 0x80));
+    tex_part(&d, x + 150, y, 40, 40, 0, 0, 640, 448, RGBA(255, 255, 255, 0x80));
 }
 #endif
 static void perf_draw(void) {   // 3.0: painel de desempenho (Ajustes)
