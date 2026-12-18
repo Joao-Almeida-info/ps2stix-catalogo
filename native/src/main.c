@@ -37,7 +37,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "3.2"
+#define VERSION "3.3"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 
@@ -385,6 +385,19 @@ static float shoulder(float x, float cy, const char *k) {
 #define MAXG 300
 typedef struct { char title[96]; char file[160]; char arg[200]; char folder[12]; char id[16]; int idTried; float gb; u8 r, g, b; char ini[3]; GSTEXTURE thumb; int thumbState; int gsm; int noCover; int fav, hid; int rec, gc; } Game;
 static Game games[MAXG]; static int ngames;
+static volatile int disc_state;   // 3.2: disco na bandeja. 0 nenhum, 1 novo (a tela avisa), 2 ja avisado
+static char disc_boot[64], disc_id[16], disc_test[24];
+static void colorize(Game *g);
+static int is_disc(const Game *g) { return !strcmp(g->folder, "DISCO"); }
+static void disc_add(void) {   // 3.3: o jogo do disco entra como 1o da lista (capa pelo ID, selinho de disco)
+    if (!disc_boot[0] || ngames >= MAXG) return;
+    char t[96]; snprintf(t, sizeof t, "%s", disc_id);
+    for (int i = 0; i < ngames; i++) if (!strcasecmp(games[i].id, disc_id)) { snprintf(t, sizeof t, "%s", games[i].title); break; }
+    memmove(&games[1], &games[0], ngames * sizeof(Game)); ngames++;
+    Game *g = &games[0]; memset(g, 0, sizeof *g);
+    snprintf(g->title, sizeof g->title, "%s", t); strcpy(g->folder, "DISCO"); strcpy(g->arg, "disco");
+    snprintf(g->id, sizeof g->id, "%s", disc_id); g->idTried = 1; colorize(g);
+}
 typedef struct { char title[64]; char path[200]; } App;
 static App apps[64]; static int napps;
 
@@ -621,6 +634,7 @@ static void scan_all(void) {
     for (int i = 0; i < 7; i++) { Game *g = &games[ngames++]; memset(g, 0, sizeof *g); strcpy(g->title, demo[i]); strcpy(g->arg, "-dvd=demo"); strcpy(g->folder, "DVD"); g->gb = 3.1f + i * 0.4f; g->idTried = 1; strcpy(g->id, "SLUS_216.78"); colorize(g); }
     strcpy(apps[0].title, "OPL"); strcpy(apps[1].title, "WLE"); napps = 2;
     games[5].fav = 1; qsort(games, ngames, sizeof(Game), cmp_fav);   // so para a foto do emulador: um favorito
+    strcpy(disc_boot, "cdrom0:\\SLUS_216.78;1"); strcpy(disc_id, "SLUS_216.78"); strcpy(disc_test, "leitura boa"); disc_add();   // 3.3: disco de mentira no emulador
 #else
     const char *dirs[] = {"DVD", "CD", "PS2/DVD", "PS2/CD"};
     for (int i = 0; i < 4; i++) scan_folder(dirs[i]);
@@ -628,6 +642,7 @@ static void scan_all(void) {
     gsm_load();
     marks_apply();
     scan_apps();
+    disc_add();
 #endif
 }
 
@@ -1428,7 +1443,9 @@ static void fix_ule(void) {
 }
 static void mark_ok(void) { write_file(APPDIR "native_ok.txt", VERSION "\n", 0); nlog(hd ? "rodando bem (3s) em 1080i" : "rodando bem (3s)"); }
 
+static void disc_launch(void);
 static void play(Game *g) {
+    if (is_disc(g)) { disc_launch(); return; }
     static char *argv[6];
     char m[160]; snprintf(m, sizeof m, "jogar %s", g->title); for (char *p = m; *p; p++) if (*p == '"' || *p == '\\') *p = ' '; nlog(m);
     // video do jogo (opcao -gsm do Neutrino): fp2 = 480p, 1080ix2 = 1080i; ":1" = modo de compatibilidade (field flipping)
@@ -1495,8 +1512,6 @@ static void temp_read(void) {
 }
 // 3.2: disco na bandeja. Uma thread abaixo da tela olha o leitor a cada 2 s (so uma pergunta rapida ao leitor);
 // quando entra um disco de PS2, le o SYSTEM.CNF, mede a leitura de 3 MB (teste da lente) e para o disco.
-static volatile int disc_state;   // 0 nenhum, 1 novo (a tela avisa), 2 ja avisado
-static char disc_boot[64], disc_id[16], disc_test[24];
 static int disc_kbps, disc_err;
 static u8 disc_stack[16 * 1024] __attribute__((aligned(16)));
 static void disc_wait(void) { while (sceCdSync(1)) usleep(2000); }
@@ -1574,6 +1589,12 @@ static int skip_disc_set(int on) {
     (void)on;
 #endif
     return 1;
+}
+static void disc_launch(void) {
+#ifndef DEMO
+    if (!disc_boot[0]) { toast("Coloque um disco de PS2 na bandeja"); return; }
+    static char *av[1]; av[0] = disc_boot; rumble_stop(); music_stop(); busy("Abrindo o disco..."); net_quiet(); SifExitRpc(); LoadExecPS2("rom0:PS2LOGO", 1, av);
+#endif
 }
 static void maint_check(void) {   // um aviso so ao abrir, o mais importante primeiro (nada fica rodando)
     temp_read(); { char lm[80]; snprintf(lm, sizeof lm, "temperatura bruta %s", temp_raw); nlog(lm); }
@@ -1852,6 +1873,7 @@ static void draw_games(void) {
             float k = 0.5f - 0.5f * cosf(anim_t * 6.2832f / 180.0f);   // 2.9: ~3 s (antes 1,5 s)
             int a = (int)(0x1C * k * grow); if (a > 0) rrect(x, y, s, s, 14, RGBA(255, 255, 255, a));
         }
+        if (is_disc(g)) { rect(x + 6, y + 6, 58, 22, RGBA(12, 16, 30, 0x80)); text(x + 12, y + 8, "DISCO", 0, RGBA(120, 200, 255, 0x80)); }   // 3.3: selinho
         if (g->fav) { circle(x + s - 9, y + 9, 7, RGBA(20, 22, 30, 0x80)); circle(x + s - 9, y + 9, 5, RGBA(255, 196, 60, 0x80)); }   // favorito
         if (g->hid) rrect(x, y, s, s, 14, RGBA(0, 0, 0, 0x48));   // escondido (so aparece com "mostrar")
     }
@@ -2525,7 +2547,7 @@ static void input(u32 p) {
             if (sel_s == 24) perf_on = !perf_on;
             if (sel_s == 28) {
                 if (!disc_boot[0]) toast("Coloque um disco de PS2 na bandeja");
-                else { static char *av[1]; av[0] = disc_boot; rumble_stop(); music_stop(); busy("Abrindo o disco..."); net_quiet(); SifExitRpc(); LoadExecPS2("rom0:PS2LOGO", 1, av); }
+                else disc_launch();
             }
             if (sel_s == 29) {
                 if (skip_disc < 0) toast("FreeMcBoot nao encontrado no memory card");
@@ -2862,6 +2884,7 @@ int main(void) {
         if (off_req && upd_state != 1) { busy("Desligando..."); net_quiet(); poweroffShutdown(); }
         if (pk_state == 1) pk_write();
         if (!cv_auto_done && net_state == 2 && ngames && clock_frame % 60 == 0 && covers_missing(0) >= 0) cv_auto_done = 1;   // uma vez por vez que liga
+        { static int seen; if ((disc_state != 0) != seen) { seen = disc_state != 0; reload_games(sel_g < ngames && !is_disc(&games[sel_g]) ? games[sel_g].file : NULL); } }   // 3.3: disco entra/sai da lista
         if (disc_state == 1) { disc_state = 2; char m[96]; snprintf(m, sizeof m, "Disco inserido: %.50s (%s)", disc_title(), disc_test); toast(m); }
         if (ana_drift == 1) { ana_drift = 2; nlog("analogico mexendo sozinho"); toast("O analogico parece mexer sozinho: pode ser desgaste do controle"); }
         if (diag_done) { toast(diag_done == 1 ? "Diagnostico enviado" : "Nao consegui enviar o diagnostico"); diag_done = 0; }   // 3.1
