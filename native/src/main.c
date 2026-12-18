@@ -1483,7 +1483,18 @@ static void man_label(char *o, int n, const char *what, long d) {
     else if (d < 31) snprintf(o, n, "%s: feita ha %ld dias", what, d);
     else snprintf(o, n, "%s: feita ha %ld meses", what, d / 30);
 }
+// 3.2: temperatura. O mechacon Dragon (slim) responde ao comando 0x03 0xEF, mas a conta para graus nao e conhecida:
+// por enquanto so le o valor bruto e manda no diagnostico (sem aviso na tela), para medir no PS2 dele.
+static char temp_raw[48] = "nao lido";
+static void temp_read(void) {
+#ifndef DEMO
+    u8 in[1] = {0xEF}; u8 out[16] __attribute__((aligned(64))); memset(out, 0, sizeof out);
+    if (sceCdApplySCmd(0x03, in, 1, out) != 1) { snprintf(temp_raw, sizeof temp_raw, "falhou"); return; }
+    snprintf(temp_raw, sizeof temp_raw, "%02x %02x %02x %02x %02x %02x", out[0], out[1], out[2], out[3], out[4], out[5]);
+#endif
+}
 static void maint_check(void) {   // um aviso so ao abrir, o mais importante primeiro (nada fica rodando)
+    temp_read(); { char lm[80]; snprintf(lm, sizeof lm, "temperatura bruta %s", temp_raw); nlog(lm); }
     int fell = file_exists(APPDIR "aberto.txt");
     write_file(APPDIR "aberto.txt", "1\n", 0); open_mark = 1;
     if (fell) { nlog("desligou sozinho da ultima vez"); toast("Da ultima vez o PS2 desligou sozinho: pode ser calor, veja a ventoinha e a poeira"); return; }
@@ -2433,13 +2444,14 @@ static void input(u32 p) {
                 else if (diag_req) toast("Ainda enviando o diagnostico...");
                 else {
                     int q = 0; for (int k = 0; k < NSLOT; k++) if (wk[k].st == 1 || wk[k].st == 2) q++;
+                    temp_read();
                     snprintf(diag_buf, sizeof diag_buf,
                         "{\"versao\":\"" VERSION "\",\"imagem\":\"%s\",\"qps\":%d,\"perdidos\":%u,\"capa_ms\":%u,\"print_ms\":%u,\"fila\":%d,"
                         "\"cpu\":%d,\"gs\":%d,\"leitor\":%d,\"texturas_kb\":%u,\"vram_livre_kb\":%u,"
-                        "\"trocas\":%u,\"da_memoria\":%u,\"capa_max_ms\":%u,\"print_max_ms\":%u,\"jogos\":%d,\"fotos\":%d,\"modo_leve\":%d,\"painel\":%d}",
+                        "\"trocas\":%u,\"da_memoria\":%u,\"capa_max_ms\":%u,\"print_max_ms\":%u,\"jogos\":%d,\"fotos\":%d,\"modo_leve\":%d,\"painel\":%d,\"temp_bruto\":\"%s\"}",
                         hd ? "1080i" : "480i", (int)(fps_now + 0.5f), (unsigned)fr_lost, pf_cov_ms, pf_snap_ms, q,
                         pm_cpu_pct, pm_gs_pct, pm_wk_pct, pm_tex_kb, vram_free_kb,
-                        tr_n, tr_cache, tr_cov_max, tr_snap_max, ngames, nphotos, lite_on(), perf_on);
+                        tr_n, tr_cache, tr_cov_max, tr_snap_max, ngames, nphotos, lite_on(), perf_on, temp_raw);
                     diag_done = 0; diag_req = 1; toast("Enviando o diagnostico...");
                 }
             }
