@@ -2615,6 +2615,9 @@ static void profile_screen(void) {
 
 int main(void) {
     iop_init();
+#ifdef DEMO
+    perf_on = 1;   // 3.1: no emulador o painel (com o medidor) aparece nas fotos do teste
+#endif
     int usb = 0;
 #ifndef DEMO
     sceCdInit(SCECdINoD);
