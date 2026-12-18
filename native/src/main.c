@@ -27,6 +27,7 @@
 #include <unistd.h>
 #include <math.h>
 #include <strings.h>
+#include <zlib.h>
 
 extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char *partition, int argc, char *argv[]);
 
@@ -36,7 +37,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "2.9.2"
+#define VERSION "3.0"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 
@@ -95,7 +96,7 @@ static void nlog(const char *m) {
 }
 
 // capas e prints melhorados pela IA (Real-ESRGAN, no GitHub): o console baixa sozinho uma vez
-#define ART_VER "ia1"
+#define ART_VER "ps3a"   // 3.0: capas, miniaturas e prints no formato do PS2 (.psz)
 #define ART_MARK APPDIR "art_ver.txt"
 static volatile int art_auto;
 #define MUS_VER "m2"   // trocar quando o pacote de musicas mudar: o PS2 baixa de novo uma vez
@@ -206,14 +207,34 @@ static void video_init(void) {
     }
 }
 
+// 3.0: relogio do processador (294,912 MHz) e o "sinal" que a tela da ao despachante a cada quadro
+static inline u32 ticks(void) { u32 c; __asm__ volatile("mfc0 %0, $9" : "=r"(c)); return c; }
+#define TPMS 294912u
+static int wk_go = -1; static volatile u32 wk_deadline; static u32 fr_start;
+// o desenho do quadro ja foi entregue: o despachante pode usar o processador ate ~15 ms depois do inicio do quadro
+// (a tela so esperaria a TV nesse tempo). Se a tela ja passou disso, ele ganha 1 ms.
+static void wk_kick(void) {
+    if (wk_go < 0) return;
+    u32 now = ticks(), dl = fr_start + 15 * TPMS;
+    if ((int)(dl - now) < (int)TPMS) dl = now + TPMS;
+    wk_deadline = dl; SignalSema(wk_go);
+}
+static volatile u32 vb_n;   // quantas vezes a TV trocou de quadro (para animar por tempo e contar quadros perdidos)
+static int vb_handler(int cause) { (void)cause; vb_n++; ExitHandler(); return 0; }
 static void present(void) {
-    if (hd) { gsKit_hires_sync(gs); gsKit_hires_flip(gs); }
-    else { gsKit_queue_exec(gs); gsKit_sync_flip(gs); }
+    if (hd) { wk_kick(); gsKit_hires_sync(gs); gsKit_hires_flip(gs); }
+    else { gsKit_queue_exec(gs); wk_kick(); gsKit_sync_flip(gs); }
     gsKit_TexManager_nextFrame(gs);
+    fr_start = ticks();
 }
 
 // desenho em coordenadas logicas (CW x CH)
 static unsigned anim_t;
+static u32 fdt = 1, fr_lost;   // 3.0: quadros da TV desde o ultimo desenho (1 = normal)
+static float ease(float k) { float r = 1 - k, p = r; for (u32 i = 1; i < fdt; i++) p *= r; return 1 - p; }
+// 3.0: modo leve (sem o contorno girando e sem a capa "respirando"), painel de desempenho e vibracao ao abrir jogo
+static int lite_f = -1, perf_on, rum_off = -1, rum_n;
+static int lite_on(void) { if (lite_f < 0) lite_f = file_exists(APPDIR "modo_leve.txt"); return lite_f; }
 static float DX;   // deslocamento horizontal do conteudo (animacao de troca de aba)
 static void tex_part(GSTEXTURE *t, float x, float y, float w, float h, float u, float v, float uw, float vh, u64 c) {
     x += DX;
@@ -428,19 +449,19 @@ static void scan_apps(void) {
 }
 
 // codigo do jogo dentro do ISO (para achar a capa): procura "SLUS_123.45" no diretorio raiz
-static void read_iso_id(Game *g) {
-    g->idTried = 1;
-    if (!has_suffix(g->file, ".iso")) return;
-    int fd = fileXioOpen(g->file, 1); if (fd < 0) return;
-    static u8 buf[8192] __attribute__((aligned(64)));
+static void iso_id(const char *file, char *id) {   // 3.0: sem memoria compartilhada (a tela e o despachante usam)
+    if (!has_suffix(file, ".iso")) return;
+    int fd = fileXioOpen(file, 1); if (fd < 0) return;
+    u8 *buf = memalign(64, 8192); if (!buf) { fileXioClose(fd); return; }
     if (fileXioLseek(fd, 0x8000, 0) == 0x8000 && fileXioRead(fd, buf, 2048) == 2048 && !memcmp(buf + 1, "CD001", 5)) {
         u32 lba = buf[158] | (buf[159] << 8) | (buf[160] << 16) | (buf[161] << 24);
         u32 len = buf[166] | (buf[167] << 8) | (buf[168] << 16) | (buf[169] << 24);
-        if (len > 0 && len <= sizeof buf && fileXioLseek(fd, lba * 2048, 0) == (int)(lba * 2048) && fileXioRead(fd, buf, len) == (int)len)
-            for (u32 i = 0; i + 11 <= len; i++) if (is_id((char *)buf + i)) { memcpy(g->id, buf + i, 11); g->id[4] = '_'; g->id[11] = 0; break; }
+        if (len > 0 && len <= 8192 && fileXioLseek(fd, lba * 2048, 0) == (int)(lba * 2048) && fileXioRead(fd, buf, len) == (int)len)
+            for (u32 i = 0; i + 11 <= len; i++) if (is_id((char *)buf + i)) { memcpy(id, buf + i, 11); id[4] = '_'; id[11] = 0; break; }
     }
-    fileXioClose(fd);
+    fileXioClose(fd); free(buf);
 }
+static void read_iso_id(Game *g) { g->idTried = 1; iso_id(g->file, g->id); }
 
 static int wait_usb(void) {
     for (int i = 0; i < 100; i++) {   // ate 5 s esperando o pendrive aparecer
@@ -574,7 +595,7 @@ static void scan_all(void) {
 #ifdef DEMO
     const char *demo[] = {"Dragon Ball Z Budokai Tenkaichi 3", "Mortal Kombat Shaolin Monks", "Tekken 5", "God of War II",
                           "Gran Turismo 4", "Shadow of the Colossus", "Burnout 3 Takedown"};
-    for (int i = 0; i < 7; i++) { Game *g = &games[ngames++]; memset(g, 0, sizeof *g); strcpy(g->title, demo[i]); strcpy(g->arg, "-dvd=demo"); strcpy(g->folder, "DVD"); g->gb = 3.1f + i * 0.4f; g->idTried = 1; colorize(g); }
+    for (int i = 0; i < 7; i++) { Game *g = &games[ngames++]; memset(g, 0, sizeof *g); strcpy(g->title, demo[i]); strcpy(g->arg, "-dvd=demo"); strcpy(g->folder, "DVD"); g->gb = 3.1f + i * 0.4f; g->idTried = 1; strcpy(g->id, "SLUS_216.78"); colorize(g); }
     strcpy(apps[0].title, "OPL"); strcpy(apps[1].title, "WLE"); napps = 2;
     games[5].fav = 1; qsort(games, ngames, sizeof(Game), cmp_fav);   // so para a foto do emulador: um favorito
 #else
@@ -623,7 +644,7 @@ static int img_load(const char *path, int maxs, GSTEXTURE *t) {
     t->Mem = (u32 *)dst; t->Width = nw; t->Height = nh; t->PSM = GS_PSM_CT32; t->Filter = GS_FILTER_LINEAR; t->Delayed = 1;
     return 1;
 }
-static void img_free(GSTEXTURE *t) { if (t->Mem) { gsKit_TexManager_free(gs, t); free(t->Mem); } memset(t, 0, sizeof *t); }
+static void img_free(GSTEXTURE *t) { if (t->Mem) { gsKit_TexManager_free(gs, t); free(t->Mem); if (t->Clut) free(t->Clut); } memset(t, 0, sizeof *t); }
 // passa a imagem de uma variavel para outra. A memoria de video e marcada pelo endereco da variavel,
 // entao solta o lugar antigo antes: a proxima imagem nao reaproveita um lugar de outro tamanho.
 static void tex_move(GSTEXTURE *dst, GSTEXTURE *src) { gsKit_TexManager_free(gs, src); *dst = *src; memset(src, 0, sizeof *src); }
@@ -646,7 +667,7 @@ static inline u32 avg_px(unsigned r, unsigned g, unsigned b, unsigned c) {
 }
 static u32 *av_shrink(const u32 *src, int sw, int x0, int y0, int side, int n) {   // quadrado side x side -> n x n (media)
     u32 *px = memalign(128, n * n * 4); if (!px) return NULL;
-    static int lim[257]; if (n > 256) { free(px); return NULL; }
+    int lim[257]; if (n > 256) { free(px); return NULL; }   // 3.0: na pilha (a tela e o despachante usam)
     for (int k = 0; k <= n; k++) lim[k] = k * side / n;   // 2.9.2: limites calculados uma vez (antes 4 divisoes por ponto)
     for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
         int ax = x0 + lim[x], bx = x0 + lim[x + 1], ay = y0 + lim[y], by = y0 + lim[y + 1];
@@ -713,8 +734,8 @@ static void avatar(float cx, float cy, float r, int big, float ts, int al) {
 static int cover_path(Game *g, char *out, int n) {
     if (!g->idTried) read_iso_id(g);
     if (!g->id[0]) return 0;
-    const char *fmt[] = {APPDIR "capas2/%s.png", "mass0:/ART/%s_COV.png", "mass0:/ART/%s_COV.jpg", "mass0:/ART/%s_COV.PNG", "mass0:/ART/%s_COV.JPG"};
-    for (int k = 0; k < 5; k++) { snprintf(out, n, fmt[k], g->id); if (file_exists(out)) return 1; }
+    const char *fmt[] = {APPDIR "capas3/%s.psz", APPDIR "capas2/%s.png", "mass0:/ART/%s_COV.png", "mass0:/ART/%s_COV.jpg", "mass0:/ART/%s_COV.PNG", "mass0:/ART/%s_COV.JPG"};
+    for (int k = 0; k < 6; k++) { snprintf(out, n, fmt[k], g->id); if (file_exists(out)) return 1; }
     return 0;
 }
 static GSTEXTURE cover, blur; static int cover_ok, cover_for = -1; static float cover_fade;
@@ -753,19 +774,32 @@ static GSTEXTURE snaps[2]; static int nsnaps, snaps_k = 2; static unsigned snap_
 // medicao da troca (vai uma linha so para o registro, depois de 12 trocas)
 static unsigned tr_n, tr_cache, tr_cov_ms, tr_cov_max, tr_snap_ms, tr_snap_max, tr_snap_n; static int tr_logged;
 static __attribute__((unused)) unsigned ms_since(clock_t c0) { clock_t d = clock() - c0; return (unsigned)((unsigned long long)d * 1000 / CLOCKS_PER_SEC); }
+static int tab, sel_g;   // (declarados de novo mais abaixo, com as outras escolhas da tela)
 // ---- musica de cada jogo (como o PS5): musica/<ID>.pcm (22050 Hz, 16 bits, estereo), entra e sai com fade
-// A tela le o arquivo para uma reserva na memoria (~3 s) e uma thread pequena, acima da tela, entrega a reserva
-// ao som a cada 10 ms. Carregar capa, prints e miniaturas trava a tela por um instante; antes isso deixava o som
-// sem dados (engasgo). Agora a thread continua tocando da reserva enquanto a tela carrega.
-static int mus_fd = -1, mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames, mus_target = -1; static volatile float mus_gain; static char mus_name[80]; static float mus_ang;
+// 3.0: quem le o arquivo e o despachante (a thread que faz toda leitura do pendrive, mais abaixo). A tela so decide
+// qual musica toca e o volume. Uma thread pequena, acima de tudo, entrega a reserva ao som a cada 10 ms.
+static int mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames, mus_target = -1; static volatile float mus_gain; static char mus_name[80]; static float mus_ang;
 static GSTEXTURE mus_art; static int mus_art_ok;   // foto da musica (musica/<ID>.png ou .jpg), opcional: sem ela o disco usa a capa do jogo
+static volatile int mus_req_seq, mus_done_seq, mus_live; static char mus_req_id[16];   // pedido da tela -> despachante
+static int mus_got;                                                                     // ultimo resultado ja pego pela tela
+static char mus_wname[80]; static GSTEXTURE mus_wart; static int mus_wart_ok, mus_wfd = -1;   // so o despachante mexe
+#define MUS_ON (mus_done_seq == mus_req_seq && mus_live)
+static volatile int clk_n;   // 3.0: som curto de navegacao (amostras que faltam tocar)
+static int clk_off = -1;
 #ifndef DEMO
 #define MUS_RING (256 * 1024)                    // ~3 s de musica (22050 Hz x 4 bytes = 88 KB por segundo)
 static u8 mus_ring[MUS_RING] __attribute__((aligned(64)));
-static volatile unsigned mus_wr, mus_rd;         // so a tela avanca mus_wr, so a thread avanca mus_rd
+static volatile unsigned mus_wr, mus_rd;         // so o despachante avanca mus_wr, so a thread avanca mus_rd
 static volatile int mus_flush, mus_stopreq, mus_th = -1;
 static u8 mus_stack[16 * 1024] __attribute__((aligned(16)));
 extern void *_gp;
+#define CLK_LEN 700                              // ~32 ms
+static void mix_click(short *buf, int n) {       // "tic" suave: seno de 1,4 kHz que apaga rapido
+    static short wav[CLK_LEN]; static int made;
+    if (!made) { for (int i = 0; i < CLK_LEN; i++) { float e = 1.0f - i / (float)CLK_LEN; wav[i] = (short)(2600 * e * e * sinf(i * 0.399f)); } made = 1; }
+    for (int i = 0; i + 1 < n && clk_n > 0; i += 2) { int s = wav[CLK_LEN - clk_n], a = buf[i] + s, b = buf[i + 1] + s;
+        buf[i] = a > 32767 ? 32767 : (a < -32768 ? -32768 : a); buf[i + 1] = b > 32767 ? 32767 : (b < -32768 ? -32768 : b); clk_n--; }
+}
 static void mus_thread(void *arg) {
     static short buf[1024];                       // 2 KB por vez
     (void)arg;
@@ -780,26 +814,60 @@ static void mus_thread(void *arg) {
             memcpy(buf, mus_ring + at, n1); if (n1 < sizeof buf) memcpy((u8 *)buf + n1, mus_ring, sizeof buf - n1);
             int g = (int)(mus_gain * 256);
             if (g < 256) for (int i = 0; i < (int)(sizeof buf / 2); i++) buf[i] = (short)((buf[i] * g) >> 8);
+            if (clk_n > 0) mix_click(buf, sizeof buf / 2);
             audsrv_play_audio((char *)buf, sizeof buf); room -= sizeof buf; mus_rd += sizeof buf;
         }
         // 2.7: sem musica na reserva (saiu da aba Jogos, troca de jogo, comeco), entrega silencio.
         // Antes o som ficava sem dados e repetia o que sobrou no buffer dele: era o zumbido.
         if (!mus_stopreq && (!primed || mus_wr - mus_rd < sizeof buf)) {
-            memset(buf, 0, sizeof buf);
-            while (room >= (int)sizeof buf) { audsrv_play_audio((char *)buf, sizeof buf); room -= sizeof buf; }
+            while (room >= (int)sizeof buf) { memset(buf, 0, sizeof buf); if (clk_n > 0) mix_click(buf, sizeof buf / 2); audsrv_play_audio((char *)buf, sizeof buf); room -= sizeof buf; }
         }
         usleep(10 * 1000);
     }
 }
 static void mus_drop(void) { if (mus_th >= 0) mus_flush = 1; else mus_rd = mus_wr; }   // joga fora o que estava na reserva
 #endif
+static void wk_park(void), wk_resume(void);
 static void music_stop(void) {
 #ifdef DEMO
     return;
 #else
-    if (mus_fd >= 0) { fileXioClose(mus_fd); mus_fd = -1; }
+    wk_park();   // o despachante fecha o arquivo da musica e para de ler
     if (mus_th >= 0) { mus_stopreq = 1; for (int k = 0; k < 50 && mus_stopreq; k++) usleep(10 * 1000); }
     else if (mus_ok > 0) audsrv_stop_audio();
+#endif
+}
+// (no despachante) troca de musica pedida pela tela e enche a reserva. Ler o pendrive deixa a thread dormindo:
+// a tela continua desenhando enquanto isso.
+static void mus_service(void) {
+#ifndef DEMO
+    if (mus_req_seq != mus_done_seq) {
+        int seq = mus_req_seq; char id[16]; memcpy(id, mus_req_id, sizeof id); id[15] = 0;
+        mus_live = 0;
+        if (mus_wfd >= 0) { fileXioClose(mus_wfd); mus_wfd = -1; }
+        mus_drop();
+        mus_wname[0] = 0; if (mus_wart.Mem) free(mus_wart.Mem); memset(&mus_wart, 0, sizeof mus_wart); mus_wart_ok = 0;
+        if (id[0]) {
+            char p[128]; snprintf(p, sizeof p, APPDIR "musica/%s.pcm", id);
+            int fd = fileXioOpen(p, 1);
+            if (fd >= 0) {
+                snprintf(p, sizeof p, APPDIR "musica/%s.txt", id);   // nome da musica (1a linha)
+                int nf = fileXioOpen(p, 1); if (nf >= 0) { int r = fileXioRead(nf, mus_wname, sizeof mus_wname - 1); fileXioClose(nf); mus_wname[r > 0 ? r : 0] = 0; for (char *c = mus_wname; *c; c++) if (*c == '\r' || *c == '\n') { *c = 0; break; } }
+                snprintf(p, sizeof p, APPDIR "musica/%s.png", id); mus_wart_ok = img_load(p, 96, &mus_wart);   // pequena (96 px)
+                if (!mus_wart_ok) { snprintf(p, sizeof p, APPDIR "musica/%s.jpg", id); mus_wart_ok = img_load(p, 96, &mus_wart); }
+                mus_wfd = fd; mus_live = 1;
+            }
+        }
+        mus_done_seq = seq;
+    }
+    if (mus_wfd < 0 || mus_flush) return;   // espera a thread jogar fora a musica anterior antes de encher de novo
+    for (int k = 0; k < 4; k++) {   // ate 64 KB por vez, em pedacos de 16 KB
+        unsigned used = mus_wr - mus_rd, space = MUS_RING - used; if (space < 16384) break;
+        unsigned at = mus_wr % MUS_RING, n = MUS_RING - at; if (n > space) n = space; if (n > 16384) n = 16384;
+        int r = fileXioRead(mus_wfd, mus_ring + at, n); if (r > 0) r &= ~3;
+        if (r <= 0) { fileXioLseek(mus_wfd, 0, 0); break; }   // volta ao comeco (o trecho ja tem fade)
+        mus_wr += r;
+    }
 #endif
 }
 static void music_tick(int want) {   // want = jogo que deveria tocar (-1 = nenhum)
@@ -813,23 +881,24 @@ static void music_tick(int want) {   // want = jogo que deveria tocar (-1 = nenh
     else if (mus_pending_frames < 24) mus_pending_frames++;
     if (mus_pending_frames >= 24) mus_target = mus_pending;
     want = mus_target;
-    if (want != mus_for) {
+    int done = mus_done_seq == mus_req_seq;
+    if (done && mus_got != mus_req_seq) {   // o despachante terminou a troca: pega o nome e a foto
+        mus_got = mus_req_seq;
+        memcpy(mus_name, mus_wname, sizeof mus_name);
+        img_free(&mus_art); mus_art = mus_wart; mus_art_ok = mus_wart_ok; memset(&mus_wart, 0, sizeof mus_wart); mus_wart_ok = 0;
+    }
+    int late_id = want >= 0 && want == mus_for && !mus_req_id[0] && games[want].id[0];   // o codigo do jogo chegou depois
+    if (want != mus_for || late_id) {
         float g = mus_gain - 0.06f;                    // apaga a anterior
-        if (g <= 0 || mus_fd < 0) {
-            mus_gain = 0; if (mus_fd >= 0) { fileXioClose(mus_fd); mus_fd = -1; }
-            mus_drop();
-            mus_for = want;
-            if (want >= 0 && games[want].id[0]) { char p[128]; snprintf(p, sizeof p, APPDIR "musica/%s.pcm", games[want].id); mus_fd = fileXioOpen(p, 1);
-                mus_name[0] = 0; snprintf(p, sizeof p, APPDIR "musica/%s.txt", games[want].id);   // nome da musica (1a linha)
-                int nf = fileXioOpen(p, 1); if (nf >= 0) { int r = fileXioRead(nf, mus_name, sizeof mus_name - 1); fileXioClose(nf); mus_name[r > 0 ? r : 0] = 0; for (char *c = mus_name; *c; c++) if (*c == '\r' || *c == '\n') { *c = 0; break; } }
-                img_free(&mus_art); mus_art_ok = 0;   // pequena (96 px): abre uma vez so, ao trocar de musica
-                snprintf(p, sizeof p, APPDIR "musica/%s.png", games[want].id); mus_art_ok = img_load(p, 96, &mus_art);
-                if (!mus_art_ok) { snprintf(p, sizeof p, APPDIR "musica/%s.jpg", games[want].id); mus_art_ok = img_load(p, 96, &mus_art); } }
-        } else mus_gain = g;
-    } else if (mus_fd >= 0 && mus_gain < 1) { float g = mus_gain + 0.02f; mus_gain = g > 1 ? 1 : g; }
-    if (mus_fd < 0) return;
+        if ((g <= 0 || !MUS_ON) && done) {
+            mus_gain = 0; mus_for = want;
+            snprintf(mus_req_id, sizeof mus_req_id, "%s", want >= 0 ? games[want].id : "");
+            mus_req_seq++;                             // o despachante fecha, joga fora a reserva e abre a nova
+        } else if (g > 0) mus_gain = g; else mus_gain = 0;
+    } else if (MUS_ON && mus_gain < 1) { float g = mus_gain + 0.02f; mus_gain = g > 1 ? 1 : g; }
+    if (!MUS_ON) return;
     if (!mus_ok) {   // so liga o som quando existe musica para tocar
-        if (!aud_loaded || audsrv_init() != 0) { mus_ok = -1; nlog("som: audsrv nao iniciou"); fileXioClose(mus_fd); mus_fd = -1; return; }
+        if (!aud_loaded || audsrv_init() != 0) { mus_ok = -1; nlog("som: audsrv nao iniciou"); return; }
         struct audsrv_fmt_t f = {22050, 16, 2}; audsrv_set_format(&f); audsrv_set_volume(MAX_VOLUME); mus_ok = 1;
         // a tela fica abaixo da thread do som (como faz a rede), senao a thread so roda quando a tela para
         ChangeThreadPriority(GetThreadId(), 0x70);
@@ -840,16 +909,7 @@ static void music_tick(int want) {   // want = jogo que deveria tocar (-1 = nenh
         if (tid >= 0 && StartThread(tid, NULL) >= 0) { mus_th = tid; nlog("som: ligado"); }
         else nlog("som: ligado sem thread");
     }
-    if (mus_flush) return;   // espera a thread jogar fora a musica anterior antes de encher de novo
-    // enche a reserva aos poucos (no maximo 32 KB por quadro, para a tela nao pesar)
-    for (int budget = 32 * 1024; budget > 0; ) {
-        unsigned used = mus_wr - mus_rd, space = MUS_RING - used; if (space < 4096) break;
-        unsigned at = mus_wr % MUS_RING, n = MUS_RING - at; if (n > space) n = space; if (n > 8192) n = 8192; if ((int)n > budget) n = budget;
-        int r = fileXioRead(mus_fd, mus_ring + at, n) & ~3;
-        if (r <= 0) { fileXioLseek(mus_fd, 0, 0); break; }   // volta ao comeco (o trecho ja tem fade)
-        mus_wr += r; budget -= r;
-    }
-    if (mus_th < 0) {   // sem a thread: entrega daqui mesmo, como antes
+    if (mus_th < 0 && !mus_flush) {   // sem a thread: entrega daqui mesmo, como antes
         static short buf[1024];
         int room = audsrv_available();
         while (room >= (int)sizeof buf && mus_wr - mus_rd >= sizeof buf) {
@@ -862,11 +922,17 @@ static void music_tick(int want) {   // want = jogo que deveria tocar (-1 = nenh
         if (mus_wr - mus_rd < sizeof buf) { memset(buf, 0, sizeof buf); while (room >= (int)sizeof buf) { audsrv_play_audio((char *)buf, sizeof buf); room -= sizeof buf; } }
     }
 #else
-    mus_for = want; mus_fd = want >= 0 ? 99 : -1; mus_gain = 1; strcpy(mus_name, "Cha-La Head-Cha-La");   // so para a foto do emulador
+    mus_for = want; mus_live = want >= 0; mus_gain = 1; strcpy(mus_name, "Cha-La Head-Cha-La");   // so para a foto do emulador
 #endif
 }
-// 2.9.2: print do fundo reduzido com media para 320x240 (300 KB). Na troca de jogo dois prints ficam na tela juntos:
-// com as capinhas de 128, fontes e icones isso ainda cabe na memoria de video (384x288 passaria do limite)
+static void nav_click(void) {   // 3.0: "tic" ao andar (so quando o som ja esta ligado; desliga em Ajustes)
+#ifndef DEMO
+    if (clk_off < 0) clk_off = file_exists(APPDIR "som_nav_off.txt");
+    if (!clk_off && mus_th >= 0) clk_n = CLK_LEN;
+#endif
+}
+// 2.9.2: print do fundo reduzido com media para 320x240 (formato antigo, jpg). 3.0: o normal agora e o .psz
+// de 640x448 em 8 bits (feito no GitHub): mais nitido, ocupa menos memoria de video e abre sem conta pesada.
 #define SNAP_W 320
 #define SNAP_H 240
 static int snap_load(const char *path, GSTEXTURE *t) {
@@ -876,7 +942,7 @@ static int snap_load(const char *path, GSTEXTURE *t) {
     if (nw == w && nh == h) { *t = f; return 1; }
     u32 *px = memalign(128, nw * nh * 4); const u32 *src = (const u32 *)f.Mem;
     if (!px) { free(f.Mem); memset(t, 0, sizeof *t); return 0; }
-    static int lx[SNAP_W + 1], ly[SNAP_H + 1];   // fora da pilha
+    static int lx[SNAP_W + 1], ly[SNAP_H + 1];   // fora da pilha (so o despachante usa)
     for (int k = 0; k <= nw; k++) lx[k] = k * w / nw;
     for (int k = 0; k <= nh; k++) ly[k] = k * h / nh;
     for (int y = 0; y < nh; y++) for (int x = 0; x < nw; x++) {
@@ -891,25 +957,213 @@ static int snap_load(const char *path, GSTEXTURE *t) {
     return 1;
 }
 static void snaps_free(void) { for (int k = 0; k < 2; k++) img_free(&snaps[k]); nsnaps = 0; snaps_k = 2; snap_t = 0; snap_fade = 0; }
-// prints do jogo: um por vez, so depois que a capa ja apareceu e o jogo ficou parado na tela
-// (antes a capa e os dois prints eram lidos juntos no instante da troca: era o mini lag)
-static void snaps_step(int i) {
-#ifndef DEMO
-    if (cover_ok && games[i].id[0] && snaps_k < 2) {
-        char p[160]; snprintf(p, sizeof p, APPDIR "snaps/%s_%d.jpg", games[i].id, snaps_k + 1);
-        clock_t c0 = clock();
-        if (snap_load(p, &snaps[nsnaps])) {   // 2.9.2: 320x240 com media (2.9 lia em 256x192 e o fundo pixelava; 2.8 512x384 = 768 KB estourava)
-            nsnaps++;
-            unsigned ms = ms_since(c0); tr_snap_ms += ms; tr_snap_n++; if (ms > tr_snap_max) tr_snap_max = ms;
+// miniatura (formato antigo): recorta o quadrado que aparece na tela (sem a faixa PlayStation 2) e reduz para 128x128
+static int thumb_from(GSTEXTURE *f, GSTEXTURE *t) {
+    int w = f->Width, h = f->Height, side = w < h ? w : h, v0 = h - side; if (v0 > h * 12 / 100) v0 = h * 12 / 100;
+    int n = side < 128 ? side : 128;
+    u32 *px = av_shrink((const u32 *)f->Mem, w, (w - side) / 2, v0, side, n);
+    free(f->Mem); memset(f, 0, sizeof *f); memset(t, 0, sizeof *t);
+    if (!px) return 0;
+    t->Width = n; t->Height = n; t->PSM = GS_PSM_CT32; t->Mem = px; t->Filter = GS_FILTER_LINEAR; t->Delayed = 1;
+    return 1;
+}
+
+// ---------------------------------------------------------------- 3.0: despachante (uma fila so para o pendrive)
+// Antes a tela lia capa, prints, vizinhos, miniaturas e musica ela mesma, entre um quadro e outro: cada leitura
+// segurava o desenho (o "agarrado" na troca). Agora uma thread so faz tudo isso, numa ordem fixa, como um DNS
+// que responde um pedido por vez: musica primeiro, depois capa, prints, vizinhos e miniaturas.
+// - ler o pendrive deixa a thread dormindo: a tela segue desenhando;
+// - a conta (descompactar) vai em fatias: a cada quadro a tela diz ate quando a thread pode usar o processador
+//   (o resto do quadro, enquanto a tela so espera a TV); passou disso, a thread espera o proximo quadro;
+// - trocou de jogo no meio: o pedido velho e cancelado no proximo pedaco.
+// A tela nunca espera a thread: so pega o que ficou pronto (wk_collect) e diz o que quer (wk_plan).
+enum { S_COVER, S_SNAP0, S_SNAP1, S_NEAR0, S_NEAR1, S_THUMB, NSLOT };   // ordem = prioridade
+typedef struct { volatile int st, cancel; int g, k; char file[160]; char id[16]; int need_id; GSTEXTURE t; int ok; unsigned ms; } Slot;   // st: 0 livre, 1 pedido, 2 andando, 3 pronto
+static Slot wk[NSLOT];
+static int wk_mtx = -1, wk_tid = -1;
+static volatile int wk_quit, wk_parked;
+static u8 wk_stack[48 * 1024] __attribute__((aligned(16)));
+static unsigned pf_cov_ms, pf_snap_ms;   // painel de desempenho: tempo do ultimo pedido de capa e de print
+static void wk_lock(void) { if (wk_mtx >= 0) WaitSema(wk_mtx); }
+static void wk_unlock(void) { if (wk_mtx >= 0) SignalSema(wk_mtx); }
+static int wk_over(void) { return (int)(ticks() - wk_deadline) >= 0; }
+// passou do tempo deste quadro: espera o proximo. Devolve 1 se e para desistir do pedido.
+static int wk_yield(Slot *s) {
+    while (wk_tid >= 0 && wk_over() && !wk_quit) { WaitSema(wk_go); if (!wk_quit) mus_service(); }
+    return wk_quit || (s && s->cancel);
+}
+static void wk_drop(GSTEXTURE *t) { if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); }   // nunca foi para a memoria de video
+#ifdef DEMO
+extern unsigned char demo_cov[], demo_snap[], demo_th[]; extern unsigned int size_demo_cov, size_demo_snap, size_demo_th;
+#endif
+typedef struct { int fd; const u8 *m; u32 n, at; } RF;   // arquivo do pendrive (ou, no emulador, imagem embutida)
+static int rf_open(RF *f, const char *p) {
+    f->fd = -1; f->m = NULL; f->n = f->at = 0;
+#ifdef DEMO
+    if (strstr(p, "capas3/")) { f->m = demo_cov; f->n = size_demo_cov; return 1; }
+    if (strstr(p, "thumbs3/")) { f->m = demo_th; f->n = size_demo_th; return 1; }
+    if (strstr(p, "snaps3/") && strstr(p, "_1.psz")) { f->m = demo_snap; f->n = size_demo_snap; return 1; }
+    return 0;
+#else
+    f->fd = fileXioOpen(p, 1); return f->fd >= 0;
+#endif
+}
+static int rf_read(RF *f, void *b, int n) {
+    if (f->m) { if (n > (int)(f->n - f->at)) n = f->n - f->at; memcpy(b, f->m + f->at, n); f->at += n; return n; }
+    return fileXioRead(f->fd, b, n);
+}
+static void rf_close(RF *f) { if (f->fd >= 0) fileXioClose(f->fd); f->fd = -1; }
+// .psz (feito pelo tools/art.py): "PSZ1", largura, altura, formato (0 = 32 bits, 1 = 8 bits com paleta), tamanho, zlib
+static int psz_load(const char *path, GSTEXTURE *t, Slot *s) {
+    RF f; memset(t, 0, sizeof *t);
+    if (!rf_open(&f, path)) return 0;
+    u8 hd[16] __attribute__((aligned(64))); u8 *z = NULL, *px = NULL; u32 *cl = NULL; int ok = 0, w = 0, h = 0, fmt = 0; u32 zl = 0, np = 0;
+    z_stream zs; memset(&zs, 0, sizeof zs);
+    if (rf_read(&f, hd, 16) != 16 || memcmp(hd, "PSZ1", 4)) goto out;
+    w = hd[4] | (hd[5] << 8); h = hd[6] | (hd[7] << 8); fmt = hd[8];
+    zl = hd[12] | (hd[13] << 8) | (hd[14] << 16) | ((u32)hd[15] << 24);
+    if (w < 8 || h < 8 || w > 1024 || h > 1024 || fmt > 1 || zl < 16 || zl > (4u << 20)) goto out;
+    np = (u32)w * h * (fmt ? 1 : 4);
+    z = malloc(zl); px = memalign(128, np); if (fmt) cl = memalign(128, 1024);
+    if (!z || !px || (fmt && !cl)) goto out;
+    for (u32 got = 0; got < zl; ) {   // le em pedacos de 32 KB (dormindo); entre um e outro ve se ainda e para continuar
+        int n = zl - got > 32768 ? 32768 : (int)(zl - got), r = rf_read(&f, z + got, n);
+        if (r <= 0) goto out;
+        got += r;
+        if (wk_yield(s)) goto out;
+    }
+    rf_close(&f);
+    if (inflateInit(&zs) != Z_OK) goto out;
+    zs.next_in = z; zs.avail_in = zl;
+    int zr = Z_OK;
+    for (int part = fmt ? 0 : 1; part < 2 && zr == Z_OK; part++) {   // paleta (1 KB) e depois os pontos
+        u8 *d = part == 0 ? (u8 *)cl : px; u32 len = part == 0 ? 1024 : np;
+        zs.next_out = d;
+        while ((u32)(zs.next_out - d) < len) {   // 16 KB por fatia
+            u32 left = len - (u32)(zs.next_out - d); zs.avail_out = left > 16384 ? 16384 : left;
+            zr = inflate(&zs, Z_NO_FLUSH);
+            if (zr != Z_OK) break;
+            if (wk_yield(s)) { zr = Z_DATA_ERROR; break; }
         }
     }
-#else
-    (void)i;
+    if (zr == Z_OK) { u8 sobra; zs.next_out = &sobra; zs.avail_out = 1; zr = inflate(&zs, Z_FINISH); }
+    ok = zr == Z_STREAM_END && zs.total_out == (uLong)((fmt ? 1024 : 0) + np);
+    inflateEnd(&zs);
+out:
+    rf_close(&f); free(z);
+    if (!ok) { free(px); free(cl); return 0; }
+    t->Width = w; t->Height = h; t->Mem = (u32 *)px; t->Filter = GS_FILTER_LINEAR; t->Delayed = 1;
+    if (fmt) { t->PSM = GS_PSM_T8; t->Clut = cl; t->ClutPSM = GS_PSM_CT32; t->ClutStorageMode = GS_CLUT_STORAGE_CSM1; }
+    else t->PSM = GS_PSM_CT32;
+    return 1;
+}
+static int fb_cover(const char *id, int maxs, GSTEXTURE *t) {   // capa no formato antigo: capas2 (png) ou a pasta ART do OPL
+    const char *fmt[] = {APPDIR "capas2/%s.png", "mass0:/ART/%s_COV.png", "mass0:/ART/%s_COV.jpg", "mass0:/ART/%s_COV.PNG", "mass0:/ART/%s_COV.JPG"};
+    char p[128];
+    for (int k = 0; k < 5; k++) { snprintf(p, sizeof p, fmt[k], id); if (file_exists(p)) return img_load(p, maxs, t); }
+    memset(t, 0, sizeof *t); return 0;
+}
+static void wk_run(Slot *s, int idx) {
+    u32 t0 = ticks(); GSTEXTURE t; memset(&t, 0, sizeof t); int ok = 0; char p[160];
+    if (s->need_id) iso_id(s->file, s->id);
+    if (s->id[0] && !wk_yield(s)) {
+        if (idx == S_COVER || idx == S_NEAR0 || idx == S_NEAR1) {
+            snprintf(p, sizeof p, APPDIR "capas3/%s.psz", s->id);
+            ok = psz_load(p, &t, s);
+            if (!ok && !wk_yield(s)) ok = fb_cover(s->id, 256, &t);
+        } else if (idx == S_THUMB) {
+            snprintf(p, sizeof p, APPDIR "thumbs3/%s.psz", s->id);
+            ok = psz_load(p, &t, s);
+            if (!ok && !wk_yield(s)) { GSTEXTURE f; if (fb_cover(s->id, 512, &f)) ok = thumb_from(&f, &t); }
+        } else {
+            snprintf(p, sizeof p, APPDIR "snaps3/%s_%d.psz", s->id, s->k);
+            ok = psz_load(p, &t, s);
+            if (!ok && !wk_yield(s)) { snprintf(p, sizeof p, APPDIR "snaps/%s_%d.jpg", s->id, s->k); ok = snap_load(p, &t); }
+        }
+    }
+    s->ms = (ticks() - t0) / TPMS;
+    wk_lock();
+    if (s->cancel || wk_quit) { wk_drop(&t); s->st = 0; s->cancel = 0; }
+    else { s->t = t; s->ok = ok && t.Mem; s->st = 3; }
+    wk_unlock();
+}
+static int wk_next(void) {   // pega o pedido de maior prioridade
+    int s = -1; wk_lock();
+    for (int i = 0; i < NSLOT; i++) if (wk[i].st == 1) { wk[i].st = 2; s = i; break; }
+    wk_unlock(); return s;
+}
+static void wk_thread(void *a) {
+    (void)a;
+    for (;;) {
+        WaitSema(wk_go);
+        if (wk_quit) {
+#ifndef DEMO
+            if (mus_wfd >= 0) { fileXioClose(mus_wfd); mus_wfd = -1; }
 #endif
-    snaps_k++;
+            mus_live = 0; wk_parked = 1; continue;
+        }
+        mus_service();
+        while (!wk_over() && !wk_quit) {
+            int s = wk_next(); if (s < 0) break;
+            wk_run(&wk[s], s);
+            if (!wk_quit) mus_service();
+        }
+    }
+}
+extern void *_gp;
+static void wk_start(void) {
+    ee_sema_t sm; memset(&sm, 0, sizeof sm);
+    sm.init_count = 1; sm.max_count = 1; wk_mtx = CreateSema(&sm);
+    sm.init_count = 0; sm.max_count = 1; wk_go = CreateSema(&sm);
+    if (wk_mtx < 0 || wk_go < 0) { wk_go = -1; nlog("despachante: sem semaforo (le na tela)"); return; }
+    ChangeThreadPriority(GetThreadId(), 0x70);   // a tela abaixo do despachante, da rede e do som
+    ee_thread_t th; memset(&th, 0, sizeof th);
+    th.func = (void *)wk_thread; th.stack = wk_stack; th.stack_size = sizeof wk_stack;
+    th.gp_reg = &_gp; th.initial_priority = 0x60;
+    int tid = CreateThread(&th);
+    if (tid >= 0 && StartThread(tid, NULL) >= 0) wk_tid = tid; else { wk_go = -1; nlog("despachante: sem thread (le na tela)"); }
+}
+static void wk_park(void) {   // antes de abrir outro programa: para de ler o pendrive
+    if (wk_tid < 0) return;
+    wk_parked = 0; wk_quit = 1; SignalSema(wk_go);
+    for (int k = 0; k < 100 && !wk_parked; k++) { usleep(10 * 1000); SignalSema(wk_go); }
+}
+static void wk_sync(void) {   // sem a thread: faz um pedido por quadro aqui mesmo (como antes)
+    if (wk_tid >= 0) return;
+    int s = wk_next(); if (s < 0) return;
+    wk_deadline = ticks() + 0x40000000u; wk_run(&wk[s], s);
+#ifndef DEMO
+    mus_service();
+#endif
+}
+// ---- lado da tela
+static int find_game(Slot *x) {
+    if (x->g >= 0 && x->g < ngames && !strcmp(games[x->g].file, x->file)) return x->g;
+    for (int i = 0; i < ngames; i++) if (!strcmp(games[i].file, x->file)) return i;
+    return -1;
+}
+static int wk_post(int s, int g, int k) {
+    Slot *x = &wk[s]; if (x->st != 0 || g < 0 || g >= ngames) return 0;
+    Game *gm = &games[g];
+    x->g = g; x->k = k; snprintf(x->file, sizeof x->file, "%s", gm->file); snprintf(x->id, sizeof x->id, "%s", gm->id);
+    x->need_id = !gm->idTried; x->ok = 0; x->cancel = 0; memset(&x->t, 0, sizeof x->t);
+    wk_lock(); x->st = 1; wk_unlock();
+    return 1;
+}
+static void wk_cancel(int s) {
+    Slot *x = &wk[s]; wk_lock();
+    if (x->st == 1) x->st = 0; else if (x->st == 2) x->cancel = 1; else if (x->st == 3) { wk_drop(&x->t); x->st = 0; }
+    wk_unlock();
+}
+static int cover_wait, cover_adopt = -1, cover_need_post, snaps_posted; static u32 cov_t0;
+static void cover_got(GSTEXTURE *t, int ok) {   // a capa chegou (ou nao existe)
+    if (ok && t) { img_free(&cover); cover = *t; memset(t, 0, sizeof *t); }
+    cover_ok = ok; cover_wait = 0; cover_adopt = -1; cover_need_post = 0;
+    unsigned ms = (ticks() - cov_t0) / TPMS; pf_cov_ms = ms; tr_cov_ms += ms; if (ms > tr_cov_max) tr_cov_max = ms;
+    if (!cover_ok) { img_free(&prevc); prev_ok = 0; snaps_k = 2; snaps_posted = 1; }   // jogo sem capa: nao deixa a do anterior
 }
 static void cover_load(int i) {
-    int keep = prev_ok && cover_ok && ((nsnaps == 0 && snaps_k < 2 && games[cover_for].id[0]) || (nsnaps > 0 && snap_fade < 0.5f));
+    int keep = prev_ok && (cover_ok || cover_wait) && ((nsnaps == 0 && snaps_k < 2) || (nsnaps > 0 && snap_fade < 0.5f));
     if (keep) { img_free(&cover); cover_ok = 0; }   // o que esta na tela ainda e o fundo anterior: continua ele
     else { img_free(&prevc); prev_ok = 0; }
     if (keep) {}
@@ -917,72 +1171,85 @@ static void cover_load(int i) {
         int a = (snap_t / 420) % nsnaps; tex_move(&prevc, &snaps[a]); prev_ok = 1;
         img_free(&cover); cover_ok = 0;
     } else if (cover_ok) { tex_move(&prevc, &cover); prev_ok = 1; cover_ok = 0; }
-    snaps_free(); snaps_k = 0;
+    snaps_free(); snaps_k = 0; snaps_posted = 0;
+    wk_cancel(S_SNAP0); wk_cancel(S_SNAP1);
     img_free(&blur);
-    cover_for = i; cover_fade = 0;
-#ifndef DEMO
-    clock_t c0 = clock();
-    int hit = 0;
+    cover_for = i; cover_fade = 0; cover_wait = 1; cover_adopt = -1; cover_need_post = 0; cov_t0 = ticks();
+    tr_n++;
     for (int k = 0; k < 2; k++) if (near_i[k] == i) {   // ja estava aberta: so troca o ponteiro
-        tex_move(&cover, &near_t[k]); near_i[k] = -1; cover_ok = 1; hit = 1;
+        tex_move(&cover, &near_t[k]); near_i[k] = -1; tr_cache++; cover_got(NULL, 1);
     }
-    char p[128];
-    if (!hit && cover_path(&games[i], p, sizeof p)) cover_ok = img_load(p, 256, &cover);
-    unsigned ms = ms_since(c0); tr_n++; if (hit) tr_cache++; tr_cov_ms += ms; if (ms > tr_cov_max) tr_cov_max = ms;
+    int nb0 = (i + 1) % ngames, nb1 = (i + ngames - 1) % ngames;
+    for (int s = S_NEAR0; s <= S_NEAR1; s++) {
+        if (cover_wait && wk[s].st && !wk[s].cancel && wk[s].g == i) { cover_adopt = s; continue; }   // ja estava sendo lida como vizinha
+        if (wk[s].st && wk[s].g != nb0 && wk[s].g != nb1) wk_cancel(s);
+    }
+    if (cover_wait && cover_adopt < 0) { wk_cancel(S_COVER); cover_need_post = !wk_post(S_COVER, i, 0); }
     if (tr_n == 12 && !tr_logged) {
         tr_logged = 1; char m[160];
         snprintf(m, sizeof m, "troca: 12 trocas, %u da memoria, capa media %u ms (max %u), print medio %u ms (max %u)",
                  tr_cache, tr_cov_ms / 12, tr_cov_max, tr_snap_n ? tr_snap_ms / tr_snap_n : 0, tr_snap_max);
         nlog(m);
     }
-#endif
-    if (!cover_ok) { img_free(&prevc); prev_ok = 0; }   // jogo sem capa: nao deixa a do anterior
 }
-// abre a capa de um vizinho (um por chamada); devolve 1 se leu algo
-static int near_step(int sel) {
-#ifndef DEMO
-    if (ngames < 2) return 0;
-    int want[2] = {(sel + 1) % ngames, (sel + ngames - 1) % ngames};
-    for (int k = 0; k < 2; k++)   // solta o que nao e mais vizinho
-        if (near_i[k] >= 0 && near_i[k] != want[0] && near_i[k] != want[1]) { img_free(&near_t[k]); near_i[k] = -1; }
-    for (int w = 0; w < 2; w++) {
-        int g = want[w]; if (g == sel || g == cover_for || games[g].noCover) continue;
-        if (near_i[0] == g || near_i[1] == g) continue;
-        int k = near_i[0] < 0 ? 0 : (near_i[1] < 0 ? 1 : -1); if (k < 0) return 0;
-        char p[128];
-        if (cover_path(&games[g], p, sizeof p) && img_load(p, 256, &near_t[k])) near_i[k] = g;
-        else { near_i[k] = -1; games[g].noCover = 1; }
-        return 1;
+static void wk_collect(void) {   // pega o que ficou pronto (nunca espera)
+    for (int s = 0; s < NSLOT; s++) {
+        Slot *x = &wk[s]; if (x->st != 3) continue;
+        int gi = find_game(x);
+        if (s == S_SNAP1 && gi == cover_for && snaps_k < 1) continue;   // o 2o print entra depois do 1o
+        if (gi >= 0 && x->need_id && !games[gi].idTried) { memcpy(games[gi].id, x->id, sizeof games[gi].id); games[gi].idTried = 1; }
+        GSTEXTURE t = x->t; int ok = x->ok; unsigned ms = x->ms;
+        wk_lock(); memset(&x->t, 0, sizeof x->t); x->st = 0; wk_unlock();
+        if (s == cover_adopt || s == S_COVER) {
+            if (gi >= 0 && gi == cover_for && cover_wait && (s == cover_adopt || cover_adopt < 0)) cover_got(&t, ok);
+            else if (s != S_COVER && gi >= 0 && !ok) games[gi].noCover = 1;
+        } else if (s == S_SNAP0 || s == S_SNAP1) {
+            if (gi >= 0 && gi == cover_for && cover_ok && snaps_k == s - S_SNAP0) {
+                if (ok && nsnaps < 2) { snaps[nsnaps++] = t; memset(&t, 0, sizeof t); pf_snap_ms = ms; tr_snap_ms += ms; tr_snap_n++; if (ms > tr_snap_max) tr_snap_max = ms; }
+                snaps_k++;
+            }
+        } else if (s == S_NEAR0 || s == S_NEAR1) {
+            if (gi >= 0 && !ok) games[gi].noCover = 1;
+            else if (gi >= 0 && gi != cover_for && near_i[0] != gi && near_i[1] != gi) {
+                int k = near_i[0] < 0 ? 0 : (near_i[1] < 0 ? 1 : -1);
+                if (k >= 0) { img_free(&near_t[k]); near_t[k] = t; memset(&t, 0, sizeof t); near_i[k] = gi; }
+            }
+        } else if (s == S_THUMB) {
+            if (gi >= 0) { if (ok) { img_free(&games[gi].thumb); games[gi].thumb = t; memset(&t, 0, sizeof t); } games[gi].thumbState = ok ? 1 : 2; }
+        }
+        wk_drop(&t);   // o que nao foi usado
     }
-#else
-    (void)sel;
-#endif
-    return 0;
 }
-// uma miniatura por quadro, so quando esta parado (para nao pesar)
-// 2.9.1: miniatura ja recortada no quadrado que aparece na tela (sem a faixa PlayStation 2 de cima)
-// e reduzida com media para 128x128: nitida como na 2.8 e ocupando menos memoria de video que antes
-static int thumb_load(const char *path, GSTEXTURE *t) {
-    GSTEXTURE f; if (!img_load(path, 512, &f)) return 0;
-    int w = f.Width, h = f.Height, side = w < h ? w : h, v0 = h - side; if (v0 > h * 12 / 100) v0 = h * 12 / 100;
-    int n = side < 128 ? side : 128;
-    u32 *px = av_shrink((const u32 *)f.Mem, w, (w - side) / 2, v0, side, n);
-    free(f.Mem); memset(t, 0, sizeof *t);
-    if (!px) return 0;
-    t->Width = n; t->Height = n; t->PSM = GS_PSM_CT32; t->Mem = px; t->Filter = GS_FILTER_LINEAR; t->Delayed = 1;
-    return 1;
-}
-static void thumbs_tick(void) {
-#ifndef DEMO
-    for (int i = 0; i < ngames; i++) {
-        Game *g = &games[i];
-        if (g->thumbState) continue;
-        char p[128];
-        g->thumbState = (cover_path(g, p, sizeof p) && thumb_load(p, &g->thumb)) ? 1 : 2;
-        return;
+static unsigned sel_rest;   // quadros parado no mesmo jogo
+static void wk_plan(int hold, unsigned long t) {   // diz ao despachante o que a tela quer agora
+    if (tab == 0 && ngames) {
+        if (cover_for != sel_g && hold == 0 && sel_rest >= 3) cover_load(sel_g);
+        if (cover_need_post && cover_for == sel_g && wk_post(S_COVER, cover_for, 0)) cover_need_post = 0;
+        if (!snaps_posted && cover_for == sel_g && !cover_wait) {   // prints: logo depois da capa
+            if (cover_ok && games[sel_g].id[0]) { if (wk[S_SNAP0].st == 0 && wk[S_SNAP1].st == 0) { wk_post(S_SNAP0, sel_g, 1); wk_post(S_SNAP1, sel_g, 2); snaps_posted = 1; } }
+            else { snaps_k = 2; snaps_posted = 1; }
+        }
+        if (cover_for == sel_g && !cover_wait && snaps_k >= 2 && sel_rest >= 30 && ngames > 1) {   // capas dos vizinhos (troca instantanea)
+            int want[2] = {(sel_g + 1) % ngames, (sel_g + ngames - 1) % ngames};
+            for (int k = 0; k < 2; k++)   // solta o que nao e mais vizinho
+                if (near_i[k] >= 0 && near_i[k] != want[0] && near_i[k] != want[1]) { img_free(&near_t[k]); near_i[k] = -1; }
+            for (int w = 0; w < 2; w++) {
+                int g = want[w]; if (g == sel_g || g == cover_for || games[g].noCover || near_i[0] == g || near_i[1] == g) continue;
+                if ((wk[S_NEAR0].st && wk[S_NEAR0].g == g) || (wk[S_NEAR1].st && wk[S_NEAR1].g == g)) continue;
+                if (wk[S_NEAR0 + w].st == 0) wk_post(S_NEAR0 + w, g, 0);
+            }
+        }
     }
-#endif
+    if (hold == 0 && t > 30 && (tab != 0 || sel_rest >= 20) && wk[S_THUMB].st == 0)   // miniaturas, uma por vez
+        for (int i = 0; i < ngames; i++) if (games[i].thumbState == 0) { if (wk_post(S_THUMB, i, 0)) games[i].thumbState = 3; break; }
+    wk_sync();
 }
+static void art_reset(void) {   // capas novas no pendrive: esquece tudo o que estava aberto
+    for (int s = 0; s < NSLOT; s++) wk_cancel(s);
+    cover_free(); cover_for = -1; cover_wait = 0; cover_adopt = -1; cover_need_post = 0;
+    for (int i = 0; i < ngames; i++) { img_free(&games[i].thumb); games[i].thumbState = 0; games[i].noCover = 0; }
+}
+static void wk_resume(void) { if (wk_tid >= 0) { wk_quit = 0; wk_parked = 0; mus_for = -2; art_reset(); } }   // o programa nao abriu: volta
 
 // ---------------------------------------------------------------- relogio (RTC do PS2 fica no horario do Japao)
 static int clock_min = -1; static unsigned clock_frame;
@@ -1014,32 +1281,53 @@ static void pad_init(void) {
     pad_ok = padPortOpen(0, 0, padbuf);
 #endif
 }
+static int rumble_ok;
 static u32 pad_read(void) {
     if (!pad_ok) return 0;
     int st = padGetState(0, 0);
     if (st != PAD_STATE_STABLE && st != PAD_STATE_FINDCTP1) return 0;
+    if (!rumble_ok && st == PAD_STATE_STABLE) {   // 3.0: motores do DualShock (uma vez)
+        rumble_ok = -1;
+        if (padInfoAct(0, 0, -1, 0) > 0) { static char al[6] = {0, 1, 0xff, 0xff, 0xff, 0xff}; if (padSetActAlign(0, 0, al)) rumble_ok = 1; }
+    }
     struct padButtonStatus b;
     if (padRead(0, 0, &b) == 0) return 0;
     return 0xffff ^ b.btns;
 }
 
+static void rumble_set(int big) { if (rumble_ok <= 0) return; static char ad[6] __attribute__((aligned(64))); memset(ad, 0, sizeof ad); ad[1] = big; padSetActDirect(0, 0, ad); }
+static void rumble_stop(void) { if (rum_n > 0) { rum_n = 0; rumble_set(0); } }
+static void rumble(int frames) {   // vibracao curta (desliga em Ajustes)
+#ifndef DEMO
+    if (rum_off < 0) rum_off = file_exists(APPDIR "vibrar_off.txt");
+    if (rum_off || rumble_ok <= 0) return;
+    rum_n = frames; rumble_set(110);
+#else
+    (void)frames;
+#endif
+}
+static void rumble_tick(void) { if (rum_n > 0 && --rum_n == 0) rumble_set(0); }
 // ---------------------------------------------------------------- abrir programas
 static void busy(const char *s) {
     rect(0, 0, CW, CH, RGBA(8, 12, 28, 0x80));
     text(60, CH / 2 - 20, s, 1, RGBA(255, 255, 255, 0x80));
     present();
 }
-static void music_stop(void);
+static void music_stop(void); static void wk_park(void), wk_resume(void); static void rumble_stop(void);
 static void launch(const char *path, int argc, char **argv) {
+    rumble_stop();
     music_stop();
     busy("Abrindo...");
     net_quiet();
     LoadELFFromFileWithPartitionNoReset(path, NULL, argc, argv);
+    wk_resume();
 }
 static void relaunch_self(void) {
     busy("Reiniciando...");
+    wk_park();
     net_quiet();
     LoadELFFromFileWithPartitionNoReset(APPDIR "ps2console.elf", NULL, 0, NULL);
+    wk_resume();
 }
 // FreeMcBoot: ligar sem botao caia no navegador. O 1o item (pendrive) falha cedo demais no boot e o
 // FreeMcBoot desiste da lista. Poe primeiro o Athena do memory card (o mesmo do R2, que funciona e
@@ -1147,20 +1435,21 @@ static int focus, fbtn, opt_open, opt_sel, tab_fade, tab_dir;   // foco: 0 = fil
 static char msg[96]; static int msg_t;
 static void toast(const char *s) { strncpy(msg, s, 95); msg[95] = 0; msg_t = 150; }
 
+
 // Fundo: o 1080i do PS2 so tem 16 bits de cor, entao degrades escuros viravam blocos.
 // Agora so cores chapadas: capa + veu escuro uniforme, ou (Apps/Ajustes) um azul escuro com
 // "bolhas" de luz grandes e translucidas andando devagar, como a tela inicial do PS5.
 static void background(void) {
-    static unsigned bt; bt++;
+    static unsigned bt; bt += fdt;
     rect(0, 0, CW, CH, RGBA(8, 12, 30, 0x80));
     // troca de jogo: a capa anterior continua ate a nova carregar e aparecer por cima (sem piscar o azul)
     if (tab == 0 && (cover_ok || prev_ok)) {
-        if (cover_fade < 1 && cover_ok) { cover_fade += 1.0f / 20; if (cover_fade > 1) cover_fade = 1; }
+        if (cover_fade < 1 && cover_ok) { cover_fade += fdt / 20.0f; if (cover_fade > 1) cover_fade = 1; }
         float fa = 1 - (1 - cover_fade) * (1 - cover_fade);
         int carousel = nsnaps > 0 && cover_ok;
         // 2.5: jogo com prints fica com o fundo anterior ate o 1o print abrir (antes a capa grande aparecia antes do carrossel)
         int waiting = cover_ok && cover_for >= 0 && games[cover_for].id[0] && nsnaps == 0 && snaps_k < 2;
-        if (!waiting && cover_ok && snap_fade < 1) { snap_fade += 1.0f / 30; if (snap_fade > 1) snap_fade = 1; }   // fundo novo entra por cima do anterior
+        if (!waiting && cover_ok && snap_fade < 1) { snap_fade += fdt / 30.0f; if (snap_fade > 1) snap_fade = 1; }   // fundo novo entra por cima do anterior
         float nf = prev_ok ? snap_fade : fa;
         if (prev_ok && (!cover_ok || nf < 1)) {
             float vh = prevc.Width * CH / CW; if (vh > prevc.Height) vh = prevc.Height;
@@ -1173,7 +1462,7 @@ static void background(void) {
         }
         if (cover_ok && prev_ok && !waiting && nf >= 1) { img_free(&prevc); prev_ok = 0; }
         if (carousel) {   // carrossel: uma imagem por vez (duas grandes juntas faltavam memoria de video e piscava)
-            snap_t++;
+            snap_t += fdt;
             unsigned per = 420; int a = (snap_t / per) % nsnaps; float ph = (snap_t % per) / (float)per;
             float al = fa * snap_fade;
             if (nsnaps > 1) { if (ph < 0.06f && snap_t >= per) al *= ph / 0.06f; else if (ph > 0.94f) al *= (1 - ph) / 0.06f; }   // apaga e acende suave
@@ -1324,7 +1613,7 @@ static void ps2_mark(float cx, float cy, float h, u64 c) {
     rrect(x, y, w, t, r, c); rrect(x + w - t, y, t, h / 2 + t / 2, r, c); rrect(x, m, w, t, r, c); rrect(x, m, t, h / 2 + t / 2, r, c); rrect(x, y + h - t, w, t, r, c);
 }
 static void draw_vinyl(float x, float cy, GSTEXTURE *ct) {
-    if (mus_fd < 0 || mus_for != sel_g) return;
+    if (!MUS_ON || mus_for != sel_g) return;
     float k = mus_gain; if (k < 0.02f) return;
     float e = 1 - (1 - k) * (1 - k) * (1 - k);                          // entrada suave (ease-out)
     int a = (int)(0x80 * e);
@@ -1366,8 +1655,8 @@ static void draw_games(void) {
     float big = 86, small = 58, gap = 12;
     int glow_after = 0; float gx = 0, gy = 0, gs = 0;
     float target = sel_g * (small + gap);
-    cam += (target - cam) * 0.25f;
-    grow += (1 - grow) * 0.3f;
+    cam += (target - cam) * ease(0.25f);
+    grow += (1 - grow) * ease(0.3f);
     for (int i = 0; i < ngames; i++) {
         int on = i == sel_g;
         float s = on ? small + (big - small) * grow : small;
@@ -1379,10 +1668,15 @@ static void draw_games(void) {
             int oa = (int)(0x80 * grow) ; if (focus != 0 && press_f < 0) oa /= 2;
             int th = theme < 0 ? 1 : theme; const u8 *D = THEME_D[th], *L = THEME_L[th];
             float bs = s + 8, br = 18, P = 4 * (bs - 2 * br) + 6.2832f * br, rot = anim_t / 240.0f;   // uma volta a cada ~4 s
-            for (float d = 0; d < P; d += 1.6f) {
-                float px, py; rr_point(x - 4, y - 4, bs, bs, br, d, &px, &py);
-                float k = 0.5f + 0.5f * cosf((d / P - rot) * 6.2832f);
-                circle(px, py, 2.0f, RGBA((int)(D[0] + (L[0] - D[0]) * k), (int)(D[1] + (L[1] - D[1]) * k), (int)(D[2] + (L[2] - D[2]) * k), oa));
+            if (lite_on()) rrect(x - 5, y - 5, s + 10, s + 10, 19, RGBA(L[0], L[1], L[2], oa));   // 3.0 modo leve: contorno parado
+            else {   // 3.0: cosseno de tabela e ~1/3 menos pontos (antes ~216 cossenos por quadro)
+                static float ct[256]; static int ctok; if (!ctok) { for (int q = 0; q < 256; q++) ct[q] = 0.5f + 0.5f * cosf(q * 6.2832f / 256); ctok = 1; }
+                float iP = 256.0f / P; int r0 = (int)(rot * 256);
+                for (float d = 0; d < P; d += 2.3f) {
+                    float px, py; rr_point(x - 4, y - 4, bs, bs, br, d, &px, &py);
+                    float k = ct[((int)(d * iP) - r0) & 255];
+                    circle(px, py, 2.4f, RGBA((int)(D[0] + (L[0] - D[0]) * k), (int)(D[1] + (L[1] - D[1]) * k), (int)(D[2] + (L[2] - D[2]) * k), oa));
+                }
             }
             rrect(x - 3, y - 3, s + 6, s + 6, 17, RGBA(12, 14, 20, 0x80));
         }
@@ -1398,7 +1692,7 @@ static void draw_games(void) {
             rrect(x, y, s, s, 14, RGBA(g->r, g->g, g->b, 0x80));
             text_c(x + s / 2, y + s / 2 - line_h(on) / 2, g->ini, on, RGBA(255, 255, 255, 0x80));
         }
-        if (on && focus == 0 && press_f < 0) {   // 2.8: como no PS5, a capa escolhida "respira" (clareia e volta devagar)
+        if (on && focus == 0 && press_f < 0 && !lite_on()) {   // 2.8: como no PS5, a capa escolhida "respira" (clareia e volta devagar)
             float k = 0.5f - 0.5f * cosf(anim_t * 6.2832f / 180.0f);   // 2.9: ~3 s (antes 1,5 s)
             int a = (int)(0x1C * k * grow); if (a > 0) rrect(x, y, s, s, 14, RGBA(255, 255, 255, a));
         }
@@ -1486,8 +1780,8 @@ static void draw_list(const char **labels, int n, int sel) {
     }
 }
 
-static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", "", "", "", "", "Teste de hardware", "", "", "Baixar as capas que faltam", "Novidades", ""};
-#define NSET 20
+static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", "", "", "", "", "Teste de hardware", "", "", "Baixar as capas que faltam", "Novidades", "", "Recarregar capas e prints", "", "", "", ""};
+#define NSET 25
 static int pin_mode; static char pin_buf[8]; static int pin_n;
 // nome do perfil pelo controle: setas mudam a letra e a posicao
 static const char NCH[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-:.'&!";
@@ -1612,6 +1906,12 @@ static void frame(void) {
         char cvl[64]; if (cv_state == 1) snprintf(cvl, sizeof cvl, "Baixar as capas que faltam (procurando...)"); else l[17] = SET[17];
         if (cv_state == 1) l[17] = cvl;
         char tm[40]; snprintf(tm, sizeof tm, "Cor do tema: %s", THEME_NAME[theme < 0 ? 1 : theme]); l[19] = tm;
+        if (clk_off < 0) clk_off = file_exists(APPDIR "som_nav_off.txt");
+        if (rum_off < 0) rum_off = file_exists(APPDIR "vibrar_off.txt");
+        l[21] = lite_on() ? "Modo leve: ligado" : "Modo leve: desligado";
+        l[22] = clk_off ? "Som ao navegar: desligado" : "Som ao navegar: ligado";
+        l[23] = rum_off ? "Vibrar ao abrir jogo: desligado" : "Vibrar ao abrir jogo: ligado";
+        l[24] = perf_on ? "Painel de desempenho: aparecendo" : "Painel de desempenho: escondido";
         draw_list(l, NSET, sel_s);
         text_r(CW - 48, CH - 26 - line_h(0) / 2, "PS2 Console " VERSION, 0, RGBA(120, 132, 170, 0x80));
         if (pin_mode) {
@@ -1863,8 +2163,7 @@ static void control_center(void) {
 
 static void reload_games(const char *keep) {   // recarrega a lista e volta para o mesmo jogo
     char k[160] = ""; if (keep) snprintf(k, sizeof k, "%s", keep);
-    cover_free(); cover_for = -1;
-    for (int i = 0; i < ngames; i++) { img_free(&games[i].thumb); games[i].thumbState = 0; games[i].noCover = 0; }
+    art_reset();
     scan_all(); sel_g = 0; focus = 0; mus_for = -2;
     for (int i = 0; k[0] && i < ngames; i++) if (!strcmp(games[i].file, k)) { sel_g = i; break; }
     if (sel_g >= ngames) sel_g = 0;
@@ -1873,7 +2172,7 @@ static void reload_games(const char *keep) {   // recarrega a lista e volta para
 // em ate ~1 hora) e baixa as que ja estao la para mass0:/ART/<ID>_COV.jpg (a mesma pasta do OPL)
 static int cv_manual, cv_auto_done;
 static int covers_missing(int manual) {
-    for (int i = 0; i < ngames; i++) if (!games[i].thumbState) return -1;   // ainda olhando as capas
+    for (int i = 0; i < ngames; i++) if (!games[i].thumbState || games[i].thumbState == 3) return -1;   // ainda olhando as capas
     char ids[1600]; int n = 0, len = 0; ids[0] = 0;
     for (int i = 0; i < ngames; i++) {
         Game *g = &games[i]; if (g->thumbState != 2 || !g->id[0]) continue;
@@ -1959,7 +2258,7 @@ static void input(u32 p) {
         if (p & (PAD_CIRCLE | PAD_TRIANGLE)) opt_open = 0;
         if (p & PAD_CROSS) {
             opt_open = 0;
-            if (opt_sel == 0) { if (file_exists("mass0:/APPS/neutrino/neutrino.elf")) { press_f = 0; press_g = sel_g; } else toast("Neutrino nao encontrado em APPS/neutrino"); }
+            if (opt_sel == 0) { if (file_exists("mass0:/APPS/neutrino/neutrino.elf")) { press_f = 0; press_g = sel_g; rumble(14); } else toast("Neutrino nao encontrado em APPS/neutrino"); }
             if (opt_sel == 1) { Game *g = &games[sel_g]; g->gsm = (g->gsm + 1) % 5; gsm_save(); toast(g->gsm ? "Se o jogo travar ou tremer, troque o modo aqui" : "Video original do jogo"); opt_open = 1; }
             if (opt_sel == 2) { Game *g = &games[sel_g]; char f[160]; snprintf(f, sizeof f, "%s", g->file);
                 g->fav = !g->fav; list_set(FAV_FILE, base_name(f), g->fav); toast(g->fav ? "Favorito: fica no comeco da lista" : "Tirado dos favoritos"); reload_games(f); }
@@ -1971,7 +2270,7 @@ static void input(u32 p) {
             if (opt_sel == 5) { Game *g = &games[sel_g]; char f[160], v[8]; snprintf(f, sizeof f, "%s", g->file); g->gc = (g->gc + 1) % NGC;
                 snprintf(v, sizeof v, "%d", g->gc); line_put(GC_FILE, base_name(f), ' ', g->gc ? v : ""); toast(g->gc ? "Se o jogo travar ou ficar com tela preta, teste outro modo" : "Compatibilidade desligada"); opt_open = 1; }
             if (opt_sel == 6) { if (file_exists("mass0:/APPS/OPL/OPNPS2LD.ELF")) launch("mass0:/APPS/OPL/OPNPS2LD.ELF", 0, NULL); else toast("OPL nao encontrado em APPS/OPL"); }
-            if (opt_sel == 7) { cover_free(); cover_for = -1; for (int i = 0; i < ngames; i++) { img_free(&games[i].thumb); games[i].thumbState = 0; games[i].noCover = 0; } scan_all(); sel_g = sel_a = 0; focus = 0; char t[64]; snprintf(t, sizeof t, "%d jogos, %d apps", ngames, napps); toast(t); }
+            if (opt_sel == 7) { art_reset(); scan_all(); sel_g = sel_a = 0; focus = 0; char t[64]; snprintf(t, sizeof t, "%d jogos, %d apps", ngames, napps); toast(t); }
         }
         return;
     }
@@ -1981,16 +2280,18 @@ static void input(u32 p) {
         if (focus == 0) {
             if (p & PAD_RIGHT) sel_g = (sel_g + 1) % ngames;
             if (p & PAD_LEFT) sel_g = (sel_g + ngames - 1) % ngames;
+            if (p & PAD_R2) sel_g = sel_g + 5 < ngames ? sel_g + 5 : ngames - 1;   // 3.0: pula 5 (ou vai ao ultimo)
+            if (p & PAD_L2) sel_g = sel_g >= 5 ? sel_g - 5 : 0;                    // 3.0: volta 5 (ou vai ao primeiro)
             if (p & PAD_DOWN) { focus = 1; fbtn = 0; }
         } else {
             if (p & (PAD_UP | PAD_CIRCLE)) focus = 0;
             if (p & PAD_RIGHT) fbtn = 1;
             if (p & PAD_LEFT) fbtn = 0;
         }
-        if (old != sel_g) { grow = 0; sheen_t0 = anim_t + 10; }
+        if (old != sel_g) { grow = 0; sheen_t0 = anim_t + 10; nav_click(); }
         if ((p & PAD_CROSS) && focus == 1 && fbtn == 1) { opt_open = 1; opt_sel = 0; }
         else if (p & PAD_CROSS) {
-            if (file_exists("mass0:/APPS/neutrino/neutrino.elf")) { press_f = 0; press_g = sel_g; }   // brilho primeiro, o jogo abre no fim dele
+            if (file_exists("mass0:/APPS/neutrino/neutrino.elf")) { press_f = 0; press_g = sel_g; rumble(14); }   // brilho primeiro, o jogo abre no fim dele
             else toast("Neutrino nao encontrado em APPS/neutrino");
         }
     } else if (tab == 3 && nphotos) {
@@ -2025,7 +2326,7 @@ static void input(u32 p) {
             if (sel_s == 1) { upd_req = 1; toast(net_state == 2 ? "Procurando atualizacao..." : "Sem internet agora"); }
             if (sel_s == 2) { if (file_exists(APPDIR "offline.txt")) { fileXioRemove(APPDIR "offline.txt"); offl = 0; toast("Internet volta a ligar ao abrir"); } else { write_file(APPDIR "offline.txt", "1\n", 0); offl = 1; toast("Internet desligada a partir da proxima vez"); } }
             if (sel_s == 3) info_open = 1;
-            if (sel_s == 4) { cover_free(); cover_for = -1; for (int i = 0; i < ngames; i++) { img_free(&games[i].thumb); games[i].thumbState = 0; games[i].noCover = 0; } scan_all(); sel_g = sel_a = 0; char t[64]; snprintf(t, sizeof t, "%d jogos, %d apps", ngames, napps); toast(t); }
+            if (sel_s == 4) { art_reset(); scan_all(); sel_g = sel_a = 0; char t[64]; snprintf(t, sizeof t, "%d jogos, %d apps", ngames, napps); toast(t); }
             if (sel_s == 5) {
                 const char *pth = file_exists(APPDIR "athena.elf") ? APPDIR "athena.elf" : "mc0:/PS2CONSOLE/athena.elf";
                 if (file_exists(pth)) { write_file(APPDIR "stay_athena.txt", "1\n", 0); launch(pth, 0, NULL); }
@@ -2056,6 +2357,11 @@ static void input(u32 p) {
                 toast(show_hidden ? "Jogos escondidos aparecem (meio apagados)" : "Jogos escondidos sumiram da lista");
             }
             if (sel_s == 12) { if (av_ok) { av_remove(); toast("Foto do perfil tirada"); } else toast("Na aba Midia, abra uma foto e aperte triangulo"); }
+            if (sel_s == 20) { if (net_state != 2) toast("Sem internet agora"); else { art_auto = 1; toast("Baixando capas e prints de novo..."); } }
+            if (sel_s == 21) { lite_f = !lite_on(); if (lite_f) write_file(APPDIR "modo_leve.txt", "1\n", 0); else fileXioRemove(APPDIR "modo_leve.txt"); }
+            if (sel_s == 22) { clk_off = !clk_off; if (clk_off) write_file(APPDIR "som_nav_off.txt", "1\n", 0); else fileXioRemove(APPDIR "som_nav_off.txt"); }
+            if (sel_s == 23) { rum_off = !rum_off; if (rum_off) write_file(APPDIR "vibrar_off.txt", "1\n", 0); else { fileXioRemove(APPDIR "vibrar_off.txt"); rumble(12); } }
+            if (sel_s == 24) perf_on = !perf_on;
             if (sel_s == 10) { if (mus_off > 0) { fileXioRemove(APPDIR "musica_off.txt"); mus_off = 0; } else { write_file(APPDIR "musica_off.txt", "1\n", 0); mus_off = 1; } }
         }
     }
@@ -2200,6 +2506,15 @@ static void boot_bg(float k) {
         circle(x, y, sz, RGBA(r, g, b, al));                              // miolo quente
     }
 }
+static void perf_draw(void) {   // 3.0: painel de desempenho (Ajustes)
+    int q = 0; for (int k = 0; k < NSLOT; k++) if (wk[k].st == 1 || wk[k].st == 2) q++;
+    char a[64], b[64];
+    snprintf(a, sizeof a, "%d qps  perdidos %u", (int)(fps_now + 0.5f), (unsigned)fr_lost);
+    snprintf(b, sizeof b, "capa %u ms  print %u ms  fila %d", pf_cov_ms, pf_snap_ms, q);
+    float w = 250, x = CW - w - 16, y = 52;
+    rrect(x, y, w, 46, 10, RGBA(0, 0, 0, 0x60));
+    TS = 0.7f; text(x + 10, y + 5, a, 0, RGBA(150, 255, 170, 0x80)); text(x + 10, y + 5 + line_h(0), b, 0, RGBA(255, 255, 255, 0x80)); TS = 1;
+}
 static void splash(const char *sub) {
     anim_t++; splash_f++;
     boot_bg(0);
@@ -2271,6 +2586,10 @@ int main(void) {
         usleep(20 * 1000);
     }
     video_init();
+    {   // 3.0: contador de quadros da TV e o despachante
+        int h = AddIntcHandler(INTC_VBLANK_S, vb_handler, 0); if (h >= 0) EnableIntc(INTC_VBLANK_S);
+        wk_start();
+    }
     splash(NULL);
 #ifndef DEMO
     if (!usb) {   // espera o pendrive com a tela ja acesa (ate ~6 s)
@@ -2332,14 +2651,12 @@ int main(void) {
 #else
         if (press_f >= 0 && ++press_f >= PRESS_LEN) { press_f = -1; play(&games[press_g]); }
 #endif
-        // leitura do pendrive em etapas, uma por quadro e so com o jogo parado:
-        // capa (ou a do vizinho que ja estava aberta) -> prints -> capas dos vizinhos -> miniaturas
-        { static int last_sel = -1; static unsigned rest;
-          if (sel_g != last_sel || tab != 0 || hold) { last_sel = sel_g; rest = 0; } else if (rest < 100000) rest++;
-          if (tab == 0 && ngames && cover_for != sel_g && hold == 0 && grow > 0.9f) cover_load(sel_g);
-          else if (tab == 0 && ngames && cover_for == sel_g && snaps_k < 2 && rest >= 20u + snaps_k * 40u) snaps_step(sel_g);
-          else if (tab == 0 && ngames && cover_for == sel_g && snaps_k >= 2 && rest >= 100 && rest % 20 == 0 && near_step(sel_g)) {}
-          else if (hold == 0 && t > 30 && (t & 1) && (tab != 0 || rest >= 30)) thumbs_tick(); }   // 2.9.2: nao le miniatura logo depois de trocar de jogo
+        // 3.0: a tela nao le mais o pendrive. Pega o que o despachante deixou pronto e diz o que quer agora
+        // (capa -> prints -> capas dos vizinhos -> miniaturas). Musica e lida por ele tambem.
+        { static int last_sel = -1;
+          if (sel_g != last_sel || tab != 0 || hold) { last_sel = sel_g; sel_rest = 0; } else if (sel_rest < 100000) sel_rest += fdt;
+          wk_collect(); wk_plan(hold, t); }
+        rumble_tick();
         if (++clock_frame % 120 == 0) clock_read();
         music_tick(tab == 0 && ngames && cover_for == sel_g && !cc_open && !saver_on ? sel_g : -1);
         if (upd_state == 2) install_update();
@@ -2347,13 +2664,13 @@ int main(void) {
         if (pk_state == 1) pk_write();
         if (!cv_auto_done && net_state == 2 && ngames && clock_frame % 60 == 0 && covers_missing(0) >= 0) cv_auto_done = 1;   // uma vez por vez que liga
         { static int was; if (cv_state == 2 && was != 2) {
-            if (cv_got > 0) { cover_free(); cover_for = -1; for (int i = 0; i < ngames; i++) { img_free(&games[i].thumb); games[i].thumbState = 0; games[i].noCover = 0; }
+            if (cv_got > 0) { art_reset();
                 char t[64]; snprintf(t, sizeof t, cv_got == 1 ? "1 capa nova baixada" : "%d capas novas baixadas", cv_got); toast(t); }
             else if (cv_manual) toast("Pedi as capas: chegam em ate 1 hora, depois procure de novo");
             cv_manual = 0; } was = cv_state; }
         { static int was; if (inst_state == 2 && was != 2) {
             if (!strcmp(inst_name, "musica")) { mus_for = -2; write_file(MUS_MARK, MUS_VER "\n", 0); toast("Musicas novas prontas"); }
-            else if (!strcmp(inst_name, "art")) { cover_free(); cover_for = -1; for (int i = 0; i < ngames; i++) { img_free(&games[i].thumb); games[i].thumbState = 0; games[i].noCover = 0; } write_file(ART_MARK, ART_VER "\n", 0); toast("Capas e prints em alta definicao prontos"); }
+            else if (!strcmp(inst_name, "art")) { art_reset(); write_file(ART_MARK, ART_VER "\n", 0); toast("Capas e prints em alta definicao prontos"); }
             else { scan_all(); toast("Instalador do FreeMcBoot pronto em Apps"); } } was = inst_state; }
         {   // pedido remoto de pasta/arquivo
             static int seen; if (fs_req_seq != seen && !fs_out_ready) { seen = fs_req_seq; fs_run(); }
@@ -2370,8 +2687,15 @@ int main(void) {
             if (++nf >= 60) { unsigned ms = ms_since(c0); if (ms) fps_now = nf * 1000.0f / ms; nf = 0; c0 = clock(); }
         }
         if (saver_on) saver(); else frame();
+        if (perf_on) perf_draw();
         present();
         t++;
+        {   // 3.0: anima por tempo (se um quadro atrasar, a animacao nao fica lenta) e conta os quadros perdidos
+            static u32 vb_last; u32 v = vb_n, d = v - vb_last; vb_last = v;
+            if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+            if (t > 2 && d > 1) fr_lost += d - 1;
+            fdt = vb_n ? d : 1; anim_t += fdt - 1;
+        }
 #ifndef DEMO
         if (t == 180) { mark_ok(); fix_fmcb(); }
 #endif
