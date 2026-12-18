@@ -36,7 +36,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "2.7"
+#define VERSION "2.8"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 
@@ -324,7 +324,7 @@ static float shoulder(float x, float cy, const char *k) {
 
 // ---------------------------------------------------------------- jogos e apps
 #define MAXG 300
-typedef struct { char title[96]; char file[160]; char arg[200]; char folder[12]; char id[16]; int idTried; float gb; u8 r, g, b; char ini[3]; GSTEXTURE thumb; int thumbState; int gsm; int noCover; int fav, hid; } Game;
+typedef struct { char title[96]; char file[160]; char arg[200]; char folder[12]; char id[16]; int idTried; float gb; u8 r, g, b; char ini[3]; GSTEXTURE thumb; int thumbState; int gsm; int noCover; int fav, hid; int rec, gc; } Game;
 static Game games[MAXG]; static int ngames;
 typedef struct { char title[64]; char path[200]; } App;
 static App apps[64]; static int napps;
@@ -477,20 +477,75 @@ static void list_set(const char *path, const char *n, int on) {   // tira o nome
     if (on && m < 4000) m += snprintf(o + m, sizeof o - m, "%s\n", n);
     o[m] = 0; write_file(path, o, 0);
 }
+// 2.8: ordem dos jogos (0 nome, 1 tamanho, 2 ultimos jogados), nomes trocados, compatibilidade do Neutrino
+#define ORD_FILE APPDIR "ordem_jogos.txt"
+#define REC_FILE APPDIR "jogos_recentes.txt"
+#define REN_FILE APPDIR "jogos_nomes.txt"
+#define GC_FILE APPDIR "jogos_compat.txt"
+static int sort_mode = -1;
+static const char *ORD_NAME[] = {"nome", "tamanho", "ultimos jogados"};
+static const char *GC_ARG[] = {"", "0", "2", "3", "5", "7", "23"};
+static const char *GC_NAME[] = {"desligada", "0 (leitura rapida)", "2 (leitura sincrona)", "3 (sem ganchos)", "5 (DVD de 2 camadas)", "7 (corrige buffer)", "2 e 3 juntos"};
+#define NGC 7
 static int cmp_fav(const void *a, const void *b) {
     const Game *x = a, *y = b;
     if (x->fav != y->fav) return y->fav - x->fav;   // favoritos primeiro
+    if (sort_mode == 1 && x->gb != y->gb) return x->gb > y->gb ? -1 : 1;   // maiores primeiro
+    if (sort_mode == 2 && x->rec != y->rec) return x->rec - y->rec;       // jogado por ultimo primeiro
     return strcasecmp(x->title, y->title);
 }
+static void recent_push(const char *n) {   // poe o jogo no topo da lista de recentes (ate 60)
+    static char b[4096], o[4200]; int m = 0, k = 0; b[0] = 0; if (read_file(REC_FILE, b, sizeof b) < 0) b[0] = 0;
+    m = snprintf(o, sizeof o, "%s\n", n);
+    for (char *l = b; l && *l && k < 59; ) {
+        char *nl = strchr(l, '\n'); if (nl) *nl = 0;
+        char *e = l + strlen(l); while (e > l && (e[-1] == '\r' || e[-1] == ' ')) *--e = 0;
+        if (*l && strcmp(l, n) && m < 4000) { m += snprintf(o + m, sizeof o - m, "%s\n", l); k++; }
+        l = nl ? nl + 1 : NULL;
+    }
+    write_file(REC_FILE, o, 0);
+}
+static int line_val(const char *b, const char *n, char sep, char *out, int max) {   // "<nome><sep><valor>": acha o valor do jogo
+    int ln = strlen(n);
+    for (const char *l = b; l && *l; ) {
+        const char *nl = strchr(l, '\n'); int len = nl ? (int)(nl - l) : (int)strlen(l);
+        while (len > 0 && (l[len - 1] == '\r')) len--;
+        if (len > ln && l[ln] == sep && !strncmp(l, n, ln)) { int v = len - ln - 1; if (v > max - 1) v = max - 1; memcpy(out, l + ln + 1, v); out[v] = 0; return 1; }
+        l = nl ? nl + 1 : NULL;
+    }
+    return 0;
+}
+static void line_put(const char *path, const char *n, char sep, const char *val) {   // troca (ou tira, com val vazio) a linha do jogo
+    static char b[8192], o[8400]; int m = 0, ln = strlen(n); b[0] = 0; if (read_file(path, b, sizeof b) < 0) b[0] = 0;
+    for (char *l = b; l && *l; ) {
+        char *nl = strchr(l, '\n'); if (nl) *nl = 0;
+        char *e = l + strlen(l); while (e > l && e[-1] == '\r') *--e = 0;
+        if (*l && !((int)strlen(l) > ln && l[ln] == sep && !strncmp(l, n, ln)) && m < 8000) m += snprintf(o + m, sizeof o - m, "%s\n", l);
+        l = nl ? nl + 1 : NULL;
+    }
+    if (val && *val && m < 8000) m += snprintf(o + m, sizeof o - m, "%s%c%s\n", n, sep, val);
+    o[m] = 0; write_file(path, o, 0);
+}
 static void marks_apply(void) {
-    static char fb[4096], hb[4096]; fb[0] = hb[0] = 0;
+    static char fb[4096], hb[4096], rb[4096], nb[8192], cb[4096]; fb[0] = hb[0] = rb[0] = nb[0] = cb[0] = 0;
     if (read_file(FAV_FILE, fb, sizeof fb) < 0) fb[0] = 0;
     if (read_file(HID_FILE, hb, sizeof hb) < 0) hb[0] = 0;
+    if (read_file(REC_FILE, rb, sizeof rb) < 0) rb[0] = 0;
+    if (read_file(REN_FILE, nb, sizeof nb) < 0) nb[0] = 0;
+    if (read_file(GC_FILE, cb, sizeof cb) < 0) cb[0] = 0;
     if (show_hidden < 0) show_hidden = file_exists(APPDIR "mostrar_escondidos.txt");
+    if (sort_mode < 0) { char o[8] = ""; sort_mode = read_file(ORD_FILE, o, sizeof o) > 0 ? atoi(o) % 3 : 0; }
     int n = 0; nhidden = 0;
     for (int i = 0; i < ngames; i++) {
         Game *g = &games[i]; const char *bn = base_name(g->file);
         g->fav = list_has(fb, bn); g->hid = list_has(hb, bn);
+        {   // posicao na lista de recentes (9999 = nunca jogado por aqui)
+            g->rec = 9999; int k = 0;
+            for (const char *l = rb; l && *l; k++) { const char *nl = strchr(l, '\n'); int len = nl ? (int)(nl - l) : (int)strlen(l); while (len > 0 && l[len - 1] == '\r') len--;
+                if (len == (int)strlen(bn) && !strncmp(l, bn, len)) { g->rec = k; break; } l = nl ? nl + 1 : NULL; }
+        }
+        char v[96]; if (line_val(nb, bn, '|', v, sizeof v) && v[0]) { snprintf(g->title, sizeof g->title, "%s", v); colorize(g); }
+        g->gc = line_val(cb, bn, ' ', v, 8) ? atoi(v) % NGC : 0;
         if (g->hid) nhidden++;
         if (g->hid && !show_hidden) continue;
         if (n != i) games[n] = *g;
@@ -551,26 +606,44 @@ static void img_free(GSTEXTURE *t) { if (t->Mem) { gsKit_TexManager_free(gs, t);
 // entao solta o lugar antigo antes: a proxima imagem nao reaproveita um lugar de outro tamanho.
 static void tex_move(GSTEXTURE *dst, GSTEXTURE *src) { gsKit_TexManager_free(gs, src); *dst = *src; memset(src, 0, sizeof *src); }
 // ---------------------------------------------------------------- perfil: nome e foto
-// a foto fica guardada ja pequena (96x96, sem compressao): ao ligar nao precisa abrir jpg/png
-#define AV_S 96
+// a foto fica guardada ja pequena (128x128, sem compressao): ao ligar nao precisa abrir jpg/png
+// 2.8: 128 px (antes 96) com media de area (antes pegava 1 ponto a cada tantos: serrilhava) e uma copia de 32 px
+// para a barra do alto (a imagem grande encolhida para 27 px na tela tremia e borrava)
+#define AV_S 128
+#define AV_SM 32
 #define AV_FILE APPDIR "perfil_foto.raw"
-static GSTEXTURE av_tex; static int av_ok;
+static GSTEXTURE av_tex, av_sm; static int av_ok;
 static char prof_name[16] = "Joao";
-static void av_set(u32 *px) {
-    img_free(&av_tex);
-    av_tex.Width = AV_S; av_tex.Height = AV_S; av_tex.PSM = GS_PSM_CT32; av_tex.Mem = px;
-    av_tex.Filter = GS_FILTER_LINEAR; av_tex.Delayed = 1; av_ok = 1;
+static u32 *av_shrink(const u32 *src, int sw, int x0, int y0, int side, int n) {   // quadrado side x side -> n x n (media)
+    u32 *px = memalign(128, n * n * 4); if (!px) return NULL;
+    for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
+        int ax = x0 + x * side / n, bx = x0 + (x + 1) * side / n, ay = y0 + y * side / n, by = y0 + (y + 1) * side / n;
+        if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
+        unsigned r = 0, g = 0, b = 0, c = 0;
+        for (int yy = ay; yy < by; yy++) for (int xx = ax; xx < bx; xx++) { u32 v = src[yy * sw + xx]; r += v & 255; g += (v >> 8) & 255; b += (v >> 16) & 255; c++; }
+        px[y * n + x] = (r / c) | ((g / c) << 8) | ((b / c) << 16) | 0x80000000u;
+    }
+    return px;
 }
-// recorta o quadrado do meio de uma imagem ja aberta e guarda como foto do perfil
-static int av_from(GSTEXTURE *s) {
-    if (!s->Mem || s->PSM != GS_PSM_CT32 || s->Width < 8 || s->Height < 8) return 0;
-    int w = s->Width, h = s->Height, side = w < h ? w : h, x0 = (w - side) / 2, y0 = (h - side) / 2;
-    u32 *px = memalign(128, AV_S * AV_S * 4); if (!px) return 0;
-    const u32 *src = (const u32 *)s->Mem;
-    for (int y = 0; y < AV_S; y++) for (int x = 0; x < AV_S; x++) px[y * AV_S + x] = src[(y0 + y * side / AV_S) * w + x0 + x * side / AV_S] | 0x80000000u;
+static void av_set(u32 *px, int n) {
+    img_free(&av_tex); img_free(&av_sm);
+    av_tex.Width = n; av_tex.Height = n; av_tex.PSM = GS_PSM_CT32; av_tex.Mem = px;
+    av_tex.Filter = GS_FILTER_LINEAR; av_tex.Delayed = 1; av_ok = 1;
+    u32 *sm = av_shrink(px, n, 0, 0, n, AV_SM);
+    if (sm) { av_sm.Width = AV_SM; av_sm.Height = AV_SM; av_sm.PSM = GS_PSM_CT32; av_sm.Mem = sm; av_sm.Filter = GS_FILTER_LINEAR; av_sm.Delayed = 1; }
+}
+// abre a foto de novo com mais detalhe (ate 512 px), recorta o quadrado do meio e guarda como foto do perfil
+static int av_from(const char *path, GSTEXTURE *shown) {
+    GSTEXTURE t; int own = img_load(path, 512, &t);
+    GSTEXTURE *s = own ? &t : shown;
+    if (!s->Mem || s->PSM != GS_PSM_CT32 || s->Width < 8 || s->Height < 8) { if (own) img_free(&t); return 0; }
+    int w = s->Width, h = s->Height, side = w < h ? w : h;
+    u32 *px = av_shrink((const u32 *)s->Mem, w, (w - side) / 2, (h - side) / 2, side, AV_S);
+    if (own) img_free(&t);
+    if (!px) return 0;
     int fd = fileXioOpen(AV_FILE, 0x0002 | 0x0200 | 0x0400);
     if (fd >= 0) { fileXioWrite(fd, (void *)px, AV_S * AV_S * 4); fileXioClose(fd); }
-    av_set(px);
+    av_set(px, AV_S);
     return fd >= 0;
 }
 static void profile_load(void) {
@@ -579,23 +652,27 @@ static void profile_load(void) {
     {   // so para a foto do emulador: uma "foto" de degrade no lugar da do pendrive
         u32 *px = memalign(128, AV_S * AV_S * 4);
         for (int y = 0; y < AV_S; y++) for (int x = 0; x < AV_S; x++) {
-            int dx = x - 48, dy = y - 40, d = dx * dx + dy * dy;
-            u32 r = d < 300 ? 250 : 40 + x, g = d < 300 ? 200 : 90 + y, bl = d < 300 ? 120 : 200;
+            int dx = x - 64, dy = y - 54, d = dx * dx + dy * dy;
+            u32 r = d < 530 ? 250 : 40 + x, g = d < 530 ? 200 : 90 + y / 2, bl = d < 530 ? 120 : 200;
             px[y * AV_S + x] = r | (g << 8) | (bl << 16) | 0x80000000u;
         }
-        av_set(px);
+        av_set(px, AV_S);
     }
 #else
     int fd = fileXioOpen(AV_FILE, 1); if (fd < 0) return;
     u32 *px = memalign(128, AV_S * AV_S * 4);
     int n = px ? fileXioRead(fd, (void *)px, AV_S * AV_S * 4) : 0; fileXioClose(fd);
-    if (n == AV_S * AV_S * 4) av_set(px); else if (px) free(px);
+    if (n == AV_S * AV_S * 4) av_set(px, AV_S);
+    else if (n == 96 * 96 * 4) av_set(px, 96);   // foto guardada pela 2.6/2.7 (96 px): continua valendo
+    else if (px) free(px);
 #endif
 }
-static void av_remove(void) { img_free(&av_tex); av_ok = 0; fileXioRemove(AV_FILE); }
+static void av_remove(void) { img_free(&av_tex); img_free(&av_sm); av_ok = 0; fileXioRemove(AV_FILE); }
 // desenha a foto redonda (ou a bolinha com a inicial) com centro em cx, cy
 static void avatar(float cx, float cy, float r, int big, float ts, int al) {
-    if (av_ok) { tex_rrect(&av_tex, cx - r, cy - r, 2 * r, 2 * r, r, 0, 0, AV_S, AV_S, RGBA(255, 255, 255, al)); return; }
+    if (av_ok) {   // pequena (barra do alto): copia de 32 px; grande: a de 128
+        GSTEXTURE *t = (r < 24 && av_sm.Mem) ? &av_sm : &av_tex;
+        tex_rrect(t, cx - r, cy - r, 2 * r, 2 * r, r, 0, 0, t->Width, t->Height, RGBA(255, 255, 255, al)); return; }
     circle(cx, cy, r, RGBA(60, 110, 230, al));
     char ini[2] = {(char)toupper((unsigned char)prof_name[0]), 0};
     float o = TS; TS = ts; text_c(cx, cy - line_h(big) / 2, ini, big, RGBA(255, 255, 255, al)); TS = o;
@@ -963,12 +1040,16 @@ static void fix_ule(void) {
 static void mark_ok(void) { write_file(APPDIR "native_ok.txt", VERSION "\n", 0); nlog(hd ? "rodando bem (3s) em 1080i" : "rodando bem (3s)"); }
 
 static void play(Game *g) {
-    static char *argv[5];
+    static char *argv[6];
     char m[160]; snprintf(m, sizeof m, "jogar %s", g->title); for (char *p = m; *p; p++) if (*p == '"' || *p == '\\') *p = ' '; nlog(m);
     // video do jogo (opcao -gsm do Neutrino): fp2 = 480p, 1080ix2 = 1080i; ":1" = modo de compatibilidade (field flipping)
     static const char *GSM[] = {"", "-gsm=fp2", "-gsm=fp2:1", "-gsm=1080ix2", "-gsm=1080ix2:1"};
-    argv[0] = "-cwd=mass0:/APPS/neutrino/"; argv[1] = "-bsd=usb"; argv[2] = g->arg; argv[3] = "-qb"; argv[4] = (char *)GSM[g->gsm % 5];
-    launch("mass0:/APPS/neutrino/neutrino.elf", g->gsm ? 5 : 4, argv);
+    static char gca[16]; int n = 0;
+    argv[n++] = "-cwd=mass0:/APPS/neutrino/"; argv[n++] = "-bsd=usb"; argv[n++] = g->arg; argv[n++] = "-qb";
+    if (g->gsm % 5) argv[n++] = (char *)GSM[g->gsm % 5];
+    if (g->gc % NGC) { snprintf(gca, sizeof gca, "-gc=%s", GC_ARG[g->gc % NGC]); argv[n++] = gca; }   // 2.8: compatibilidade escolhida no "..."
+    { char f[160]; snprintf(f, sizeof f, "%s", g->file); recent_push(base_name(f)); }   // 2.8: ordem "ultimos jogados"
+    launch("mass0:/APPS/neutrino/neutrino.elf", n, argv);
 }
 
 // ---------------------------------------------------------------- tela
@@ -1147,8 +1228,8 @@ static void outline_gleam(float x, float y, float s, float r) {
     }
 }
 static const char *GSM_NAME[] = {"original", "480p", "480p (compativel)", "1080i", "1080i (compativel)"};
-static const char *OPT[] = {"Jogar", "", "", "", "Abrir no OPL", "Recarregar jogos e capas", "Fechar"};
-#define NOPT 7
+static const char *OPT[] = {"Jogar", "", "", "", "Renomear", "", "Abrir no OPL", "Recarregar jogos e capas", "Fechar"};
+#define NOPT 9
 static void overlays(void);
 static void control_center(void);
 static void draw_media(void);
@@ -1242,6 +1323,10 @@ static void draw_games(void) {
             rrect(x, y, s, s, 14, RGBA(g->r, g->g, g->b, 0x80));
             text_c(x + s / 2, y + s / 2 - line_h(on) / 2, g->ini, on, RGBA(255, 255, 255, 0x80));
         }
+        if (on && focus == 0 && press_f < 0) {   // 2.8: como no PS5, a capa escolhida "respira" (clareia e volta devagar, ~1,5 s)
+            float k = 0.5f - 0.5f * cosf(anim_t * 6.2832f / 90.0f);
+            int a = (int)(0x1C * k * grow); if (a > 0) rrect(x, y, s, s, 14, RGBA(255, 255, 255, a));
+        }
         if (g->fav) { circle(x + s - 9, y + 9, 7, RGBA(20, 22, 30, 0x80)); circle(x + s - 9, y + 9, 5, RGBA(255, 196, 60, 0x80)); }   // favorito
         if (g->hid) rrect(x, y, s, s, 14, RGBA(0, 0, 0, 0x48));   // escondido (so aparece com "mostrar")
     }
@@ -1294,7 +1379,7 @@ static void draw_games(void) {
         if (vx + 200 <= CW) draw_vinyl(vx, cy + chh / 2, ct); else draw_vinyl(48 + pw + 12 + ph + 24, py + ph / 2, ct);
     }
     if (opt_open) {   // menu do "..." (ou triangulo): cartao ao lado do botao
-        float mx = 48 + pw + 12 + ph + 12, my = 150, mw = 300, rh = 38;
+        float mx = 48 + pw + 12 + ph + 12, mw = 330, rh = 34, my = CH - (NOPT * rh + 16) - 26; if (my > 150) my = 150;
         rrect(mx, my, mw, NOPT * rh + 16, 16, RGBA(40, 40, 48, 0x80));
         for (int i = 0; i < NOPT; i++) {
             float y = my + 8 + i * rh;
@@ -1302,6 +1387,8 @@ static void draw_games(void) {
             char vl[48]; const char *lab = OPT[i]; if (i == 1) { snprintf(vl, sizeof vl, "Video do jogo: %s", GSM_NAME[games[sel_g].gsm % 5]); lab = vl; }
             if (i == 2) lab = games[sel_g].fav ? "Tirar dos favoritos" : "Favoritar";
             if (i == 3) lab = games[sel_g].hid ? "Mostrar na lista" : "Esconder da lista";
+            if (i == 5) { snprintf(vl, sizeof vl, "Compatibilidade: %s", GC_NAME[games[sel_g].gc % NGC]); lab = vl; }
+            char ft[132]; fit(ft, lab, mw - 44, 0); lab = ft;
             text(mx + 26, y + (rh - 4) / 2 - line_h(0) / 2, lab, 0, i == opt_sel ? RGBA(16, 24, 40, 0x80) : RGBA(235, 240, 255, 0x80));
         }
     }
@@ -1324,14 +1411,19 @@ static void draw_list(const char **labels, int n, int sel) {
     }
 }
 
-static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", "", "", "", "", "Teste de hardware", ""};
-#define NSET 16
+static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", "", "", "", "", "Teste de hardware", "", "", "Baixar as capas que faltam", "Novidades"};
+#define NSET 19
 static int pin_mode; static char pin_buf[8]; static int pin_n;
 // nome do perfil pelo controle: setas mudam a letra e a posicao
-static const char NCH[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+static const char NCH[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-:.'&!";
 #define NAME_MAX 12
-static int name_mode, name_cur; static char name_buf[NAME_MAX + 1];
-static void name_open(void) { snprintf(name_buf, sizeof name_buf, "%s", prof_name); name_cur = strlen(name_buf) - 1; if (name_cur < 0) { strcpy(name_buf, "A"); name_cur = 0; } name_mode = 1; }
+#define GNAME_MAX 40
+static int name_mode, name_cur, name_lim = NAME_MAX, name_game; static char name_buf[GNAME_MAX + 1], name_file[160];
+static void name_open(void) { name_game = 0; name_lim = NAME_MAX; snprintf(name_buf, NAME_MAX + 1, "%s", prof_name); name_cur = strlen(name_buf) - 1; if (name_cur < 0) { strcpy(name_buf, "A"); name_cur = 0; } name_mode = 1; }
+static void name_open_game(Game *g) {   // 2.8: renomear o jogo com o mesmo editor do nome do perfil
+    name_game = 1; name_lim = GNAME_MAX; snprintf(name_file, sizeof name_file, "%s", g->file);
+    snprintf(name_buf, GNAME_MAX + 1, "%s", g->title); name_cur = strlen(name_buf) - 1; if (name_cur < 0) { strcpy(name_buf, "A"); name_cur = 0; } name_mode = 1;
+}
 static void name_step(int d) {
     const char *q = strchr(NCH, name_buf[name_cur]); int i = q ? (int)(q - NCH) : 0, n = sizeof NCH - 1;
     name_buf[name_cur] = NCH[(i + d + n) % n];
@@ -1441,6 +1533,9 @@ static void frame(void) {
         const char *ck = clk12 ? "Relogio: 12 horas" : "Relogio: 24 horas";
         char hj[48]; snprintf(hj, sizeof hj, "Jogos escondidos: %s (%d)", show_hidden > 0 ? "aparecendo" : "escondidos", nhidden);
         const char *l[NSET]; for (int i = 0; i < NSET; i++) l[i] = SET[i]; l[0] = v; l[2] = nt; l[10] = mu; l[11] = pn; l[12] = pf; l[13] = ck; l[15] = hj;
+        char od[48]; snprintf(od, sizeof od, "Ordem dos jogos: %s", ORD_NAME[sort_mode < 0 ? 0 : sort_mode]); l[16] = od;
+        char cvl[64]; if (cv_state == 1) snprintf(cvl, sizeof cvl, "Baixar as capas que faltam (procurando...)"); else l[17] = SET[17];
+        if (cv_state == 1) l[17] = cvl;
         draw_list(l, NSET, sel_s);
         text_r(CW - 48, CH - 26 - line_h(0) / 2, "PS2 Console " VERSION, 0, RGBA(120, 132, 170, 0x80));
         if (pin_mode) {
@@ -1454,9 +1549,13 @@ static void frame(void) {
             float w = 520, h = 190, x0 = CW / 2 - w / 2, y0 = CH / 2 - h / 2;
             rect(0, 0, CW, CH, RGBA(0, 0, 0, 0x50));
             rrect(x0, y0, w, h, 18, RGBA(36, 36, 46, 0x80));
-            text_c(CW / 2, y0 + 16, "Nome do perfil", 0, RGBA(200, 208, 230, 0x80));
+            text_c(CW / 2, y0 + 16, name_game ? "Nome do jogo" : "Nome do perfil", 0, RGBA(200, 208, 230, 0x80));
             int n = strlen(name_buf); float cw = 0, tw = 0;
             for (int i = 0; i < n; i++) { char c[2] = {name_buf[i] == ' ' ? '_' : name_buf[i], 0}; tw += text_w(c, 1) + 4; }
+            if (tw > w - 40) {   // 2.8: nome de jogo comprido fica com letra menor para caber
+                TS = (w - 40) / tw; if (TS < 0.45f) TS = 0.45f; tw = 0;
+                for (int i = 0; i < n; i++) { char c[2] = {name_buf[i] == ' ' ? '_' : name_buf[i], 0}; tw += text_w(c, 1) + 4; }
+            }
             float x = CW / 2 - tw / 2, ty = y0 + 58;
             for (int i = 0; i < n; i++) {
                 char c[2] = {name_buf[i] == ' ' ? '_' : name_buf[i], 0}; cw = text_w(c, 1);
@@ -1469,8 +1568,10 @@ static void frame(void) {
                 x += cw + 4;
             }
             TS = 0.78f; float hx = x0 + 24, hy = y0 + h - 28;
-            hx = btn(hx, hy, B_CROSS, "Salvar"); hx = btn(hx, hy, B_CIRCLE, "Cancelar"); hx = btn(hx, hy, B_SQUARE, "Apagar letra");
-            text(hx, hy - line_h(0) / 2, "Setas: letra", 0, RGBA(160, 170, 200, 0x80)); TS = 1;
+            hx = btn(hx, hy, B_CROSS, "Salvar"); hx = btn(hx, hy, B_CIRCLE, "Cancelar"); hx = btn(hx, hy, B_SQUARE, "Apagar");
+            if (name_game) hx = btn(hx, hy, B_TRI, "Nome original");
+            else text(hx, hy - line_h(0) / 2, "Setas: letra", 0, RGBA(160, 170, 200, 0x80));
+            TS = 1;
         }
         if (hw_open) {   // cartao do teste de hardware
             TS = 0.8f; float lh = line_h(0) + 2; TS = 1;   // letra um pouco menor: as 10 linhas cabem na tela de 448
@@ -1541,6 +1642,11 @@ static void spinner(float cx, float cy, float R) {   // anel estilo PS5: arco cl
     }
 }
 static int rmsg_seen, rmsg_t;
+// 2.8: novidades (topico ntfy de novidades): a ultima fica guardada em novidade.txt
+#define NEWS_FILE APPDIR "novidade.txt"
+static char news_cur[240]; static int news_seen, news_loaded;
+static const char *nt_title = "Mensagem do Claude", *nt_text = rmsg;
+static void news_show(void) { nt_title = "Novidade"; nt_text = news_cur; rmsg_t = 720; }
 static void overlays(void) {
     anim_t++;
     if (upd_state == 1 || upd_state == 2) {   // baixando a atualizacao: cartao no centro
@@ -1565,7 +1671,12 @@ static void overlays(void) {
         char t[48]; snprintf(t, sizeof t, "Arquivo %d de %d", inst_k + 1, inst_n);
         text(x + 100, y + 30 + line_h(0), t, 0, RGBA(184, 194, 224, 0x80));
     }
-    if (rmsg_seq != rmsg_seen) { rmsg_seen = rmsg_seq; rmsg_t = 720; }
+    if (rmsg_seq != rmsg_seen) { rmsg_seen = rmsg_seq; nt_title = "Mensagem do Claude"; nt_text = rmsg; rmsg_t = 720; }
+    if (!news_loaded) { news_loaded = 1; int r = read_file(NEWS_FILE, news_cur, sizeof news_cur); if (r < 0) r = 0; news_cur[r < (int)sizeof news_cur ? r : (int)sizeof news_cur - 1] = 0; char *e = strchr(news_cur, '\n'); if (e) *e = 0; }
+    if (news_seq != news_seen) {   // chegou novidade da internet: so mostra se for diferente da guardada
+        news_seen = news_seq;
+        if (news_txt[0] && strcmp(news_txt, news_cur)) { snprintf(news_cur, sizeof news_cur, "%s", news_txt); char b[250]; snprintf(b, sizeof b, "%s\n", news_cur); write_file(NEWS_FILE, b, 0); news_show(); }
+    }
     if (rmsg_t > 0) {   // notificacao estilo PS5 no canto de cima
         rmsg_t--;
         float k = rmsg_t > 700 ? (720 - rmsg_t) / 20.0f : (rmsg_t < 20 ? rmsg_t / 20.0f : 1);
@@ -1574,8 +1685,8 @@ static void overlays(void) {
         rrect(x, y, w, 132, 16, RGBA(40, 40, 50, al));
         circle(x + 30, y + 30, 13, RGBA(120, 170, 255, al));
         text_c(x + 30, y + 30 - line_h(0) / 2, "C", 0, RGBA(16, 24, 40, al));
-        text(x + 52, y + 30 - line_h(0) / 2, "Mensagem do Claude", 0, RGBA(154, 166, 200, al));
-        text_wrap(x + 18, y + 54, w - 36, rmsg, 3, RGBA(255, 255, 255, al));
+        text(x + 52, y + 30 - line_h(0) / 2, nt_title, 0, RGBA(154, 166, 200, al));
+        text_wrap(x + 18, y + 54, w - 36, nt_text, 3, RGBA(255, 255, 255, al));
     }
 }
 
@@ -1644,6 +1755,25 @@ static void reload_games(const char *keep) {   // recarrega a lista e volta para
     for (int i = 0; k[0] && i < ngames; i++) if (!strcmp(games[i].file, k)) { sel_g = i; break; }
     if (sel_g >= ngames) sel_g = 0;
 }
+// 2.8: capas que faltam. A tela junta os IDs sem capa, a rede avisa o GitHub (que busca as capas
+// em ate ~1 hora) e baixa as que ja estao la para mass0:/ART/<ID>_COV.jpg (a mesma pasta do OPL)
+static int cv_manual, cv_auto_done;
+static int covers_missing(int manual) {
+    for (int i = 0; i < ngames; i++) if (!games[i].thumbState) return -1;   // ainda olhando as capas
+    char ids[1600]; int n = 0, len = 0; ids[0] = 0;
+    for (int i = 0; i < ngames; i++) {
+        Game *g = &games[i]; if (g->thumbState != 2 || !g->id[0]) continue;
+        if (len + 20 >= (int)sizeof ids) break;
+        len += snprintf(ids + len, sizeof ids - len, "%s\"%s\"", n ? "," : "", g->id); n++;
+    }
+    if (!n || net_state != 2 || cv_state == 1) return n;
+    char old[1600]; int r = read_file(APPDIR "capas_pedidas.txt", old, sizeof old - 1); old[r > 0 ? r : 0] = 0;
+    char *e = strchr(old, '\n'); if (e) *e = 0;
+    cv_post = manual || strcmp(old, ids);   // avisa o GitHub so se a lista mudou (ou se pediram)
+    if (cv_post) { char b[1610]; snprintf(b, sizeof b, "%s\n", ids); write_file(APPDIR "capas_pedidas.txt", b, 0); }
+    snprintf(cv_ids, sizeof cv_ids, "%s", ids); cv_manual = manual; cv_state = 1; cv_req = 1;
+    return n;
+}
 static int saver_on; static unsigned idle_f;
 static void saver(void) {   // tela quase toda preta com o relogio andando devagar
     anim_t++;
@@ -1672,9 +1802,16 @@ static void input(u32 p) {
         if (p & PAD_UP) name_step(1);
         if (p & PAD_DOWN) name_step(-1);
         if (p & PAD_LEFT) { if (name_cur > 0) name_cur--; }
-        if (p & PAD_RIGHT) { if (name_cur < n - 1) name_cur++; else if (n < NAME_MAX) { name_buf[n] = 'a'; name_buf[n + 1] = 0; name_cur = n; } }
+        if (p & PAD_RIGHT) { if (name_cur < n - 1) name_cur++; else if (n < name_lim) { name_buf[n] = 'a'; name_buf[n + 1] = 0; name_cur = n; } }
         if ((p & PAD_SQUARE) && n > 1) { memmove(name_buf + name_cur, name_buf + name_cur + 1, n - name_cur); if (name_cur >= n - 1) name_cur = n - 2; }
         if (p & PAD_CIRCLE) name_mode = 0;
+        if ((p & PAD_TRIANGLE) && name_game) { line_put(REN_FILE, base_name(name_file), '|', ""); name_mode = 0; reload_games(name_file); toast("Nome original de volta"); return; }
+        if ((p & (PAD_CROSS | PAD_START)) && name_game) {
+            int e = strlen(name_buf); while (e > 0 && name_buf[e - 1] == ' ') name_buf[--e] = 0;
+            char *b = name_buf; while (*b == ' ') b++;
+            if (*b) { line_put(REN_FILE, base_name(name_file), '|', b); reload_games(name_file); toast("Nome do jogo salvo"); }
+            name_mode = 0; return;
+        }
         if (p & (PAD_CROSS | PAD_START)) {
             int e = strlen(name_buf); while (e > 0 && name_buf[e - 1] == ' ') name_buf[--e] = 0;
             char *b = name_buf; while (*b == ' ') b++;
@@ -1716,8 +1853,11 @@ static void input(u32 p) {
                 g->hid = !g->hid; list_set(HID_FILE, base_name(f), g->hid);
                 if (g->hid && !show_hidden) { int at = sel_g; reload_games(NULL); sel_g = ngames ? (at < ngames ? at : ngames - 1) : 0; toast("Escondido. Para ver de novo: Ajustes > Jogos escondidos"); }
                 else { nhidden += g->hid ? 1 : -1; toast(g->hid ? "Escondido" : "Volta a aparecer na lista"); } }
-            if (opt_sel == 4) { if (file_exists("mass0:/APPS/OPL/OPNPS2LD.ELF")) launch("mass0:/APPS/OPL/OPNPS2LD.ELF", 0, NULL); else toast("OPL nao encontrado em APPS/OPL"); }
-            if (opt_sel == 5) { cover_free(); cover_for = -1; for (int i = 0; i < ngames; i++) { img_free(&games[i].thumb); games[i].thumbState = 0; games[i].noCover = 0; } scan_all(); sel_g = sel_a = 0; focus = 0; char t[64]; snprintf(t, sizeof t, "%d jogos, %d apps", ngames, napps); toast(t); }
+            if (opt_sel == 4) { name_open_game(&games[sel_g]); }
+            if (opt_sel == 5) { Game *g = &games[sel_g]; char f[160], v[8]; snprintf(f, sizeof f, "%s", g->file); g->gc = (g->gc + 1) % NGC;
+                snprintf(v, sizeof v, "%d", g->gc); line_put(GC_FILE, base_name(f), ' ', g->gc ? v : ""); toast(g->gc ? "Se o jogo travar ou ficar com tela preta, teste outro modo" : "Compatibilidade desligada"); opt_open = 1; }
+            if (opt_sel == 6) { if (file_exists("mass0:/APPS/OPL/OPNPS2LD.ELF")) launch("mass0:/APPS/OPL/OPNPS2LD.ELF", 0, NULL); else toast("OPL nao encontrado em APPS/OPL"); }
+            if (opt_sel == 7) { cover_free(); cover_for = -1; for (int i = 0; i < ngames; i++) { img_free(&games[i].thumb); games[i].thumbState = 0; games[i].noCover = 0; } scan_all(); sel_g = sel_a = 0; focus = 0; char t[64]; snprintf(t, sizeof t, "%d jogos, %d apps", ngames, napps); toast(t); }
         }
         return;
     }
@@ -1743,7 +1883,7 @@ static void input(u32 p) {
         if (view_open) {
             if (p & (PAD_RIGHT | PAD_R2)) sel_p = (sel_p + 1) % nphotos;
             if (p & (PAD_LEFT | PAD_L2)) sel_p = (sel_p + nphotos - 1) % nphotos;
-            if ((p & PAD_TRIANGLE) && ptex_ok && ptex_for == sel_p) toast(av_from(&ptex) ? "Foto do perfil trocada" : "Nao consegui guardar a foto");
+            if ((p & PAD_TRIANGLE) && ptex_ok && ptex_for == sel_p) toast(av_from(photos[sel_p], &ptex) ? "Foto do perfil trocada" : "Nao consegui guardar a foto");
             if (p & (PAD_CIRCLE | PAD_CROSS)) { view_open = 0; img_free(&ptex); ptex_ok = 0; ptex_for = -1; }
         } else {
             if (p & PAD_DOWN) sel_p = (sel_p + 1) % nphotos;
@@ -1784,6 +1924,13 @@ static void input(u32 p) {
             if (sel_s == 11) { name_open(); return; }
             if (sel_s == 13) { clk12 = !clk12; if (clk12) write_file(APPDIR "relogio_12h.txt", "1\n", 0); else fileXioRemove(APPDIR "relogio_12h.txt"); }
             if (sel_s == 14) { hw_run(); return; }
+            if (sel_s == 16) {   // 2.8: nome, tamanho ou ultimos jogados (favoritos sempre no comeco)
+                sort_mode = ((sort_mode < 0 ? 0 : sort_mode) + 1) % 3; char b[8]; snprintf(b, sizeof b, "%d\n", sort_mode); write_file(ORD_FILE, b, 0);
+                reload_games(ngames ? games[sel_g].file : NULL); tab = 2;
+                char t[64]; snprintf(t, sizeof t, "Jogos por %s", ORD_NAME[sort_mode]); toast(t);
+            }
+            if (sel_s == 17) { int n = covers_missing(1); if (n < 0) toast("Ainda olhando as capas, tente daqui a pouco"); else if (!n) toast("Todos os jogos ja tem capa"); else if (net_state != 2) toast("Sem internet agora"); else toast("Procurando as capas que faltam..."); }
+            if (sel_s == 18) { if (news_cur[0]) news_show(); else toast("Nenhuma novidade ainda"); news_req = 1; }
             if (sel_s == 15) {
                 show_hidden = !(show_hidden > 0);
                 if (show_hidden) write_file(APPDIR "mostrar_escondidos.txt", "1\n", 0); else fileXioRemove(APPDIR "mostrar_escondidos.txt");
@@ -2078,6 +2225,12 @@ int main(void) {
         if (upd_state == 2) install_update();
         if (off_req && upd_state != 1) { busy("Desligando..."); net_quiet(); poweroffShutdown(); }
         if (pk_state == 1) pk_write();
+        if (!cv_auto_done && net_state == 2 && ngames && clock_frame % 60 == 0 && covers_missing(0) >= 0) cv_auto_done = 1;   // uma vez por vez que liga
+        { static int was; if (cv_state == 2 && was != 2) {
+            if (cv_got > 0) { cover_free(); cover_for = -1; for (int i = 0; i < ngames; i++) { img_free(&games[i].thumb); games[i].thumbState = 0; games[i].noCover = 0; }
+                char t[64]; snprintf(t, sizeof t, cv_got == 1 ? "1 capa nova baixada" : "%d capas novas baixadas", cv_got); toast(t); }
+            else if (cv_manual) toast("Pedi as capas: chegam em ate 1 hora, depois procure de novo");
+            cv_manual = 0; } was = cv_state; }
         { static int was; if (inst_state == 2 && was != 2) {
             if (!strcmp(inst_name, "musica")) { mus_for = -2; write_file(MUS_MARK, MUS_VER "\n", 0); toast("Musicas novas prontas"); }
             else if (!strcmp(inst_name, "art")) { cover_free(); cover_for = -1; for (int i = 0; i < ngames; i++) { img_free(&games[i].thumb); games[i].thumbState = 0; games[i].noCover = 0; } write_file(ART_MARK, ART_VER "\n", 0); toast("Capas e prints em alta definicao prontos"); }

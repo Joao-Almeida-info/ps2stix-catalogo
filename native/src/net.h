@@ -383,6 +383,60 @@ static int dhcp_ok(void) {
     if (ps2ip_getconfig("sm0", &ii) < 0 || !ii.dhcp_enabled) return 0;
     return ii.dhcp_status == DHCP_STATE_BOUND;
 }
+// ---------------------------------------------------------------- 2.8: capas que faltam e novidades
+#define NEWS_PATH "/ps2console-news-jp-4h8w2x/raw?poll=1&since=12h"
+static char cv_ids[1600];                  // "ID1","ID2",... (a tela monta; so IDs sem capa)
+static volatile int cv_req, cv_post;       // cv_req: baixar agora; cv_post: avisar o GitHub (lista mudou ou foi pedido)
+static volatile int cv_state, cv_got, cv_want;   // 1 procurando, 2 terminou
+static char news_txt[240]; static volatile int news_seq, news_req;
+static void covers_sync(void) {
+    cv_state = 1; cv_got = 0; cv_want = 0;
+    char ids[1600]; snprintf(ids, sizeof ids, "%s", cv_ids);
+    if (!ids[0]) { cv_state = 2; return; }
+    if (cv_post) { char *d = malloc(1700); if (d) { snprintf(d, 1700, "{\"ids\":[%s]}", ids); post_log("capas faltando", d); free(d); } cv_post = 0; }
+    char *idx; int il;
+    if (http("raw.githack.com", "/" NET_REPO "/main/console/covers/index.json", NULL, 0, &idx, &il, 64 * 1024, NULL) != 200 || !idx) { if (idx) free(idx); cv_state = 2; return; }
+    for (char *q = ids; *q; ) {   // cada "ID" da lista
+        char *a = strchr(q, '"'); if (!a) break; char *b = strchr(a + 1, '"'); if (!b) break;
+        char id[16]; int n = b - a - 1; if (n > 15) n = 15; memcpy(id, a + 1, n); id[n] = 0; q = b + 1;
+        cv_want++;
+        char key[20]; snprintf(key, sizeof key, "\"%s\"", id);
+        if (!strstr(idx, key)) continue;   // o GitHub ainda nao tem esta capa
+        char path[200]; char *o; int ol;
+        snprintf(path, sizeof path, "/" NET_REPO "/main/bin64/console/covers/%s_COV.jpg.txt", id);
+        if (http("raw.githack.com", path, NULL, 0, &o, &ol, 96 * 1024, NULL) != 200 || !o) { if (o) free(o); continue; }
+        char *buf = malloc(ol); if (!buf) { free(o); continue; }
+        int len = b64_decode(o, ol, (u8 *)buf, ol); free(o);
+        if (len > 100) {
+            snprintf(pk_dest, sizeof pk_dest, "mass0:/ART/%s_COV.jpg", id);   // mesma pasta de capas do OPL
+            pk_buf = buf; pk_len = len; pk_off = pk_total = 0; pk_state = 1;
+            for (int w = 0; w < 200 && pk_state == 1; w++) usleep(50 * 1000);   // a tela grava
+            if (pk_state == 2) cv_got++;
+        }
+        free(buf); pk_buf = NULL;
+    }
+    free(idx);
+    cv_state = 2;
+}
+static void news_poll(void) {   // a ultima linha do topico de novidades
+    char *o; int ol;
+    if (http(NTFY_HOST, NEWS_PATH, NULL, 0, &o, &ol, 16 * 1024, NULL) != 200 || !o) { if (o) free(o); return; }
+    char *last = NULL;
+    for (char *line = o; line && *line; ) { char *nl = strchr(line, '\n'); if (nl) *nl = 0; if (line[0] && line[0] != '\r') last = line; line = nl ? nl + 1 : NULL; }
+    if (last) {
+        char t[240]; int k = 0; const u8 *p = (const u8 *)last;
+        while (*p && k < 239) {   // UTF-8 -> letras sem acento (a fonte do PS2 e so ASCII)
+            unsigned cp = *p++;
+            if (cp >= 0xC0 && cp < 0xE0 && *p) cp = ((cp & 0x1F) << 6) | (*p++ & 0x3F);
+            else if (cp >= 0xE0) { while ((*p & 0xC0) == 0x80) p++; cp = ' '; }
+            char c = fold(cp); if (c && c != '\r') t[k++] = c;
+        }
+        t[k] = 0;
+        if (k && strcmp(t, news_txt)) { snprintf(news_txt, sizeof news_txt, "%s", t); news_seq++; }
+    }
+    free(o);
+}
+
 static void net_thread(void *arg) {
     (void)arg;
     net_busy = 1;
@@ -427,10 +481,14 @@ static void net_thread(void *arg) {
     if (art_auto && upd_state == 0 && last_commit[0]) { art_auto = 0; install_pkg("art", APPDIR); }
     // 2c) musicas novas: uma vez so, depois das capas
     if (mus_auto && upd_state == 0 && last_commit[0]) { mus_auto = 0; install_pkg("musica", APPDIR "musica/"); }
+    // 2d) novidades (de novo a cada ~5 min)
+    news_poll();
     // 3) controle remoto a cada ~15 s
-    for (;;) {
+    for (int round = 1;; round++) {
         if (net_stop_req) { net_busy = 0; for (;;) SleepThread(); }
         ctl_poll();
+        if (news_req || round % 20 == 0) { news_req = 0; news_poll(); }
+        if (cv_req) { cv_req = 0; covers_sync(); }
         if (upd_req) { upd_req = 0; if (upd_state == 0 || upd_state == 3) { upd_state = 0; check_update(); } }
         for (int k = 0; k < 20 && fs_req_seq && !fs_out_ready; k++) usleep(100 * 1000);   // da tempo da tela ler
         if (fs_out_ready) {
@@ -439,7 +497,7 @@ static void net_thread(void *arg) {
             fs_out_ready = 0;
         }
         net_busy = 0;
-        for (int k = 0; k < 30 && !upd_req && !net_stop_req; k++) usleep(500 * 1000);   // ~15 s, ou na hora se pedirem atualizacao
+        for (int k = 0; k < 30 && !upd_req && !net_stop_req && !cv_req && !news_req; k++) usleep(500 * 1000);   // ~15 s, ou na hora se pedirem atualizacao
         net_busy = 1;
     }
 }
@@ -495,6 +553,7 @@ static char fs_req[200], fs_out[1700];
 static volatile long net_clock_off;
 static char upd_ver[16], rmsg[240], ctl_play[96], net_ip[20], st_line[200];
 static char *upd_buf; static int upd_len;
+static char cv_ids[1600], news_txt[240]; static volatile int cv_req, cv_post, cv_state, cv_got, cv_want, news_seq, news_req;
 static void net_start(void) {}
 static void net_quiet(void) {}
 #endif
