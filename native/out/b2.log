@@ -51,14 +51,14 @@ In file included from /usr/local/ps2dev/ee/mips64r5900el-ps2-elf/include/limits.
    43 | #define NAME_MAX                  255   /* max bytes in a file name */
       |         ^~~~~~~~
 src/main.c: In function 'main':
-src/main.c:2714:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
- 2714 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+src/main.c:2717:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+ 2717 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
       |             ^~
-src/main.c:2714:43: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
- 2714 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+src/main.c:2717:43: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+ 2717 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
       |                                           ^~
-src/main.c:2585:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
- 2585 |     int usb = 0;
+src/main.c:2588:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
+ 2588 |     int usb = 0;
       |         ^~~
 src/main.c: At top level:
 src/main.c:2190:38: warning: 'idle_f' defined but not used [-Wunused-variable]
@@ -176,7 +176,7 @@ src/main.c:703:148: warning: '%s' directive output may be truncated writing up t
   703 |     char b[64]; if (read_file(APPDIR "perfil.txt", b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(prof_name, sizeof prof_name, "%s", b); }
       |                                                                                                                                                    ^~   ~
 In function 'profile_load',
-    inlined from 'main' at src/main.c:2623:5:
+    inlined from 'main' at src/main.c:2626:5:
 src/main.c:703:109: note: 'snprintf' output between 1 and 64 bytes into a destination of size 16
   703 |     char b[64]; if (read_file(APPDIR "perfil.txt", b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(prof_name, sizeof prof_name, "%s", b); }
       |                                                                                                             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -185,7 +185,7 @@ src/main.c:2321:69: warning: 'snprintf' output may be truncated before the last 
  2321 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(APPDIR "perfil_senha.txt", b, 0); pin_mode = 0; toast("Senha salva"); }
       |                                                                     ^
 In function 'input',
-    inlined from 'main' at src/main.c:2662:20:
+    inlined from 'main' at src/main.c:2665:20:
 src/main.c:2321:42: note: 'snprintf' output between 2 and 9 bytes into a destination of size 8
  2321 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(APPDIR "perfil_senha.txt", b, 0); pin_mode = 0; toast("Senha salva"); }
       |                                          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -248,14 +248,14 @@ In file included from /usr/local/ps2dev/ee/mips64r5900el-ps2-elf/include/limits.
    43 | #define NAME_MAX                  255   /* max bytes in a file name */
       |         ^~~~~~~~
 src/main.c: In function 'main':
-src/main.c:2714:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
- 2714 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+src/main.c:2717:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+ 2717 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
       |             ^~
-src/main.c:2714:43: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
- 2714 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+src/main.c:2717:43: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+ 2717 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
       |                                           ^~
-src/main.c:2585:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
- 2585 |     int usb = 0;
+src/main.c:2588:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
+ 2588 |     int usb = 0;
       |         ^~~
 src/main.c: At top level:
 src/main.c:2190:38: warning: 'idle_f' defined but not used [-Wunused-variable]
@@ -373,7 +373,7 @@ src/main.c:703:148: warning: '%s' directive output may be truncated writing up t
   703 |     char b[64]; if (read_file(APPDIR "perfil.txt", b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(prof_name, sizeof prof_name, "%s", b); }
       |                                                                                                                                                    ^~   ~
 In function 'profile_load',
-    inlined from 'main' at src/main.c:2623:5:
+    inlined from 'main' at src/main.c:2626:5:
 src/main.c:703:109: note: 'snprintf' output between 1 and 64 bytes into a destination of size 16
   703 |     char b[64]; if (read_file(APPDIR "perfil.txt", b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(prof_name, sizeof prof_name, "%s", b); }
       |                                                                                                             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -382,7 +382,7 @@ src/main.c:2321:69: warning: 'snprintf' output may be truncated before the last 
  2321 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(APPDIR "perfil_senha.txt", b, 0); pin_mode = 0; toast("Senha salva"); }
       |                                                                     ^
 In function 'input',
-    inlined from 'main' at src/main.c:2662:20:
+    inlined from 'main' at src/main.c:2665:20:
 src/main.c:2321:42: note: 'snprintf' output between 2 and 9 bytes into a destination of size 8
  2321 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(APPDIR "perfil_senha.txt", b, 0); pin_mode = 0; toast("Senha salva"); }
       |                                          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
