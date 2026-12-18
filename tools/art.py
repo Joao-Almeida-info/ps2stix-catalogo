@@ -57,7 +57,7 @@ def psz(path, im, t8):
     w, h = im.size
     if t8:
         pal = im.quantize(256, method=Image.Quantize.MEDIANCUT, kmeans=3)
-        q = im.quantize(palette=pal, dither=Image.Dither.NONE)
+        q = im.quantize(palette=pal, dither=Image.Dither.FLOYDSTEINBERG)   # 3.1: pontilhado (sem ele o brilho/degrade virava degraus)
         p = (q.getpalette() or [])[:768]; p += [0] * (768 - len(p))
         clut = bytearray(1024)
         for i in range(256):
