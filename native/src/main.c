@@ -1493,6 +1493,88 @@ static void temp_read(void) {
     snprintf(temp_raw, sizeof temp_raw, "%02x %02x %02x %02x %02x %02x", out[0], out[1], out[2], out[3], out[4], out[5]);
 #endif
 }
+// 3.2: disco na bandeja. Uma thread abaixo da tela olha o leitor a cada 2 s (so uma pergunta rapida ao leitor);
+// quando entra um disco de PS2, le o SYSTEM.CNF, mede a leitura de 3 MB (teste da lente) e para o disco.
+static volatile int disc_state;   // 0 nenhum, 1 novo (a tela avisa), 2 ja avisado
+static char disc_boot[64], disc_id[16], disc_test[24];
+static int disc_kbps, disc_err;
+static u8 disc_stack[16 * 1024] __attribute__((aligned(16)));
+static void disc_wait(void) { while (sceCdSync(1)) usleep(2000); }
+static void disc_probe(void) {
+    static u8 buf[2048 * 16] __attribute__((aligned(64)));
+    sceCdRMode m; memset(&m, 0, sizeof m); m.spindlctrl = SCECdSpinNom; m.datapattern = SCECdSecS2048;
+    sceCdlFILE f; if (!sceCdSearchFile(&f, "\\SYSTEM.CNF;1")) return;
+    if (!sceCdRead(f.lsn, 1, buf, &m)) return; disc_wait();
+    buf[2047] = 0; char *b = strstr((char *)buf, "cdrom0:"); if (!b) return;
+    char *e = b; while (*e && *e != ';' && *e != '\r' && *e != '\n' && e - b < 56) e++;
+    snprintf(disc_boot, sizeof disc_boot, "%.*s;1", (int)(e - b), b);
+    char *n = strrchr(disc_boot, '\\'); n = n ? n + 1 : disc_boot + 7;
+    int k = 0; while (n[k] && n[k] != ';' && k < 15) { disc_id[k] = n[k]; k++; } disc_id[k] = 0;
+    // teste da lente: 1o pedaco so gira o disco; depois mede 3 MB seguidos
+    int err = 0; if (!sceCdRead(16, 16, buf, &m)) err++; else disc_wait();
+    clock_t t0 = clock();
+    for (int i = 1; i <= 96; i++) { if (!sceCdRead(16 + i * 16, 16, buf, &m)) { err++; continue; } disc_wait(); if (sceCdGetError()) err++; }
+    long ms = (long)((clock() - t0) * 1000 / CLOCKS_PER_SEC); if (ms < 1) ms = 1;
+    disc_kbps = (int)(96L * 32 * 1000 / ms); disc_err = err;
+    snprintf(disc_test, sizeof disc_test, "%s", err ? "leitura com erros" : disc_kbps < 500 ? "leitura lenta" : "leitura boa");
+    sceCdStop(); disc_wait();
+    char lm[120]; snprintf(lm, sizeof lm, "disco %s: %d KB/s, %d erros", disc_id, disc_kbps, err); nlog(lm);
+    disc_state = 1;
+}
+static void disc_thread(void *arg) {
+    (void)arg; sceCdInit(SCECdINoD); int last = -1;
+    for (;;) {
+        int t = sceCdGetDiskType();
+        if (t != last) {
+            last = t;
+            if (t == SCECdPS2CD || t == SCECdPS2CDDA || t == SCECdPS2DVD) disc_probe();
+            else if (t == SCECdNODISC && disc_boot[0]) { disc_boot[0] = 0; disc_id[0] = 0; disc_state = 0; }
+        }
+        usleep(2000 * 1000);
+    }
+}
+static void disc_start(void) {
+#ifndef DEMO
+    ee_thread_t th; memset(&th, 0, sizeof th);
+    th.func = (void *)disc_thread; th.stack = disc_stack; th.stack_size = sizeof disc_stack;
+    th.gp_reg = &_gp; th.initial_priority = 0x74;   // abaixo da tela: nunca atrasa um quadro
+    int tid = CreateThread(&th); if (tid >= 0) StartThread(tid, NULL);
+#endif
+}
+static const char *disc_title(void) { for (int i = 0; i < ngames; i++) if (disc_id[0] && !strcasecmp(games[i].id, disc_id)) return games[i].title; return disc_id; }
+// 3.2: "Disco na bandeja ao ligar" = opcao Skip Disc Boot do FreeMcBoot (OSDSYS_Skip_Disc). Guarda copia (FREEMCB.BAK)
+// antes da 1a mudanca, confere relendo e volta o original se nao gravou. So muda quando ele aperta o item.
+static int skip_disc = -2;   // -2 nao lido, -1 sem FreeMcBoot, 0 abre o jogo, 1 abre o PS2 Console
+static int skip_disc_read(void) {
+    static char b[16384]; int n = read_file("mc0:/SYS-CONF/FREEMCB.CNF", b, sizeof b - 1); if (n <= 0) return -1; b[n] = 0;
+    char *p = strstr(b, "OSDSYS_Skip_Disc"); if (!p) return 0; p = strchr(p, '='); return p && atoi(p + 1) == 1;
+}
+static int skip_disc_set(int on) {
+#ifndef DEMO
+    const char *CNF = "mc0:/SYS-CONF/FREEMCB.CNF";
+    static char b[16384], o[16600], back[16600];
+    int n = read_file(CNF, b, sizeof b - 1); if (n <= 0 || !strstr(b, "CNF_version")) return 0; b[n] = 0;
+    if (!file_exists("mc0:/SYS-CONF/FREEMCB.BAK")) write_file("mc0:/SYS-CONF/FREEMCB.BAK", b, 0);
+    static char orig[16384]; memcpy(orig, b, n + 1);
+    int w = 0, seen = 0; char *line = b;
+    while (line && *line) {
+        char *nl = strchr(line, '\n'); if (nl) *nl = 0;
+        char key[32] = ""; sscanf(line, " %31[^ =\r]", key);
+        if (!strcmp(key, "OSDSYS_Skip_Disc")) { seen = 1; w += snprintf(o + w, sizeof o - w, "OSDSYS_Skip_Disc = %d\n", on); }
+        else w += snprintf(o + w, sizeof o - w, "%s\n", line);
+        line = nl ? nl + 1 : NULL;
+        if (w >= (int)sizeof o - 200) return 0;
+    }
+    if (!seen) w += snprintf(o + w, sizeof o - w, "OSDSYS_Skip_Disc = %d\n", on);
+    write_file(CNF, o, 0);
+    int bn = read_file(CNF, back, sizeof back);
+    if (bn != w || memcmp(back, o, w)) { write_file(CNF, orig, 0); nlog("pular disco: FREEMCB.CNF nao gravou, voltei o anterior"); return 0; }
+    nlog(on ? "pular disco: ligado" : "pular disco: desligado");
+#else
+    (void)on;
+#endif
+    return 1;
+}
 static void maint_check(void) {   // um aviso so ao abrir, o mais importante primeiro (nada fica rodando)
     temp_read(); { char lm[80]; snprintf(lm, sizeof lm, "temperatura bruta %s", temp_raw); nlog(lm); }
     int fell = file_exists(APPDIR "aberto.txt");
@@ -1854,8 +1936,8 @@ static void draw_list(const char **labels, int n, int sel) {
     }
 }
 
-static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", "", "", "", "", "Teste de hardware", "", "", "Baixar as capas que faltam", "Novidades", "", "Recarregar capas e prints", "", "", "", "", "Enviar diagnostico", "Limpeza de poeira", "Almofada termica"};
-#define NSET 28
+static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", "", "", "", "", "Teste de hardware", "", "", "Baixar as capas que faltam", "Novidades", "", "Recarregar capas e prints", "", "", "", "", "Enviar diagnostico", "Limpeza de poeira", "Almofada termica", "Jogo do disco", "Disco na bandeja ao ligar"};
+#define NSET 30
 static int pin_mode; static char pin_buf[8]; static int pin_n;
 // nome do perfil pelo controle: setas mudam a letra e a posicao
 static const char NCH[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-:.'&!";
@@ -1977,6 +2059,10 @@ static void frame(void) {
         char hj[48]; snprintf(hj, sizeof hj, "Jogos escondidos: %s (%d)", show_hidden > 0 ? "aparecendo" : "escondidos", nhidden);
         const char *l[NSET]; for (int i = 0; i < NSET; i++) l[i] = SET[i]; l[0] = v; l[2] = nt; l[10] = mu; l[11] = pn; l[12] = pf; l[13] = ck; l[15] = hj;
         static char lp[64], al[64]; if (man_p == -2) { man_p = man_days(APPDIR "manut_poeira.txt"); man_a = man_days(APPDIR "manut_almofada.txt"); man_label(lp, sizeof lp, "Limpeza de poeira", man_p); man_label(al, sizeof al, "Almofada termica", man_a); } l[26] = lp; l[27] = al;
+        static char dl[100], sk[80]; static int dl_st = -1;
+        if (dl_st != disc_state) { dl_st = disc_state; if (disc_boot[0]) snprintf(dl, sizeof dl, "Jogo do disco: %.50s (%s)", disc_title(), disc_test); else snprintf(dl, sizeof dl, "Jogo do disco: nenhum disco de PS2 na bandeja"); }
+        if (skip_disc == -2) { skip_disc = skip_disc_read(); snprintf(sk, sizeof sk, "Disco na bandeja ao ligar: %s", skip_disc < 0 ? "FreeMcBoot nao encontrado" : skip_disc ? "abre o PS2 Console" : "abre o jogo"); }
+        l[28] = dl; l[29] = sk;
         char od[48]; snprintf(od, sizeof od, "Ordem dos jogos: %s", ORD_NAME[sort_mode < 0 ? 0 : sort_mode]); l[16] = od;
         char cvl[64]; if (cv_state == 1) snprintf(cvl, sizeof cvl, "Baixar as capas que faltam (procurando...)"); else l[17] = SET[17];
         if (cv_state == 1) l[17] = cvl;
@@ -2437,6 +2523,15 @@ static void input(u32 p) {
             if (sel_s == 22) { clk_off = !clk_off; if (clk_off) write_file(APPDIR "som_nav_off.txt", "1\n", 0); else fileXioRemove(APPDIR "som_nav_off.txt"); }
             if (sel_s == 23) { rum_off = !rum_off; if (rum_off) write_file(APPDIR "vibrar_off.txt", "1\n", 0); else { fileXioRemove(APPDIR "vibrar_off.txt"); rumble(12); } }
             if (sel_s == 24) perf_on = !perf_on;
+            if (sel_s == 28) {
+                if (!disc_boot[0]) toast("Coloque um disco de PS2 na bandeja");
+                else { static char *av[1]; av[0] = disc_boot; rumble_stop(); music_stop(); busy("Abrindo o disco..."); net_quiet(); SifExitRpc(); LoadExecPS2("rom0:PS2LOGO", 1, av); }
+            }
+            if (sel_s == 29) {
+                if (skip_disc < 0) toast("FreeMcBoot nao encontrado no memory card");
+                else if (skip_disc_set(!skip_disc)) { int was = skip_disc; skip_disc = -2; toast(was ? "Pronto: com disco na bandeja, o jogo abre ao ligar" : "Pronto: com disco na bandeja, o PS2 Console abre ao ligar"); }
+                else toast("Nao consegui mudar: o memory card ficou como estava");
+            }
             if (sel_s == 26) { man_set(APPDIR "manut_poeira.txt"); toast("Anotado: limpeza feita hoje. Aviso de novo em 6 meses"); }
             if (sel_s == 27) { man_set(APPDIR "manut_almofada.txt"); toast("Anotado: almofada trocada hoje. Aviso de novo em 2 anos"); }
             if (sel_s == 25) {   // 3.1: manda um resumo do desempenho pela internet (so quando ele aperta)
@@ -2718,7 +2813,8 @@ int main(void) {
     { char b[8] = ""; theme = read_file(APPDIR "tema.txt", b, sizeof b - 1) > 0 ? atoi(b) % NTHEME : 1; if (theme < 0) theme = 1; }   // 2.9: Azul se nunca escolheu
     { char b[16] = ""; art_auto = read_file(ART_MARK, b, sizeof b) <= 0 || strncmp(b, ART_VER, strlen(ART_VER)) != 0; }
     { char b[16] = ""; mus_auto = read_file(MUS_MARK, b, sizeof b) <= 0 || strncmp(b, MUS_VER, strlen(MUS_VER)) != 0; }
-    if (!file_exists(APPDIR "offline.txt")) net_start();   // offline.txt no pendrive desliga a internet
+    if (!file_exists(APPDIR "offline.txt")) net_start();
+    disc_start();   // offline.txt no pendrive desliga a internet
 #endif
 
     unsigned long t = 0; u32 old = 0; int hold = 0;
@@ -2766,6 +2862,7 @@ int main(void) {
         if (off_req && upd_state != 1) { busy("Desligando..."); net_quiet(); poweroffShutdown(); }
         if (pk_state == 1) pk_write();
         if (!cv_auto_done && net_state == 2 && ngames && clock_frame % 60 == 0 && covers_missing(0) >= 0) cv_auto_done = 1;   // uma vez por vez que liga
+        if (disc_state == 1) { disc_state = 2; char m[96]; snprintf(m, sizeof m, "Disco inserido: %.50s (%s)", disc_title(), disc_test); toast(m); }
         if (ana_drift == 1) { ana_drift = 2; nlog("analogico mexendo sozinho"); toast("O analogico parece mexer sozinho: pode ser desgaste do controle"); }
         if (diag_done) { toast(diag_done == 1 ? "Diagnostico enviado" : "Nao consegui enviar o diagnostico"); diag_done = 0; }   // 3.1
         { static int was; if (cv_state == 2 && was != 2) {
