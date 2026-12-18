@@ -6,7 +6,7 @@ src/main.c:91:5: warning: this 'if' clause does not guard... [-Wmisleading-inden
 src/main.c:91:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
    91 |     if (n < 0) n = 0; buf[n] = 0; return n;
       |                       ^~~
-In file included from src/main.c:105:
+In file included from src/main.c:106:
 src/net.h: In function 'fold':
 src/net.h:144:5: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
   144 |     if (cp >= 0xC0 && cp <= 0xC5) return 'A'; if (cp == 0xC7) return 'C'; if (cp >= 0xC8 && cp <= 0xCB) return 'E';
@@ -52,37 +52,42 @@ src/net.h:364:21: warning: this 'if' clause does not guard... [-Wmisleading-inde
 src/net.h:364:37: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
   364 |                     if (o) free(o); pk_buf = NULL;
       |                                     ^~~~~~
+src/main.c: In function 'video_init':
+src/main.c:177:5: error: 'vram_free_kb' undeclared (first use in this function)
+  177 |     vram_free_kb = (4u * 1024 * 1024 - gs->CurrentPointer) / 1024;   // 3.1: o que sobra para as imagens (painel)
+      |     ^~~~~~~~~~~~
+src/main.c:177:5: note: each undeclared identifier is reported only once for each function it appears in
 src/main.c: In function 'img_load':
-src/main.c:621:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
-  621 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
+src/main.c:643:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+  643 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
       |         ^~
-src/main.c:621:35: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
-  621 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
+src/main.c:643:35: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+  643 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
       |                                   ^~
 src/main.c: In function 'av_shrink':
-src/main.c:674:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
-  674 |         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
+src/main.c:696:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+  696 |         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
       |         ^~
-src/main.c:674:36: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
-  674 |         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
+src/main.c:696:36: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+  696 |         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
       |                                    ^~
 src/main.c: In function 'snap_load':
-src/main.c:950:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
-  950 |         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
+src/main.c:972:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+  972 |         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
       |         ^~
-src/main.c:950:36: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
-  950 |         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
+src/main.c:972:36: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+  972 |         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
       |                                    ^~
 src/main.c: In function 'press_k':
-src/main.c:1574:5: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
- 1574 |     if (k < 0) k = 0; return k * k * (3 - 2 * k);
+src/main.c:1601:5: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+ 1601 |     if (k < 0) k = 0; return k * k * (3 - 2 * k);
       |     ^~
-src/main.c:1574:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
- 1574 |     if (k < 0) k = 0; return k * k * (3 - 2 * k);
+src/main.c:1601:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+ 1601 |     if (k < 0) k = 0; return k * k * (3 - 2 * k);
       |                       ^~~~~~
 src/main.c: At top level:
-src/main.c:1788:9: warning: 'NAME_MAX' redefined
- 1788 | #define NAME_MAX 12
+src/main.c:1815:9: warning: 'NAME_MAX' redefined
+ 1815 | #define NAME_MAX 12
       |         ^~~~~~~~
 In file included from /usr/local/ps2dev/ee/mips64r5900el-ps2-elf/include/limits.h:6,
                  from /usr/local/ps2dev/ee/lib/gcc/mips64r5900el-ps2-elf/15.2.0/include/limits.h:210,
@@ -97,170 +102,29 @@ In file included from /usr/local/ps2dev/ee/mips64r5900el-ps2-elf/include/limits.
    43 | #define NAME_MAX                  255   /* max bytes in a file name */
       |         ^~~~~~~~
 src/main.c: In function 'main':
-src/main.c:2695:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
- 2695 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+src/main.c:2745:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+ 2745 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
       |             ^~
-src/main.c:2695:43: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
- 2695 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+src/main.c:2745:43: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+ 2745 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
       |                                           ^~
 src/main.c: At top level:
-src/main.c:1580:13: warning: 'outline_gleam' defined but not used [-Wunused-function]
- 1580 | static void outline_gleam(float x, float y, float s, float r) {
+src/main.c:1607:13: warning: 'outline_gleam' defined but not used [-Wunused-function]
+ 1607 | static void outline_gleam(float x, float y, float s, float r) {
       |             ^~~~~~~~~~~~~
-src/main.c:1548:13: warning: 'sheen' defined but not used [-Wunused-function]
- 1548 | static void sheen(float x, float y, float s, float r) {
+src/main.c:1575:13: warning: 'sheen' defined but not used [-Wunused-function]
+ 1575 | static void sheen(float x, float y, float s, float r) {
       |             ^~~~~
-src/main.c:1531:13: warning: 'glow_ring' defined but not used [-Wunused-function]
- 1531 | static void glow_ring(float x, float y, float s, float r) {
+src/main.c:1558:13: warning: 'glow_ring' defined but not used [-Wunused-function]
+ 1558 | static void glow_ring(float x, float y, float s, float r) {
       |             ^~~~~~~~~
-src/main.c:1371:13: warning: 'fix_ule' defined but not used [-Wunused-function]
- 1371 | static void fix_ule(void) {
+src/main.c:1394:13: warning: 'fix_ule' defined but not used [-Wunused-function]
+ 1394 | static void fix_ule(void) {
       |             ^~~~~~~
-src/main.c:750:13: warning: 'make_blur' defined but not used [-Wunused-function]
-  750 | static void make_blur(void) {
+src/main.c:772:13: warning: 'make_blur' defined but not used [-Wunused-function]
+  772 | static void make_blur(void) {
       |             ^~~~~~~~~
-src/main.c:734:12: warning: 'cover_path' defined but not used [-Wunused-function]
-  734 | static int cover_path(Game *g, char *out, int n) {
+src/main.c:756:12: warning: 'cover_path' defined but not used [-Wunused-function]
+  756 | static int cover_path(Game *g, char *out, int n) {
       |            ^~~~~~~~~~
-src/main.c: In function 'rm_rf':
-src/main.c:2377:124: warning: '%s' directive output may be truncated writing up to 219 bytes into a region of size 160 [-Wformat-truncation=]
- 2377 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
-      |                                                                                                                            ^~     ~
-src/main.c:2377:97: note: 'snprintf' output between 1 and 475 bytes into a destination of size 160
- 2377 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
-      |                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-src/net.h: In function 'net_thread':
-src/net.h:371:54: warning: '%s' directive output may be truncated writing up to 233 bytes into a region of size 96 [-Wformat-truncation=]
-  371 |                 snprintf(ctl_play, sizeof ctl_play, "%s", low + 6); ctl_play_seq++;
-      |                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~
-In function 'ctl_poll',
-    inlined from 'net_thread' at src/net.h:489:9:
-src/net.h:371:17: note: 'snprintf' output between 1 and 234 bytes into a destination of size 96
-  371 |                 snprintf(ctl_play, sizeof ctl_play, "%s", low + 6); ctl_play_seq++;
-      |                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-src/net.h: In function 'net_thread':
-src/net.h:339:50: warning: '%s' directive output may be truncated writing up to 239 bytes into a region of size 200 [-Wformat-truncation=]
-  339 |                 snprintf(fs_req, sizeof fs_req, "%s", m); fs_req_seq++;
-      |                                                  ^~   ~
-In function 'ctl_poll',
-    inlined from 'net_thread' at src/net.h:489:9:
-src/net.h:339:17: note: 'snprintf' output between 1 and 240 bytes into a destination of size 200
-  339 |                 snprintf(fs_req, sizeof fs_req, "%s", m); fs_req_seq++;
-      |                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-src/main.c: In function 'scan_folder':
-src/main.c:399:9: warning: 'strncpy' output may be truncated copying 95 bytes from a string of length 95 [-Wstringop-truncation]
-  399 |         strncpy(g->title, t, 95);
-      |         ^~~~~~~~~~~~~~~~~~~~~~~~
-src/main.c:401:46: warning: '%s' directive output may be truncated writing likely 4 or more bytes into a region of size between 1 and 160 [-Wformat-truncation=]
-  401 |         snprintf(g->file, sizeof g->file, "%s%s", path, e.name);
-      |                                              ^~         ~~~~~~
-src/main.c:401:43: note: assuming directive output of 4 bytes
-  401 |         snprintf(g->file, sizeof g->file, "%s%s", path, e.name);
-      |                                           ^~~~~~
-src/main.c:401:9: note: 'snprintf' output 1 or more bytes (assuming 164) into a destination of size 160
-  401 |         snprintf(g->file, sizeof g->file, "%s%s", path, e.name);
-      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-src/main.c: In function 'scan_apps':
-src/main.c:418:57: warning: '%s' directive output may be truncated writing up to 255 bytes into a region of size 148 [-Wformat-truncation=]
-  418 |         char d[160]; snprintf(d, sizeof d, "mass0:/APPS/%s/", e.name);
-      |                                                         ^~    ~~~~~~
-src/main.c:418:22: note: 'snprintf' output between 14 and 269 bytes into a destination of size 160
-  418 |         char d[160]; snprintf(d, sizeof d, "mass0:/APPS/%s/", e.name);
-      |                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-src/main.c:425:17: warning: 'strncpy' output may be truncated copying 63 bytes from a string of length 255 [-Wstringop-truncation]
-  425 |                 strncpy(a->title, e.name, 63); a->title[63] = 0;
-      |                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-src/main.c: In function 'hw_run':
-src/main.c:1805:47: warning: '%s' directive output may be truncated writing up to 63 bytes into a region of size 59 [-Wformat-truncation=]
- 1805 |     snprintf(hw_l[hw_n], sizeof hw_l[0], "%s: %s", n, v); hw_ok[hw_n++] = ok;
-      |                                               ^~
-......
- 1817 |     snprintf(v, sizeof v, "%s, ROM %.4s (%.8s)", VERSION, rom, rom + 6); hw_add("PS2 Console", v, -1);
-      |                                                                                                ~
-In function 'hw_add',
-    inlined from 'hw_run' at src/main.c:1817:74:
-src/main.c:1805:5: note: 'snprintf' output between 14 and 77 bytes into a destination of size 72
- 1805 |     snprintf(hw_l[hw_n], sizeof hw_l[0], "%s: %s", n, v); hw_ok[hw_n++] = ok;
-      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-src/main.c: In function 'hw_run':
-src/main.c:1805:47: warning: '%s' directive output may be truncated writing up to 63 bytes into a region of size 57 [-Wformat-truncation=]
- 1805 |     snprintf(hw_l[hw_n], sizeof hw_l[0], "%s: %s", n, v); hw_ok[hw_n++] = ok;
-      |                                               ^~
-......
- 1820 |         snprintf(v, sizeof v, "%d MB de 32 MB", mb); hw_add("Memoria livre", v, mb >= 2);
-      |                                                                              ~
-In function 'hw_add',
-    inlined from 'hw_run' at src/main.c:1820:54:
-src/main.c:1805:5: note: 'snprintf' output between 16 and 79 bytes into a destination of size 72
- 1805 |     snprintf(hw_l[hw_n], sizeof hw_l[0], "%s: %s", n, v); hw_ok[hw_n++] = ok;
-      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-src/main.c: In function 'hw_run':
-src/main.c:1805:47: warning: '%s' directive output may be truncated writing up to 63 bytes into a region of size 52 [-Wformat-truncation=]
- 1805 |     snprintf(hw_l[hw_n], sizeof hw_l[0], "%s: %s", n, v); hw_ok[hw_n++] = ok;
-      |                                               ^~
-In function 'hw_add',
-    inlined from 'hw_run' at src/main.c:1832:82:
-src/main.c:1805:5: note: 'snprintf' output between 21 and 84 bytes into a destination of size 72
- 1805 |     snprintf(hw_l[hw_n], sizeof hw_l[0], "%s: %s", n, v); hw_ok[hw_n++] = ok;
-      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-src/main.c: In function 'hw_run':
-src/main.c:1805:47: warning: '%s' directive output may be truncated writing up to 63 bytes into a region of size 51 [-Wformat-truncation=]
- 1805 |     snprintf(hw_l[hw_n], sizeof hw_l[0], "%s: %s", n, v); hw_ok[hw_n++] = ok;
-      |                                               ^~
-In function 'hw_add',
-    inlined from 'hw_run' at src/main.c:1843:82:
-src/main.c:1805:5: note: 'snprintf' output between 22 and 85 bytes into a destination of size 72
- 1805 |     snprintf(hw_l[hw_n], sizeof hw_l[0], "%s: %s", n, v); hw_ok[hw_n++] = ok;
-      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-src/main.c: In function 'hw_run':
-src/main.c:1805:47: warning: '%s' directive output may be truncated writing up to 63 bytes into a region of size 51 [-Wformat-truncation=]
- 1805 |     snprintf(hw_l[hw_n], sizeof hw_l[0], "%s: %s", n, v); hw_ok[hw_n++] = ok;
-      |                                               ^~
-......
- 1852 |     snprintf(v, sizeof v, "%d", (int)(fps_now + 0.5f)); hw_add("Quadros por segundo", v, fps_now >= 45);
-      |                                                                                       ~
-In function 'hw_add',
-    inlined from 'hw_run' at src/main.c:1852:57:
-src/main.c:1805:5: note: 'snprintf' output between 22 and 85 bytes into a destination of size 72
- 1805 |     snprintf(hw_l[hw_n], sizeof hw_l[0], "%s: %s", n, v); hw_ok[hw_n++] = ok;
-      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-src/main.c: In function 'fix_fmcb':
-src/main.c:1352:55: warning: '%s' directive output may be truncated writing up to 16383 bytes into a region of size 200 [-Wformat-truncation=]
- 1352 |             char cur[200]; snprintf(cur, sizeof cur, "%s", line); int L = strlen(cur); if (L && cur[L - 1] == '\r') cur[L - 1] = 0;
-      |                                                       ^~
-src/main.c:1352:28: note: 'snprintf' output between 1 and 16384 bytes into a destination of size 200
- 1352 |             char cur[200]; snprintf(cur, sizeof cur, "%s", line); int L = strlen(cur); if (L && cur[L - 1] == '\r') cur[L - 1] = 0;
-      |                            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-src/main.c: In function 'frame':
-src/main.c:2142:76: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
- 2142 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
-      |                                                                            ^
-In function 'control_center',
-    inlined from 'frame' at src/main.c:1988:5:
-src/main.c:2142:71: note: directive argument in the range [0, 59]
- 2142 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
-      |                                                                       ^~~~~~~~~~~
-src/main.c:2142:47: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
- 2142 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
-      |                                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-src/main.c: In function 'main':
-src/main.c:703:148: warning: '%s' directive output may be truncated writing up to 63 bytes into a region of size 16 [-Wformat-truncation=]
-  703 |     char b[64]; if (read_file(APPDIR "perfil.txt", b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(prof_name, sizeof prof_name, "%s", b); }
-      |                                                                                                                                                    ^~   ~
-In function 'profile_load',
-    inlined from 'main' at src/main.c:2607:5:
-src/main.c:703:109: note: 'snprintf' output between 1 and 64 bytes into a destination of size 16
-  703 |     char b[64]; if (read_file(APPDIR "perfil.txt", b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(prof_name, sizeof prof_name, "%s", b); }
-      |                                                                                                             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-src/main.c: In function 'main':
-src/main.c:1791:101: warning: '%s' directive output may be truncated writing up to 15 bytes into a region of size 13 [-Wformat-truncation=]
- 1791 | static void name_open(void) { name_game = 0; name_lim = NAME_MAX; snprintf(name_buf, NAME_MAX + 1, "%s", prof_name); name_cur = strlen(name_buf) - 1; if (name_cur < 0) { strcpy(name_buf, "A"); name_cur = 0; } name_mode = 1; }
-      |                                                                                                     ^~   ~~~~~~~~~
-In function 'name_open',
-    inlined from 'input' at src/main.c:2339:32,
-    inlined from 'main' at src/main.c:2646:20:
-src/main.c:1791:67: note: 'snprintf' output between 1 and 16 bytes into a destination of size 13
- 1791 | static void name_open(void) { name_game = 0; name_lim = NAME_MAX; snprintf(name_buf, NAME_MAX + 1, "%s", prof_name); name_cur = strlen(name_buf) - 1; if (name_cur < 0) { strcpy(name_buf, "A"); name_cur = 0; } name_mode = 1; }
-      |                                                                   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-mips64r5900el-ps2-elf-gcc -D_EE -G0 -O2 -Wall -gdwarf-2 -gz -O2 -Wall -I/usr/local/ps2dev/ps2sdk/ee/include -I/usr/local/ps2dev/ps2sdk/common/include -I. -I/usr/local/ps2dev/gsKit/include -I/usr/local/ps2dev/ps2sdk/ports/include -Isrc -c irx.c -o irx.o
-mips64r5900el-ps2-elf-gcc -T/usr/local/ps2dev/ps2sdk/ee/startup/linkfile -O2 -o ps2console.elf src/main.o irx.o -L/usr/local/ps2dev/ps2sdk/ee/lib -Wl,-zmax-page-size=128 -L/usr/local/ps2dev/gsKit/lib -L/usr/local/ps2dev/ps2sdk/ports/lib -s  -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lpatches -lelf-loader -lnetman -lps2ip -lpoweroff -laudsrv -lm -lc
+make: *** [/usr/local/ps2dev/ps2sdk/samples/Makefile.eeglobal:65: src/main.o] Error 1
