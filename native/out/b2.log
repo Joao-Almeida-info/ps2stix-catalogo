@@ -28,15 +28,15 @@ src/main.c:973:36: note: ...this statement, but the latter is misleadingly inden
   973 |         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
       |                                    ^~
 src/main.c: In function 'press_k':
-src/main.c:1637:5: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
- 1637 |     if (k < 0) k = 0; return k * k * (3 - 2 * k);
+src/main.c:1648:5: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+ 1648 |     if (k < 0) k = 0; return k * k * (3 - 2 * k);
       |     ^~
-src/main.c:1637:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
- 1637 |     if (k < 0) k = 0; return k * k * (3 - 2 * k);
+src/main.c:1648:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+ 1648 |     if (k < 0) k = 0; return k * k * (3 - 2 * k);
       |                       ^~~~~~
 src/main.c: At top level:
-src/main.c:1851:9: warning: 'NAME_MAX' redefined
- 1851 | #define NAME_MAX 12
+src/main.c:1862:9: warning: 'NAME_MAX' redefined
+ 1862 | #define NAME_MAX 12
       |         ^~~~~~~~
 In file included from /usr/local/ps2dev/ee/mips64r5900el-ps2-elf/include/limits.h:6,
                  from /usr/local/ps2dev/ee/lib/gcc/mips64r5900el-ps2-elf/15.2.0/include/limits.h:210,
@@ -51,33 +51,33 @@ In file included from /usr/local/ps2dev/ee/mips64r5900el-ps2-elf/include/limits.
    43 | #define NAME_MAX                  255   /* max bytes in a file name */
       |         ^~~~~~~~
 src/main.c: In function 'main':
-src/main.c:2788:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
- 2788 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+src/main.c:2800:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+ 2800 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
       |             ^~
-src/main.c:2788:43: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
- 2788 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+src/main.c:2800:43: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+ 2800 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
       |                                           ^~
-src/main.c:2660:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
- 2660 |     int usb = 0;
+src/main.c:2672:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
+ 2672 |     int usb = 0;
       |         ^~~
 src/main.c: At top level:
-src/main.c:2254:38: warning: 'idle_f' defined but not used [-Wunused-variable]
- 2254 | static int saver_on; static unsigned idle_f;
+src/main.c:2265:38: warning: 'idle_f' defined but not used [-Wunused-variable]
+ 2265 | static int saver_on; static unsigned idle_f;
       |                                      ^~~~~~
-src/main.c:1870:12: warning: 'dir_ok' defined but not used [-Wunused-function]
- 1870 | static int dir_ok(const char *p) { int d = fileXioDopen(p); if (d < 0) return 0; fileXioDclose(d); return 1; }
+src/main.c:1881:12: warning: 'dir_ok' defined but not used [-Wunused-function]
+ 1881 | static int dir_ok(const char *p) { int d = fileXioDopen(p); if (d < 0) return 0; fileXioDclose(d); return 1; }
       |            ^~~~~~
-src/main.c:1643:13: warning: 'outline_gleam' defined but not used [-Wunused-function]
- 1643 | static void outline_gleam(float x, float y, float s, float r) {
+src/main.c:1654:13: warning: 'outline_gleam' defined but not used [-Wunused-function]
+ 1654 | static void outline_gleam(float x, float y, float s, float r) {
       |             ^~~~~~~~~~~~~
-src/main.c:1611:13: warning: 'sheen' defined but not used [-Wunused-function]
- 1611 | static void sheen(float x, float y, float s, float r) {
+src/main.c:1622:13: warning: 'sheen' defined but not used [-Wunused-function]
+ 1622 | static void sheen(float x, float y, float s, float r) {
       |             ^~~~~
-src/main.c:1594:13: warning: 'glow_ring' defined but not used [-Wunused-function]
- 1594 | static void glow_ring(float x, float y, float s, float r) {
+src/main.c:1605:13: warning: 'glow_ring' defined but not used [-Wunused-function]
+ 1605 | static void glow_ring(float x, float y, float s, float r) {
       |             ^~~~~~~~~
-src/main.c:1486:13: warning: 'maint_check' defined but not used [-Wunused-function]
- 1486 | static void maint_check(void) {   // um aviso so ao abrir, o mais importante primeiro (nada fica rodando)
+src/main.c:1496:13: warning: 'maint_check' defined but not used [-Wunused-function]
+ 1496 | static void maint_check(void) {   // um aviso so ao abrir, o mais importante primeiro (nada fica rodando)
       |             ^~~~~~~~~~~
 src/main.c:1429:13: warning: 'mark_ok' defined but not used [-Wunused-function]
  1429 | static void mark_ok(void) { write_file(APPDIR "native_ok.txt", VERSION "\n", 0); nlog(hd ? "rodando bem (3s) em 1080i" : "rodando bem (3s)"); }
@@ -156,41 +156,41 @@ src/main.c:49:12: warning: 'aud_loaded' defined but not used [-Wunused-variable]
    49 | static int aud_loaded;   // audsrv carregou de verdade (sem ele, audsrv_init trava para sempre)
       |            ^~~~~~~~~~
 src/main.c: In function 'rm_rf':
-src/main.c:2458:124: warning: '%s' directive output may be truncated writing up to 219 bytes into a region of size 160 [-Wformat-truncation=]
- 2458 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+src/main.c:2470:124: warning: '%s' directive output may be truncated writing up to 219 bytes into a region of size 160 [-Wformat-truncation=]
+ 2470 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
       |                                                                                                                            ^~     ~
-src/main.c:2458:97: note: 'snprintf' output between 1 and 475 bytes into a destination of size 160
- 2458 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+src/main.c:2470:97: note: 'snprintf' output between 1 and 475 bytes into a destination of size 160
+ 2470 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
       |                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'frame':
-src/main.c:2206:76: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
- 2206 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+src/main.c:2217:76: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+ 2217 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                                                                            ^
 In function 'control_center',
-    inlined from 'frame' at src/main.c:2052:5:
-src/main.c:2206:71: note: directive argument in the range [0, 59]
- 2206 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+    inlined from 'frame' at src/main.c:2063:5:
+src/main.c:2217:71: note: directive argument in the range [0, 59]
+ 2217 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                                                                       ^~~~~~~~~~~
-src/main.c:2206:47: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
- 2206 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+src/main.c:2217:47: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+ 2217 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'main':
 src/main.c:726:148: warning: '%s' directive output may be truncated writing up to 63 bytes into a region of size 16 [-Wformat-truncation=]
   726 |     char b[64]; if (read_file(APPDIR "perfil.txt", b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(prof_name, sizeof prof_name, "%s", b); }
       |                                                                                                                                                    ^~   ~
 In function 'profile_load',
-    inlined from 'main' at src/main.c:2698:5:
+    inlined from 'main' at src/main.c:2710:5:
 src/main.c:726:109: note: 'snprintf' output between 1 and 64 bytes into a destination of size 16
   726 |     char b[64]; if (read_file(APPDIR "perfil.txt", b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(prof_name, sizeof prof_name, "%s", b); }
       |                                                                                                             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'main':
-src/main.c:2385:69: warning: 'snprintf' output may be truncated before the last format character [-Wformat-truncation=]
- 2385 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(APPDIR "perfil_senha.txt", b, 0); pin_mode = 0; toast("Senha salva"); }
+src/main.c:2396:69: warning: 'snprintf' output may be truncated before the last format character [-Wformat-truncation=]
+ 2396 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(APPDIR "perfil_senha.txt", b, 0); pin_mode = 0; toast("Senha salva"); }
       |                                                                     ^
 In function 'input',
-    inlined from 'main' at src/main.c:2737:20:
-src/main.c:2385:42: note: 'snprintf' output between 2 and 9 bytes into a destination of size 8
- 2385 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(APPDIR "perfil_senha.txt", b, 0); pin_mode = 0; toast("Senha salva"); }
+    inlined from 'main' at src/main.c:2749:20:
+src/main.c:2396:42: note: 'snprintf' output between 2 and 9 bytes into a destination of size 8
+ 2396 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(APPDIR "perfil_senha.txt", b, 0); pin_mode = 0; toast("Senha salva"); }
       |                                          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 rm -f demo_art.c
 bin2c demo/cov.psz a.c demo_cov && cat a.c >> demo_art.c
@@ -228,15 +228,15 @@ src/main.c:973:36: note: ...this statement, but the latter is misleadingly inden
   973 |         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
       |                                    ^~
 src/main.c: In function 'press_k':
-src/main.c:1637:5: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
- 1637 |     if (k < 0) k = 0; return k * k * (3 - 2 * k);
+src/main.c:1648:5: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+ 1648 |     if (k < 0) k = 0; return k * k * (3 - 2 * k);
       |     ^~
-src/main.c:1637:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
- 1637 |     if (k < 0) k = 0; return k * k * (3 - 2 * k);
+src/main.c:1648:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+ 1648 |     if (k < 0) k = 0; return k * k * (3 - 2 * k);
       |                       ^~~~~~
 src/main.c: At top level:
-src/main.c:1851:9: warning: 'NAME_MAX' redefined
- 1851 | #define NAME_MAX 12
+src/main.c:1862:9: warning: 'NAME_MAX' redefined
+ 1862 | #define NAME_MAX 12
       |         ^~~~~~~~
 In file included from /usr/local/ps2dev/ee/mips64r5900el-ps2-elf/include/limits.h:6,
                  from /usr/local/ps2dev/ee/lib/gcc/mips64r5900el-ps2-elf/15.2.0/include/limits.h:210,
@@ -251,33 +251,33 @@ In file included from /usr/local/ps2dev/ee/mips64r5900el-ps2-elf/include/limits.
    43 | #define NAME_MAX                  255   /* max bytes in a file name */
       |         ^~~~~~~~
 src/main.c: In function 'main':
-src/main.c:2788:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
- 2788 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+src/main.c:2800:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+ 2800 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
       |             ^~
-src/main.c:2788:43: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
- 2788 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+src/main.c:2800:43: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+ 2800 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
       |                                           ^~
-src/main.c:2660:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
- 2660 |     int usb = 0;
+src/main.c:2672:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
+ 2672 |     int usb = 0;
       |         ^~~
 src/main.c: At top level:
-src/main.c:2254:38: warning: 'idle_f' defined but not used [-Wunused-variable]
- 2254 | static int saver_on; static unsigned idle_f;
+src/main.c:2265:38: warning: 'idle_f' defined but not used [-Wunused-variable]
+ 2265 | static int saver_on; static unsigned idle_f;
       |                                      ^~~~~~
-src/main.c:1870:12: warning: 'dir_ok' defined but not used [-Wunused-function]
- 1870 | static int dir_ok(const char *p) { int d = fileXioDopen(p); if (d < 0) return 0; fileXioDclose(d); return 1; }
+src/main.c:1881:12: warning: 'dir_ok' defined but not used [-Wunused-function]
+ 1881 | static int dir_ok(const char *p) { int d = fileXioDopen(p); if (d < 0) return 0; fileXioDclose(d); return 1; }
       |            ^~~~~~
-src/main.c:1643:13: warning: 'outline_gleam' defined but not used [-Wunused-function]
- 1643 | static void outline_gleam(float x, float y, float s, float r) {
+src/main.c:1654:13: warning: 'outline_gleam' defined but not used [-Wunused-function]
+ 1654 | static void outline_gleam(float x, float y, float s, float r) {
       |             ^~~~~~~~~~~~~
-src/main.c:1611:13: warning: 'sheen' defined but not used [-Wunused-function]
- 1611 | static void sheen(float x, float y, float s, float r) {
+src/main.c:1622:13: warning: 'sheen' defined but not used [-Wunused-function]
+ 1622 | static void sheen(float x, float y, float s, float r) {
       |             ^~~~~
-src/main.c:1594:13: warning: 'glow_ring' defined but not used [-Wunused-function]
- 1594 | static void glow_ring(float x, float y, float s, float r) {
+src/main.c:1605:13: warning: 'glow_ring' defined but not used [-Wunused-function]
+ 1605 | static void glow_ring(float x, float y, float s, float r) {
       |             ^~~~~~~~~
-src/main.c:1486:13: warning: 'maint_check' defined but not used [-Wunused-function]
- 1486 | static void maint_check(void) {   // um aviso so ao abrir, o mais importante primeiro (nada fica rodando)
+src/main.c:1496:13: warning: 'maint_check' defined but not used [-Wunused-function]
+ 1496 | static void maint_check(void) {   // um aviso so ao abrir, o mais importante primeiro (nada fica rodando)
       |             ^~~~~~~~~~~
 src/main.c:1429:13: warning: 'mark_ok' defined but not used [-Wunused-function]
  1429 | static void mark_ok(void) { write_file(APPDIR "native_ok.txt", VERSION "\n", 0); nlog(hd ? "rodando bem (3s) em 1080i" : "rodando bem (3s)"); }
@@ -356,40 +356,40 @@ src/main.c:49:12: warning: 'aud_loaded' defined but not used [-Wunused-variable]
    49 | static int aud_loaded;   // audsrv carregou de verdade (sem ele, audsrv_init trava para sempre)
       |            ^~~~~~~~~~
 src/main.c: In function 'rm_rf':
-src/main.c:2458:124: warning: '%s' directive output may be truncated writing up to 219 bytes into a region of size 160 [-Wformat-truncation=]
- 2458 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+src/main.c:2470:124: warning: '%s' directive output may be truncated writing up to 219 bytes into a region of size 160 [-Wformat-truncation=]
+ 2470 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
       |                                                                                                                            ^~     ~
-src/main.c:2458:97: note: 'snprintf' output between 1 and 475 bytes into a destination of size 160
- 2458 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+src/main.c:2470:97: note: 'snprintf' output between 1 and 475 bytes into a destination of size 160
+ 2470 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
       |                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'frame':
-src/main.c:2206:76: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
- 2206 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+src/main.c:2217:76: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+ 2217 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                                                                            ^
 In function 'control_center',
-    inlined from 'frame' at src/main.c:2052:5:
-src/main.c:2206:71: note: directive argument in the range [0, 59]
- 2206 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+    inlined from 'frame' at src/main.c:2063:5:
+src/main.c:2217:71: note: directive argument in the range [0, 59]
+ 2217 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                                                                       ^~~~~~~~~~~
-src/main.c:2206:47: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
- 2206 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+src/main.c:2217:47: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+ 2217 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
       |                                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'main':
 src/main.c:726:148: warning: '%s' directive output may be truncated writing up to 63 bytes into a region of size 16 [-Wformat-truncation=]
   726 |     char b[64]; if (read_file(APPDIR "perfil.txt", b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(prof_name, sizeof prof_name, "%s", b); }
       |                                                                                                                                                    ^~   ~
 In function 'profile_load',
-    inlined from 'main' at src/main.c:2698:5:
+    inlined from 'main' at src/main.c:2710:5:
 src/main.c:726:109: note: 'snprintf' output between 1 and 64 bytes into a destination of size 16
   726 |     char b[64]; if (read_file(APPDIR "perfil.txt", b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(prof_name, sizeof prof_name, "%s", b); }
       |                                                                                                             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'main':
-src/main.c:2385:69: warning: 'snprintf' output may be truncated before the last format character [-Wformat-truncation=]
- 2385 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(APPDIR "perfil_senha.txt", b, 0); pin_mode = 0; toast("Senha salva"); }
+src/main.c:2396:69: warning: 'snprintf' output may be truncated before the last format character [-Wformat-truncation=]
+ 2396 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(APPDIR "perfil_senha.txt", b, 0); pin_mode = 0; toast("Senha salva"); }
       |                                                                     ^
 In function 'input',
-    inlined from 'main' at src/main.c:2737:20:
-src/main.c:2385:42: note: 'snprintf' output between 2 and 9 bytes into a destination of size 8
- 2385 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(APPDIR "perfil_senha.txt", b, 0); pin_mode = 0; toast("Senha salva"); }
+    inlined from 'main' at src/main.c:2749:20:
+src/main.c:2396:42: note: 'snprintf' output between 2 and 9 bytes into a destination of size 8
+ 2396 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(APPDIR "perfil_senha.txt", b, 0); pin_mode = 0; toast("Senha salva"); }
       |                                          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 mips64r5900el-ps2-elf-gcc -T/usr/local/ps2dev/ps2sdk/ee/startup/linkfile -O2 -o ps2console_demohd.elf src/main.o irx.o demo_art.o    -L/usr/local/ps2dev/ps2sdk/ee/lib -Wl,-zmax-page-size=128 -L/usr/local/ps2dev/gsKit/lib -L/usr/local/ps2dev/ps2sdk/ports/lib -s  -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lpatches -lelf-loader -lnetman -lps2ip -lpoweroff -laudsrv -lm -lc
