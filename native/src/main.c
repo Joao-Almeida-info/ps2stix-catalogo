@@ -603,14 +603,21 @@ static int img_load(const char *path, int maxs, GSTEXTURE *t) {
     while (w / step > maxs || h / step > maxs) step++;
     int nw = w / step, nh = h / step;
     u8 *src = (u8 *)t->Mem, *dst = memalign(128, nw * nh * 4);
-    for (int y = 0; y < nh; y++) for (int x = 0; x < nw; x++) {
-        int acc[3] = {0, 0, 0};
-        for (int yy = 0; yy < step; yy++) for (int xx = 0; xx < step; xx++) {
-            u8 *p = src + ((y * step + yy) * w + x * step + xx) * bpp;
-            acc[0] += p[0]; acc[1] += p[1]; acc[2] += p[2];
+    if (!dst) { free(t->Mem); memset(t, 0, sizeof *t); return 0; }
+    // 2.9.2: sem divisao por ponto (antes eram 3 divisoes por ponto mesmo sem reduzir: ~70 ms num print, a troca agarrava)
+    if (step == 1) {
+        int np = w * h; u8 *d = dst;
+        for (int k = 0; k < np; k++, src += bpp, d += 4) { d[0] = src[0]; d[1] = src[1]; d[2] = src[2]; d[3] = 0x80; }
+        src = (u8 *)t->Mem;
+    } else {
+        unsigned rc = 65536u / (unsigned)(step * step);
+        for (int y = 0; y < nh; y++) for (int x = 0; x < nw; x++) {
+            unsigned acc[3] = {0, 0, 0};
+            for (int yy = 0; yy < step; yy++) { u8 *p = src + ((y * step + yy) * w + x * step) * bpp;
+                for (int xx = 0; xx < step; xx++, p += bpp) { acc[0] += p[0]; acc[1] += p[1]; acc[2] += p[2]; } }
+            u8 *d = dst + (y * nw + x) * 4;
+            d[0] = (acc[0] * rc + 32768) >> 16; d[1] = (acc[1] * rc + 32768) >> 16; d[2] = (acc[2] * rc + 32768) >> 16; d[3] = 0x80;
         }
-        u8 *d = dst + (y * nw + x) * 4; int n = step * step;
-        d[0] = acc[0] / n; d[1] = acc[1] / n; d[2] = acc[2] / n; d[3] = 0x80;
     }
     free(t->Mem);
     t->Mem = (u32 *)dst; t->Width = nw; t->Height = nh; t->PSM = GS_PSM_CT32; t->Filter = GS_FILTER_LINEAR; t->Delayed = 1;
@@ -629,14 +636,24 @@ static void tex_move(GSTEXTURE *dst, GSTEXTURE *src) { gsKit_TexManager_free(gs,
 #define AV_FILE APPDIR "perfil_foto.raw"
 static GSTEXTURE av_tex, av_sm; static int av_ok;
 static char prof_name[16] = "Joao";
+// 2.9.2: media sem divisao (inverso multiplicado): a divisao do EE e lenta
+static u32 inv_tab[64];
+static inline u32 avg_px(unsigned r, unsigned g, unsigned b, unsigned c) {
+    if (c <= 1) return r | (g << 8) | (b << 16) | 0x80000000u;
+    unsigned rc;
+    if (c < 64) { if (!inv_tab[c]) inv_tab[c] = 65536u / c; rc = inv_tab[c]; } else rc = 65536u / c;
+    return ((r * rc + 32768) >> 16) | (((g * rc + 32768) >> 16) << 8) | (((b * rc + 32768) >> 16) << 16) | 0x80000000u;
+}
 static u32 *av_shrink(const u32 *src, int sw, int x0, int y0, int side, int n) {   // quadrado side x side -> n x n (media)
     u32 *px = memalign(128, n * n * 4); if (!px) return NULL;
+    static int lim[257]; if (n > 256) { free(px); return NULL; }
+    for (int k = 0; k <= n; k++) lim[k] = k * side / n;   // 2.9.2: limites calculados uma vez (antes 4 divisoes por ponto)
     for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
-        int ax = x0 + x * side / n, bx = x0 + (x + 1) * side / n, ay = y0 + y * side / n, by = y0 + (y + 1) * side / n;
+        int ax = x0 + lim[x], bx = x0 + lim[x + 1], ay = y0 + lim[y], by = y0 + lim[y + 1];
         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
         unsigned r = 0, g = 0, b = 0, c = 0;
         for (int yy = ay; yy < by; yy++) for (int xx = ax; xx < bx; xx++) { u32 v = src[yy * sw + xx]; r += v & 255; g += (v >> 8) & 255; b += (v >> 16) & 255; c++; }
-        px[y * n + x] = (r / c) | ((g / c) << 8) | ((b / c) << 16) | 0x80000000u;
+        px[y * n + x] = avg_px(r, g, b, c);
     }
     return px;
 }
@@ -859,12 +876,15 @@ static int snap_load(const char *path, GSTEXTURE *t) {
     if (nw == w && nh == h) { *t = f; return 1; }
     u32 *px = memalign(128, nw * nh * 4); const u32 *src = (const u32 *)f.Mem;
     if (!px) { free(f.Mem); memset(t, 0, sizeof *t); return 0; }
+    static int lx[SNAP_W + 1], ly[SNAP_H + 1];   // fora da pilha
+    for (int k = 0; k <= nw; k++) lx[k] = k * w / nw;
+    for (int k = 0; k <= nh; k++) ly[k] = k * h / nh;
     for (int y = 0; y < nh; y++) for (int x = 0; x < nw; x++) {
-        int ax = x * w / nw, bx = (x + 1) * w / nw, ay = y * h / nh, by = (y + 1) * h / nh;
+        int ax = lx[x], bx = lx[x + 1], ay = ly[y], by = ly[y + 1];
         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
         unsigned r = 0, g = 0, b = 0, c = 0;
         for (int yy = ay; yy < by; yy++) for (int xx = ax; xx < bx; xx++) { u32 v = src[yy * w + xx]; r += v & 255; g += (v >> 8) & 255; b += (v >> 16) & 255; c++; }
-        px[y * nw + x] = (r / c) | ((g / c) << 8) | ((b / c) << 16) | 0x80000000u;
+        px[y * nw + x] = avg_px(r, g, b, c);
     }
     free(f.Mem); memset(t, 0, sizeof *t);
     t->Width = nw; t->Height = nh; t->PSM = GS_PSM_CT32; t->Mem = px; t->Filter = GS_FILTER_LINEAR; t->Delayed = 1;
@@ -2319,7 +2339,7 @@ int main(void) {
           if (tab == 0 && ngames && cover_for != sel_g && hold == 0 && grow > 0.9f) cover_load(sel_g);
           else if (tab == 0 && ngames && cover_for == sel_g && snaps_k < 2 && rest >= 20u + snaps_k * 40u) snaps_step(sel_g);
           else if (tab == 0 && ngames && cover_for == sel_g && snaps_k >= 2 && rest >= 100 && rest % 20 == 0 && near_step(sel_g)) {}
-          else if (hold == 0 && t > 30 && (t & 1)) thumbs_tick(); }
+          else if (hold == 0 && t > 30 && (t & 1) && (tab != 0 || rest >= 30)) thumbs_tick(); }   // 2.9.2: nao le miniatura logo depois de trocar de jogo
         if (++clock_frame % 120 == 0) clock_read();
         music_tick(tab == 0 && ngames && cover_for == sel_g && !cc_open && !saver_on ? sel_g : -1);
         if (upd_state == 2) install_update();
