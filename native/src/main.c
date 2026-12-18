@@ -1714,6 +1714,45 @@ static void draw_media(void) {
     draw_list(l, nphotos, sel_p);
 }
 
+// 2.8: icones desenhados (no lugar da letra): triangulo, traco grosso com pontas redondas e arco
+static void tri(float x0, float y0, float x1, float y1, float x2, float y2, u64 c) {
+    gsKit_TexManager_bind(gs, &tex_ico);
+    gsKit_prim_triangle_texture(gs, &tex_ico, (x0 + DX) * SX, y0 * SY, 62, 62, (x1 + DX) * SX, y1 * SY, 66, 62, (x2 + DX) * SX, y2 * SY, 64, 66, 2, c);
+}
+static void seg(float x0, float y0, float x1, float y1, float w, u64 c) {
+    float dx = x1 - x0, dy = y1 - y0, l = sqrtf(dx * dx + dy * dy); if (l < 0.01f) l = 0.01f;
+    float nx = -dy / l * w / 2, ny = dx / l * w / 2;
+    tri(x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, c);
+    tri(x0 + nx, y0 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny, c);
+    circle(x0, y0, w / 2, c); circle(x1, y1, w / 2, c);
+}
+static void arc(float cx, float cy, float r, float w, float a0, float a1, u64 c) {   // angulos em graus, 0 = direita, sentido horario
+    int n = (int)((a1 - a0) / 15) + 1; float px = 0, py = 0;
+    for (int i = 0; i <= n; i++) {
+        float a = (a0 + (a1 - a0) * i / n) * 0.0174533f, x = cx + cosf(a) * r, y = cy + sinf(a) * r;
+        if (i) seg(px, py, x, y, w, c);
+        px = x; py = y;
+    }
+}
+static void cc_icon(int i, float cx, float cy, u64 fg, u64 bg) {
+    if (i == 0) {   // Jogos: controle
+        pill(cx - 14, cy - 7, 28, 13, fg); circle(cx - 10, cy + 5, 5.5f, fg); circle(cx + 10, cy + 5, 5.5f, fg);
+        rect(cx - 12, cy - 1.5f, 8, 3, bg); rect(cx - 9.5f, cy - 4, 3, 8, bg);   // setas
+        circle(cx + 6, cy - 2, 1.8f, bg); circle(cx + 10, cy + 1.5f, 1.8f, bg);   // botoes
+    } else if (i == 1) {   // Imagem: tela com pe
+        rrect(cx - 14, cy - 11, 28, 18, 4, fg); rrect(cx - 11, cy - 8, 22, 12, 2, bg);
+        rect(cx - 1.5f, cy + 7, 3, 5, fg); pill(cx - 8, cy + 10, 16, 3.5f, fg);
+    } else if (i == 2) {   // Atualizar: seta para baixo entrando na bandeja
+        seg(cx, cy - 12, cx, cy + 2, 3.5f, fg); tri(cx - 7, cy - 1, cx + 7, cy - 1, cx, cy + 7, fg);
+        seg(cx - 12, cy + 4, cx - 12, cy + 11, 3.5f, fg); seg(cx - 12, cy + 11, cx + 12, cy + 11, 3.5f, fg); seg(cx + 12, cy + 4, cx + 12, cy + 11, 3.5f, fg);
+    } else if (i == 3) {   // Reiniciar: seta em circulo
+        arc(cx, cy, 10, 3.5f, -60, 230, fg);
+        float a = -60 * 0.0174533f, ex = cx + cosf(a) * 10, ey = cy + sinf(a) * 10;
+        tri(ex - 6, ey - 5, ex + 5, ey - 4, ex - 1, ey + 6, fg);
+    } else {   // Desligar: simbolo de energia
+        arc(cx, cy + 1, 10, 3.5f, -50, 230, fg); seg(cx, cy - 13, cx, cy - 1, 3.5f, fg);
+    }
+}
 static void control_center(void) {
     cc_k += ((cc_open ? 1.0f : 0.0f) - cc_k) * 0.3f;
     if (cc_k < 0.02f) return;
@@ -1741,8 +1780,7 @@ static void control_center(void) {
         int on = i == cc_sel;
         if (on) circle(cx, cy, 24, RGBA(255, 255, 255, 0x80));
         circle(cx, cy, 21, on ? RGBA(255, 255, 255, 0x80) : RGBA(60, 60, 72, 0x80));
-        char ini[2] = {CC[i][0], 0};
-        text_c(cx, cy - line_h(0) / 2, ini, 0, on ? RGBA(16, 24, 40, 0x80) : RGBA(255, 255, 255, 0x80));
+        cc_icon(i, cx, cy, on ? RGBA(16, 24, 40, 0x80) : RGBA(255, 255, 255, 0x80), on ? RGBA(255, 255, 255, 0x80) : RGBA(60, 60, 72, 0x80));
         TS = 0.7f; text_c(cx, cy + 24, CC[i], 0, RGBA(200, 208, 230, 0x80)); TS = 1;
     }
 }
@@ -2208,6 +2246,7 @@ int main(void) {
         if (press) input(press);
 #ifdef DEMO
         press_f = tab == 0 ? PRESS_UP : -1;   // so para a foto do emulador: mostra o brilho no ponto mais forte
+        { static int lt = -1, mv; if (tab == 3 && lt != 3) { mv++; cc_sel = mv % NCC; } cc_open = tab == 3 && mv >= 2; lt = tab; }   // 2.8: nas fotos da aba Midia, o menu do SELECT com os icones
         { static int last_tab = -1, vis; if (tab == 2 && last_tab != 2) { vis++; if (vis == 1) hw_run(); else sel_s = NSET - 3; } last_tab = tab; }   // 1a visita aos Ajustes: editor do nome; depois: lista no fim, com nome e foto do perfil
 #else
         if (press_f >= 0 && ++press_f >= PRESS_LEN) { press_f = -1; play(&games[press_g]); }
