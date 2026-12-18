@@ -36,7 +36,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "2.9.1"
+#define VERSION "2.9.2"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 
@@ -848,6 +848,28 @@ static void music_tick(int want) {   // want = jogo que deveria tocar (-1 = nenh
     mus_for = want; mus_fd = want >= 0 ? 99 : -1; mus_gain = 1; strcpy(mus_name, "Cha-La Head-Cha-La");   // so para a foto do emulador
 #endif
 }
+// 2.9.2: print do fundo reduzido com media para 320x240 (300 KB). Na troca de jogo dois prints ficam na tela juntos:
+// com as capinhas de 128, fontes e icones isso ainda cabe na memoria de video (384x288 passaria do limite)
+#define SNAP_W 320
+#define SNAP_H 240
+static int snap_load(const char *path, GSTEXTURE *t) {
+    GSTEXTURE f; if (!img_load(path, 512, &f)) return 0;
+    int w = f.Width, h = f.Height, nw = w < SNAP_W ? w : SNAP_W, nh = h * nw / w; if (nh > SNAP_H) { nh = SNAP_H; nw = w * nh / h; }
+    if (nw < 1 || nh < 1) { free(f.Mem); memset(t, 0, sizeof *t); return 0; }
+    if (nw == w && nh == h) { *t = f; return 1; }
+    u32 *px = memalign(128, nw * nh * 4); const u32 *src = (const u32 *)f.Mem;
+    if (!px) { free(f.Mem); memset(t, 0, sizeof *t); return 0; }
+    for (int y = 0; y < nh; y++) for (int x = 0; x < nw; x++) {
+        int ax = x * w / nw, bx = (x + 1) * w / nw, ay = y * h / nh, by = (y + 1) * h / nh;
+        if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
+        unsigned r = 0, g = 0, b = 0, c = 0;
+        for (int yy = ay; yy < by; yy++) for (int xx = ax; xx < bx; xx++) { u32 v = src[yy * w + xx]; r += v & 255; g += (v >> 8) & 255; b += (v >> 16) & 255; c++; }
+        px[y * nw + x] = (r / c) | ((g / c) << 8) | ((b / c) << 16) | 0x80000000u;
+    }
+    free(f.Mem); memset(t, 0, sizeof *t);
+    t->Width = nw; t->Height = nh; t->PSM = GS_PSM_CT32; t->Mem = px; t->Filter = GS_FILTER_LINEAR; t->Delayed = 1;
+    return 1;
+}
 static void snaps_free(void) { for (int k = 0; k < 2; k++) img_free(&snaps[k]); nsnaps = 0; snaps_k = 2; snap_t = 0; snap_fade = 0; }
 // prints do jogo: um por vez, so depois que a capa ja apareceu e o jogo ficou parado na tela
 // (antes a capa e os dois prints eram lidos juntos no instante da troca: era o mini lag)
@@ -856,7 +878,7 @@ static void snaps_step(int i) {
     if (cover_ok && games[i].id[0] && snaps_k < 2) {
         char p[160]; snprintf(p, sizeof p, APPDIR "snaps/%s_%d.jpg", games[i].id, snaps_k + 1);
         clock_t c0 = clock();
-        if (img_load(p, 256, &snaps[nsnaps])) {   // 2.9: 256 (antes 512 = 768 KB cada): a memoria de video estourava e as letras viravam pedacos de print
+        if (snap_load(p, &snaps[nsnaps])) {   // 2.9.2: 320x240 com media (2.9 lia em 256x192 e o fundo pixelava; 2.8 512x384 = 768 KB estourava)
             nsnaps++;
             unsigned ms = ms_since(c0); tr_snap_ms += ms; tr_snap_n++; if (ms > tr_snap_max) tr_snap_max = ms;
         }
