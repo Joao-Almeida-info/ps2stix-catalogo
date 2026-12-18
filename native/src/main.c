@@ -37,7 +37,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "3.1"
+#define VERSION "3.2"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 
@@ -1461,6 +1461,29 @@ static float cam, grow;
 static int focus, fbtn, opt_open, opt_sel, tab_fade, tab_dir;   // foco: 0 = fileira de jogos, 1 = botoes (Jogar / ...); menu de opcoes
 static char msg[96]; static int msg_t;
 static void toast(const char *s) { strncpy(msg, s, 95); msg[95] = 0; msg_t = 150; }
+// 3.2: manutencao. Guarda o dia (contado pelo relogio do PS2) em que ele disse que fez cada coisa.
+static long today_days(void) { return (long)(time(NULL) / 86400); }
+static long man_days(const char *f) {   // dias desde a ultima vez, -1 se nao sabe
+    char b[24]; long d; if (read_file(f, b, sizeof b) <= 0 || sscanf(b, "%ld", &d) != 1) return -1;
+    long n = today_days() - d; return n < 0 ? 0 : n;
+}
+static long man_p = -2, man_a = -2;   // lido uma vez (a tela de ajustes nao le o pendrive a cada quadro)
+static void man_set(const char *f) { man_p = man_a = -2; char b[24]; snprintf(b, sizeof b, "%ld\n", today_days()); write_file(f, b, 0); }
+static void man_label(char *o, int n, const char *what, long d) {
+    if (d < 0) snprintf(o, n, "%s: nao sei quando (aperte se fez hoje)", what);
+    else if (d < 31) snprintf(o, n, "%s: feita ha %ld dias", what, d);
+    else snprintf(o, n, "%s: feita ha %ld meses", what, d / 30);
+}
+static void maint_check(void) {   // um aviso so ao abrir, o mais importante primeiro (nada fica rodando)
+#ifndef DEMO
+    sceCdCLOCK c;
+    if (sceCdReadClock(&c) && bcd(c.year) < 20) { toast("A data do PS2 voltou: a bateria do relogio pode estar fraca"); return; }
+#endif
+    long p = man_days(APPDIR "manut_poeira.txt"), a = man_days(APPDIR "manut_almofada.txt");
+    if (p < 0) toast("Quando foi a ultima limpeza do PS2? Anote em Ajustes > Limpeza de poeira");
+    else if (p > 180) toast("Ja passou de 6 meses da ultima limpeza de poeira do PS2");
+    else if (a < 0 || a > 730) toast(a < 0 ? "Nao sei da almofada termica: troca a cada 2 anos (Ajustes)" : "Ja passou de 2 anos da troca da almofada termica");
+}
 
 
 // Fundo: o 1080i do PS2 so tem 16 bits de cor, entao degrades escuros viravam blocos.
@@ -1808,8 +1831,8 @@ static void draw_list(const char **labels, int n, int sel) {
     }
 }
 
-static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", "", "", "", "", "Teste de hardware", "", "", "Baixar as capas que faltam", "Novidades", "", "Recarregar capas e prints", "", "", "", "", "Enviar diagnostico"};
-#define NSET 26
+static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", "", "", "", "", "Teste de hardware", "", "", "Baixar as capas que faltam", "Novidades", "", "Recarregar capas e prints", "", "", "", "", "Enviar diagnostico", "Limpeza de poeira", "Almofada termica"};
+#define NSET 28
 static int pin_mode; static char pin_buf[8]; static int pin_n;
 // nome do perfil pelo controle: setas mudam a letra e a posicao
 static const char NCH[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-:.'&!";
@@ -1930,6 +1953,7 @@ static void frame(void) {
         const char *ck = clk12 ? "Relogio: 12 horas" : "Relogio: 24 horas";
         char hj[48]; snprintf(hj, sizeof hj, "Jogos escondidos: %s (%d)", show_hidden > 0 ? "aparecendo" : "escondidos", nhidden);
         const char *l[NSET]; for (int i = 0; i < NSET; i++) l[i] = SET[i]; l[0] = v; l[2] = nt; l[10] = mu; l[11] = pn; l[12] = pf; l[13] = ck; l[15] = hj;
+        static char lp[64], al[64]; if (man_p == -2) { man_p = man_days(APPDIR "manut_poeira.txt"); man_a = man_days(APPDIR "manut_almofada.txt"); man_label(lp, sizeof lp, "Limpeza de poeira", man_p); man_label(al, sizeof al, "Almofada termica", man_a); } l[26] = lp; l[27] = al;
         char od[48]; snprintf(od, sizeof od, "Ordem dos jogos: %s", ORD_NAME[sort_mode < 0 ? 0 : sort_mode]); l[16] = od;
         char cvl[64]; if (cv_state == 1) snprintf(cvl, sizeof cvl, "Baixar as capas que faltam (procurando...)"); else l[17] = SET[17];
         if (cv_state == 1) l[17] = cvl;
@@ -2390,6 +2414,8 @@ static void input(u32 p) {
             if (sel_s == 22) { clk_off = !clk_off; if (clk_off) write_file(APPDIR "som_nav_off.txt", "1\n", 0); else fileXioRemove(APPDIR "som_nav_off.txt"); }
             if (sel_s == 23) { rum_off = !rum_off; if (rum_off) write_file(APPDIR "vibrar_off.txt", "1\n", 0); else { fileXioRemove(APPDIR "vibrar_off.txt"); rumble(12); } }
             if (sel_s == 24) perf_on = !perf_on;
+            if (sel_s == 26) { man_set(APPDIR "manut_poeira.txt"); toast("Anotado: limpeza feita hoje. Aviso de novo em 6 meses"); }
+            if (sel_s == 27) { man_set(APPDIR "manut_almofada.txt"); toast("Anotado: almofada trocada hoje. Aviso de novo em 2 anos"); }
             if (sel_s == 25) {   // 3.1: manda um resumo do desempenho pela internet (so quando ele aperta)
                 if (net_state != 2) toast("Sem internet agora");
                 else if (diag_req) toast("Ainda enviando o diagnostico...");
@@ -2752,6 +2778,7 @@ int main(void) {
         }
 #ifndef DEMO
         if (t == 180) { mark_ok(); fix_fmcb(); }
+        if (t == 420) maint_check();
 #endif
     }
     return 0;
