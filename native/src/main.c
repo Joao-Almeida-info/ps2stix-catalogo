@@ -103,6 +103,7 @@ static volatile int art_auto;
 #define MUS_MARK APPDIR "musica_ver.txt"
 static volatile int mus_auto;
 static char diag_buf[1000]; static volatile int diag_req, diag_done;   // 3.1: "Enviar diagnostico" (Ajustes)
+static unsigned vram_free_kb;   // 3.1: memoria de video que sobra para as imagens
 #include "net.h"
 
 // ---------------------------------------------------------------- configuracao (video)
@@ -213,7 +214,7 @@ static void video_init(void) {
 static inline u32 ticks(void) { u32 c; __asm__ volatile("mfc0 %0, $9" : "=r"(c)); return c; }
 #define TPMS 294912u
 static int wk_go = -1; static volatile u32 wk_deadline; static u32 fr_start;
-static GSTEXTURE *pm_seen[64]; static int pm_seen_n; static unsigned vram_free_kb;
+static GSTEXTURE *pm_seen[64]; static int pm_seen_n;
 // o desenho do quadro ja foi entregue: o despachante pode usar o processador ate ~15 ms depois do inicio do quadro
 // (a tela so esperaria a TV nesse tempo). Se a tela ja passou disso, ele ganha 1 ms.
 static void wk_kick(void) {
