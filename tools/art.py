@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Capas maiores e prints dos jogos (acervo aberto libretro-thumbnails), no tamanho que o PS2 aguenta."""
-import io, json, os, re, subprocess, urllib.parse, urllib.request
-from PIL import Image
+import io, json, os, re, struct, subprocess, urllib.parse, urllib.request, zlib
+from PIL import Image, ImageOps
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 OUT = os.path.join(ROOT, "console", "art", "pkg")
@@ -50,23 +50,57 @@ def upscale(im):
 def fit(im, w, h):
     im.thumbnail((w, h), Image.LANCZOS); return im
 
-os.makedirs(os.path.join(OUT, "capas2"), exist_ok=True)
-os.makedirs(os.path.join(OUT, "snaps"), exist_ok=True)
-allp = subprocess.check_output(["gh", "api", f"repos/{REPO}/git/trees/master?recursive=1"]).decode()
-paths = [t["path"] for t in json.loads(allp)["tree"]]
-box = [p for p in paths if p.startswith("Named_Boxarts/")]
-snp = [p for p in paths if p.startswith("Named_Snaps/")]
-tit = [p for p in paths if p.startswith("Named_Titles/")]
-man = []
-for gid, words in GAMES.items():
-    b = best(box, words)
-    if b:
-        im = fit(get(b), 256, 256); f = f"capas2/{gid}.png"; im.save(os.path.join(OUT, f), optimize=True); print(gid, "capa", b, im.size)
-    for k, src in enumerate([best(snp, words), best(tit, words)]):
-        if not src: continue
-        im = upscale(get(src)); im.thumbnail((512, 384), Image.LANCZOS); f = f"snaps/{gid}_{k + 1}.jpg"
-        im.save(os.path.join(OUT, f), quality=94); print(gid, "print", src, im.size)
-for base, _, files in os.walk(OUT):
-    for f in files:
-        p = os.path.join(base, f); man.append(f"{os.path.getsize(p)} {os.path.relpath(p, OUT).replace(os.sep, '/')}")
-open(os.path.join(ROOT, "console", "art", "manifest.txt"), "w").write("\n".join(sorted(man)) + "\n")
+# 3.0: tudo sai pronto para a memoria de video do PS2, comprimido com zlib (o PS2 ja tem a zlib):
+# cabecalho de 16 bytes ("PSZ1", largura, altura, formato, tamanho comprimido) + dados.
+# formato 0 = 32 bits (R, G, B, 0x80); formato 1 = 8 bits com paleta de 256 cores (paleta na ordem CSM1 do GS).
+def psz(path, im, t8):
+    w, h = im.size
+    if t8:
+        pal = im.quantize(256, method=Image.Quantize.MEDIANCUT, kmeans=3)
+        q = im.quantize(palette=pal, dither=Image.Dither.NONE)
+        p = (q.getpalette() or [])[:768]; p += [0] * (768 - len(p))
+        clut = bytearray(1024)
+        for i in range(256):
+            j = (i & 0xE7) | ((i & 0x08) << 1) | ((i & 0x10) >> 1)   # ordem da paleta no GS (CSM1)
+            clut[j * 4:j * 4 + 4] = bytes((p[i * 3], p[i * 3 + 1], p[i * 3 + 2], 0x80))
+        raw = bytes(clut) + q.tobytes()
+    else:
+        a = Image.new("L", im.size, 0x80); raw = Image.merge("RGBA", (*im.convert("RGB").split(), a)).tobytes()
+    z = zlib.compress(raw, 9)
+    hdr = b"PSZ1" + struct.pack("<HHBBHI", w, h, 1 if t8 else 0, 0, 0, len(z))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    open(path, "wb").write(hdr + z)
+
+# miniatura: o mesmo quadrado que a tela mostra (sem a faixa PlayStation 2 do alto), 128x128
+def thumb(im):
+    w, h = im.size; side = min(w, h); v0 = min(h - side, int(h * 12 / 100)); x0 = (w - side) // 2
+    return im.crop((x0, v0, x0 + side, v0 + side)).resize((128, 128), Image.LANCZOS)
+
+def bake_cover(src, gid):
+    psz(os.path.join(OUT, "capas3", gid + ".psz"), fit(src.copy(), 256, 256), False)
+    psz(os.path.join(OUT, "thumbs3", gid + ".psz"), thumb(src), False)
+
+def bake_snap(src, gid, k):   # tela inteira do 480i (640x448), cortada como a tela mostrava
+    psz(os.path.join(OUT, "snaps3", "%s_%d.psz" % (gid, k)), ImageOps.fit(src, (640, 448), Image.LANCZOS), True)
+
+if __name__ == "__main__":
+    import shutil
+    for old in ("capas2", "snaps"):   # formato antigo sai do pacote (quem ja tem continua com ele no pendrive)
+        shutil.rmtree(os.path.join(OUT, old), ignore_errors=True)
+    allp = subprocess.check_output(["gh", "api", f"repos/{REPO}/git/trees/master?recursive=1"]).decode()
+    paths = [t["path"] for t in json.loads(allp)["tree"]]
+    box = [p for p in paths if p.startswith("Named_Boxarts/")]
+    snp = [p for p in paths if p.startswith("Named_Snaps/")]
+    tit = [p for p in paths if p.startswith("Named_Titles/")]
+    man = []
+    for gid, words in GAMES.items():
+        b = best(box, words)
+        if b:
+            im = get(b); bake_cover(im, gid); print(gid, "capa", b, im.size)
+        for k, src in enumerate([best(snp, words), best(tit, words)]):
+            if not src: continue
+            im = get(src); print(gid, "print", src, im.size); bake_snap(upscale(im), gid, k + 1)
+    for base, _, files in os.walk(OUT):
+        for f in files:
+            p = os.path.join(base, f); man.append(f"{os.path.getsize(p)} {os.path.relpath(p, OUT).replace(os.sep, '/')}")
+    open(os.path.join(ROOT, "console", "art", "manifest.txt"), "w").write("\n".join(sorted(man)) + "\n")
