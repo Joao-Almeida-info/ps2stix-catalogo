@@ -1537,7 +1537,7 @@ static void disc_start(void) {
 #ifndef DEMO
     ee_thread_t th; memset(&th, 0, sizeof th);
     th.func = (void *)disc_thread; th.stack = disc_stack; th.stack_size = sizeof disc_stack;
-    th.gp_reg = &_gp; th.initial_priority = 0x74;   // abaixo da tela: nunca atrasa um quadro
+    th.gp_reg = &_gp; th.initial_priority = 0x6F;   // 3.3: logo acima da tela (a tela nunca dorme, entao 0x74 nunca rodava); quase todo o tempo ela dorme esperando o leitor
     int tid = CreateThread(&th); if (tid >= 0) StartThread(tid, NULL);
 #endif
 }
