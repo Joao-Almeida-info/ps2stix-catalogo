@@ -27,7 +27,7 @@ jobs:
           make > /tmp/b1.log 2>&1; echo "normal: $?"; tail -30 /tmp/b1.log
           rm -f src/*.o demo_art.o; make DEMO=1 > /tmp/b2.log 2>&1; echo "demo: $?"; tail -10 /tmp/b2.log
           rm -f src/*.o; make DEMO=hd >> /tmp/b2.log 2>&1; echo "demohd: $?"
-          echo "fileXio usa semaforo:"; nm $PS2SDK/ee/lib/libfilexio.a 2>/dev/null | grep -iE "sema" | sort -u | head; mkdir -p /tmp/out && cp /tmp/b1.log /tmp/b2.log /tmp/out/ ; cp *.elf /tmp/out/ 2>/dev/null; ls -la /tmp/out
+          echo "fileXio usa semaforo:"; for L in $(ls $PS2SDK/ee/lib/ | grep -i filexio); do echo "== $L"; nm $PS2SDK/ee/lib/$L | grep -iE "sema|Sema" | sort -u | head -20; done; mkdir -p /tmp/out && cp /tmp/b1.log /tmp/b2.log /tmp/out/ ; cp *.elf /tmp/out/ 2>/dev/null; ls -la /tmp/out
       - uses: actions/upload-artifact@v4
         with:
           name: native
