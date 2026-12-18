@@ -489,6 +489,8 @@ static void net_thread(void *arg) {
         ctl_poll();
         if (news_req || round % 20 == 0) { news_req = 0; news_poll(); }
         if (cv_req) { cv_req = 0; covers_sync(); }
+        if (diag_req) { diag_done = post_log("diagnostico", diag_buf) == 200 ? 1 : 2; diag_req = 0; }   // 3.1
+        if (art_auto && upd_state == 0 && last_commit[0]) { art_auto = 0; install_pkg("art", APPDIR); }   // 3.1: "Recarregar capas e prints" (antes so valia ao ligar)
         if (upd_req) { upd_req = 0; if (upd_state == 0 || upd_state == 3) { upd_state = 0; check_update(); } }
         for (int k = 0; k < 20 && fs_req_seq && !fs_out_ready; k++) usleep(100 * 1000);   // da tempo da tela ler
         if (fs_out_ready) {
@@ -497,7 +499,7 @@ static void net_thread(void *arg) {
             fs_out_ready = 0;
         }
         net_busy = 0;
-        for (int k = 0; k < 30 && !upd_req && !net_stop_req && !cv_req && !news_req; k++) usleep(500 * 1000);   // ~15 s, ou na hora se pedirem atualizacao
+        for (int k = 0; k < 30 && !upd_req && !net_stop_req && !cv_req && !news_req && !diag_req && !art_auto; k++) usleep(500 * 1000);   // ~15 s, ou na hora se pedirem atualizacao
         net_busy = 1;
     }
 }

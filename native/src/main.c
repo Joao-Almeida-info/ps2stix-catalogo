@@ -37,7 +37,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "3.0"
+#define VERSION "3.1"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 
@@ -96,12 +96,13 @@ static void nlog(const char *m) {
 }
 
 // capas e prints melhorados pela IA (Real-ESRGAN, no GitHub): o console baixa sozinho uma vez
-#define ART_VER "ps3a"   // 3.0: capas, miniaturas e prints no formato do PS2 (.psz)
+#define ART_VER "ps3b"   // 3.0: capas, miniaturas e prints no formato do PS2 (.psz). 3.1: prints com pontilhado
 #define ART_MARK APPDIR "art_ver.txt"
 static volatile int art_auto;
 #define MUS_VER "m2"   // trocar quando o pacote de musicas mudar: o PS2 baixa de novo uma vez
 #define MUS_MARK APPDIR "musica_ver.txt"
 static volatile int mus_auto;
+static char diag_buf[1000]; static volatile int diag_req, diag_done;   // 3.1: "Enviar diagnostico" (Ajustes)
 #include "net.h"
 
 // ---------------------------------------------------------------- configuracao (video)
@@ -173,6 +174,7 @@ static void video_init(void) {
     if (hd) gsKit_hires_init_screen(gs, 3);
     else { gsKit_init_screen(gs); gsKit_mode_switch(gs, GS_ONESHOT); }
     gsKit_TexManager_init(gs);
+    vram_free_kb = (4u * 1024 * 1024 - gs->CurrentPointer) / 1024;   // 3.1: o que sobra para as imagens (painel)
     gsKit_set_clamp(gs, GS_CMODE_CLAMP);
     gsKit_set_primalpha(gs, GS_SETREG_ALPHA(0, 1, 0, 1, 0), 0);
     gsKit_set_test(gs, GS_ZTEST_OFF);
@@ -211,21 +213,34 @@ static void video_init(void) {
 static inline u32 ticks(void) { u32 c; __asm__ volatile("mfc0 %0, $9" : "=r"(c)); return c; }
 #define TPMS 294912u
 static int wk_go = -1; static volatile u32 wk_deadline; static u32 fr_start;
+static GSTEXTURE *pm_seen[64]; static int pm_seen_n; static unsigned vram_free_kb;
 // o desenho do quadro ja foi entregue: o despachante pode usar o processador ate ~15 ms depois do inicio do quadro
 // (a tela so esperaria a TV nesse tempo). Se a tela ja passou disso, ele ganha 1 ms.
 static void wk_kick(void) {
     if (wk_go < 0) return;
-    u32 now = ticks(), dl = fr_start + 15 * TPMS;
+    u32 now = ticks(), dl = fr_start + 12 * TPMS;   // 3.1: 12 ms (antes 15): sobra folga ate a TV trocar o quadro
     if ((int)(dl - now) < (int)TPMS) dl = now + TPMS;
     wk_deadline = dl; SignalSema(wk_go);
 }
 static volatile u32 vb_n;   // quantas vezes a TV trocou de quadro (para animar por tempo e contar quadros perdidos)
 static int vb_handler(int cause) { (void)cause; vb_n++; ExitHandler(); return 0; }
+// 3.1: medidor (painel de desempenho): quanto do tempo o processador gasta montando o quadro (cpu),
+// quanto a parte grafica leva para desenhar e receber as imagens (gs) e quanto o leitor do pendrive fica ocupado
+static u32 pm_cpu, pm_gs, pm_t0, pm_tex, pm_texmax; static volatile u32 pm_wk;
+static int pm_cpu_pct, pm_gs_pct = -1, pm_wk_pct; static unsigned pm_tex_kb;
 static void present(void) {
+    u32 a = ticks(); pm_cpu += a - fr_start;
     if (hd) { wk_kick(); gsKit_hires_sync(gs); gsKit_hires_flip(gs); }
-    else { gsKit_queue_exec(gs); wk_kick(); gsKit_sync_flip(gs); }
+    else { gsKit_queue_exec(gs); pm_gs += ticks() - a; wk_kick(); gsKit_sync_flip(gs); }
     gsKit_TexManager_nextFrame(gs);
     fr_start = ticks();
+    if (pm_tex > pm_texmax) pm_texmax = pm_tex;
+    pm_tex = 0; pm_seen_n = 0;
+    u32 el = fr_start - pm_t0;
+    if (el >= 500 * TPMS) {   // a cada meio segundo
+        if (pm_t0) { pm_cpu_pct = (int)((u64)pm_cpu * 100 / el); pm_gs_pct = hd ? -1 : (int)((u64)pm_gs * 100 / el); pm_wk_pct = (int)((u64)pm_wk * 100 / el); pm_tex_kb = pm_texmax / 1024; }
+        pm_cpu = pm_gs = 0; pm_wk = 0; pm_texmax = 0; pm_t0 = fr_start;
+    }
 }
 
 // desenho em coordenadas logicas (CW x CH)
@@ -236,9 +251,16 @@ static float ease(float k) { float r = 1 - k, p = r; for (u32 i = 1; i < fdt; i+
 static int lite_f = -1, perf_on, rum_off = -1, rum_n;
 static int lite_on(void) { if (lite_f < 0) lite_f = file_exists(APPDIR "modo_leve.txt"); return lite_f; }
 static float DX;   // deslocamento horizontal do conteudo (animacao de troca de aba)
+static void tbind(GSTEXTURE *t) {   // 3.1: conta quanta memoria de video as imagens deste quadro pedem
+    gsKit_TexManager_bind(gs, t);
+    if (!perf_on) return;
+    for (int i = 0; i < pm_seen_n; i++) if (pm_seen[i] == t) return;
+    if (pm_seen_n < 64) pm_seen[pm_seen_n++] = t;
+    pm_tex += gsKit_texture_size(t->Width, t->Height, t->PSM) + (t->Clut ? 1024 : 0);
+}
 static void tex_part(GSTEXTURE *t, float x, float y, float w, float h, float u, float v, float uw, float vh, u64 c) {
     x += DX;
-    gsKit_TexManager_bind(gs, t);
+    tbind(t);
     gsKit_prim_sprite_texture(gs, t, x * SX, y * SY, u, v, (x + w) * SX, (y + h) * SY, u + uw, v + vh, 2, c);
 }
 // imagem recortada com cantos arredondados de verdade: um leque de triangulos (sem pontas saindo)
@@ -250,7 +272,7 @@ static void tex_rrect(GSTEXTURE *t, float x, float y, float w, float h, float r,
         float a = (k * 90 + j * 15) * 0.0174533f;
         px[n] = cx[k] + cosf(a) * r; py[n] = cy[k] - sinf(a) * r; n++;
     }
-    gsKit_TexManager_bind(gs, t);
+    tbind(t);
     float mx = x + w / 2, my = y + h / 2, mu = u0 + uw / 2, mv = v0 + vh / 2;
     for (int i = 0; i < n; i++) {
         int j = (i + 1) % n;
@@ -315,7 +337,7 @@ static void text(float x, float y, const char *s, int big, u64 col) {
     col = theme_col(col);
     glyph_t *g = glyphs(big);
     GSTEXTURE *t = big ? &tex_l : &tex_s;
-    gsKit_TexManager_bind(gs, t);
+    tbind(t);
     float kx = SX * TS / FB(), ky = SY * TS / FB();
     float px = (int)((x + DX) * SX), py = (int)(y * SY);
     for (; *s; s++) {
@@ -986,10 +1008,11 @@ static u8 wk_stack[48 * 1024] __attribute__((aligned(16)));
 static unsigned pf_cov_ms, pf_snap_ms;   // painel de desempenho: tempo do ultimo pedido de capa e de print
 static void wk_lock(void) { if (wk_mtx >= 0) WaitSema(wk_mtx); }
 static void wk_unlock(void) { if (wk_mtx >= 0) SignalSema(wk_mtx); }
+static u32 wk_t0;
 static int wk_over(void) { return (int)(ticks() - wk_deadline) >= 0; }
 // passou do tempo deste quadro: espera o proximo. Devolve 1 se e para desistir do pedido.
 static int wk_yield(Slot *s) {
-    while (wk_tid >= 0 && wk_over() && !wk_quit) { WaitSema(wk_go); if (!wk_quit) mus_service(); }
+    while (wk_tid >= 0 && wk_over() && !wk_quit) { pm_wk += ticks() - wk_t0; WaitSema(wk_go); wk_t0 = ticks(); if (!wk_quit) mus_service(); }
     return wk_quit || (s && s->cancel);
 }
 static void wk_drop(GSTEXTURE *t) { if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); }   // nunca foi para a memoria de video
@@ -1027,7 +1050,7 @@ static int psz_load(const char *path, GSTEXTURE *t, Slot *s) {
     z = malloc(zl); px = memalign(128, np); if (fmt) cl = memalign(128, 1024);
     if (!z || !px || (fmt && !cl)) goto out;
     for (u32 got = 0; got < zl; ) {   // le em pedacos de 32 KB (dormindo); entre um e outro ve se ainda e para continuar
-        int n = zl - got > 32768 ? 32768 : (int)(zl - got), r = rf_read(&f, z + got, n);
+        int n = zl - got > 16384 ? 16384 : (int)(zl - got), r = rf_read(&f, z + got, n);   // 3.1: 16 KB (antes 32)
         if (r <= 0) goto out;
         got += r;
         if (wk_yield(s)) goto out;
@@ -1040,7 +1063,7 @@ static int psz_load(const char *path, GSTEXTURE *t, Slot *s) {
         u8 *d = part == 0 ? (u8 *)cl : px; u32 len = part == 0 ? 1024 : np;
         zs.next_out = d;
         while ((u32)(zs.next_out - d) < len) {   // 16 KB por fatia
-            u32 left = len - (u32)(zs.next_out - d); zs.avail_out = left > 16384 ? 16384 : left;
+            u32 left = len - (u32)(zs.next_out - d); zs.avail_out = left > 4096 ? 4096 : left;   // 3.1: 4 KB por fatia (antes 16): nunca passa da hora da tela
             zr = inflate(&zs, Z_NO_FLUSH);
             if (zr != Z_OK) break;
             if (wk_yield(s)) { zr = Z_DATA_ERROR; break; }
@@ -1095,7 +1118,7 @@ static int wk_next(void) {   // pega o pedido de maior prioridade
 static void wk_thread(void *a) {
     (void)a;
     for (;;) {
-        WaitSema(wk_go);
+        pm_wk += ticks() - wk_t0; WaitSema(wk_go); wk_t0 = ticks();
         if (wk_quit) {
 #ifndef DEMO
             if (mus_wfd >= 0) { fileXioClose(mus_wfd); mus_wfd = -1; }
@@ -1225,7 +1248,7 @@ static void wk_plan(int hold, unsigned long t) {   // diz ao despachante o que a
     if (tab == 0 && ngames) {
         if (cover_for != sel_g && hold == 0 && sel_rest >= 3) cover_load(sel_g);
         if (cover_need_post && cover_for == sel_g && wk_post(S_COVER, cover_for, 0)) cover_need_post = 0;
-        if (!snaps_posted && cover_for == sel_g && !cover_wait) {   // prints: logo depois da capa
+        if (!snaps_posted && cover_for == sel_g && !cover_wait && sel_rest >= 20) {   // prints: 3.1 so quando ele para no jogo (~1/3 s)
             if (cover_ok && games[sel_g].id[0]) { if (wk[S_SNAP0].st == 0 && wk[S_SNAP1].st == 0) { wk_post(S_SNAP0, sel_g, 1); wk_post(S_SNAP1, sel_g, 2); snaps_posted = 1; } }
             else { snaps_k = 2; snaps_posted = 1; }
         }
@@ -1424,6 +1447,9 @@ static void scan_photos(void) {
         while (fileXioDread(fd, &e) > 0 && nphotos < MAXP) {
             if (!(e.stat.mode & FIO_S_IFREG)) continue;
             if (!has_suffix(e.name, ".jpg") && !has_suffix(e.name, ".jpeg") && !has_suffix(e.name, ".png")) continue;
+            int dup = 0;   // 3.1: FOTOS e Fotos sao a mesma pasta no pendrive: a mesma foto nao entra duas vezes
+            for (int i = 0; i < nphotos && !dup; i++) if (!strcasecmp(base_name(photos[i]), e.name)) dup = 1;
+            if (dup) continue;
             snprintf(photos[nphotos++], 160, "%s%s", dirs[d], e.name);
         }
         fileXioDclose(fd);
@@ -1441,15 +1467,16 @@ static void toast(const char *s) { strncpy(msg, s, 95); msg[95] = 0; msg_t = 150
 // "bolhas" de luz grandes e translucidas andando devagar, como a tela inicial do PS5.
 static void background(void) {
     static unsigned bt; bt += fdt;
+    u32 fdc = fdt > 2 ? 2 : fdt;   // 3.1: se a tela travou, a transicao nao pula de uma vez (era a piscada)
     rect(0, 0, CW, CH, RGBA(8, 12, 30, 0x80));
     // troca de jogo: a capa anterior continua ate a nova carregar e aparecer por cima (sem piscar o azul)
     if (tab == 0 && (cover_ok || prev_ok)) {
-        if (cover_fade < 1 && cover_ok) { cover_fade += fdt / 20.0f; if (cover_fade > 1) cover_fade = 1; }
+        if (cover_fade < 1 && cover_ok) { cover_fade += fdc / 20.0f; if (cover_fade > 1) cover_fade = 1; }
         float fa = 1 - (1 - cover_fade) * (1 - cover_fade);
         int carousel = nsnaps > 0 && cover_ok;
         // 2.5: jogo com prints fica com o fundo anterior ate o 1o print abrir (antes a capa grande aparecia antes do carrossel)
         int waiting = cover_ok && cover_for >= 0 && games[cover_for].id[0] && nsnaps == 0 && snaps_k < 2;
-        if (!waiting && cover_ok && snap_fade < 1) { snap_fade += fdt / 30.0f; if (snap_fade > 1) snap_fade = 1; }   // fundo novo entra por cima do anterior
+        if (!waiting && cover_ok && snap_fade < 1) { snap_fade += fdc / 30.0f; if (snap_fade > 1) snap_fade = 1; }   // fundo novo entra por cima do anterior
         float nf = prev_ok ? snap_fade : fa;
         if (prev_ok && (!cover_ok || nf < 1)) {
             float vh = prevc.Width * CH / CW; if (vh > prevc.Height) vh = prevc.Height;
@@ -1462,7 +1489,7 @@ static void background(void) {
         }
         if (cover_ok && prev_ok && !waiting && nf >= 1) { img_free(&prevc); prev_ok = 0; }
         if (carousel) {   // carrossel: uma imagem por vez (duas grandes juntas faltavam memoria de video e piscava)
-            snap_t += fdt;
+            snap_t += fdc;
             unsigned per = 420; int a = (snap_t / per) % nsnaps; float ph = (snap_t % per) / (float)per;
             float al = fa * snap_fade;
             if (nsnaps > 1) { if (ph < 0.06f && snap_t >= per) al *= ph / 0.06f; else if (ph > 0.94f) al *= (1 - ph) / 0.06f; }   // apaga e acende suave
@@ -1593,7 +1620,7 @@ static void control_center(void);
 static void draw_media(void);
 // disco de vinil girando com a capa do jogo no meio (selo), como um "tocando agora"
 static void tex_disc(GSTEXTURE *t, float cx, float cy, float r, float ang, float u0, float v0, float sd, u64 c) {
-    gsKit_TexManager_bind(gs, t); cx += DX;
+    tbind(t); cx += DX;
     float mu = u0 + sd / 2, mv = v0 + sd / 2;
     for (int i = 0; i < 24; i++) {
         float a0 = i * 0.261799f, a1 = (i + 1) * 0.261799f;
@@ -1780,8 +1807,8 @@ static void draw_list(const char **labels, int n, int sel) {
     }
 }
 
-static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", "", "", "", "", "Teste de hardware", "", "", "Baixar as capas que faltam", "Novidades", "", "Recarregar capas e prints", "", "", "", ""};
-#define NSET 25
+static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", "", "", "", "", "Teste de hardware", "", "", "Baixar as capas que faltam", "Novidades", "", "Recarregar capas e prints", "", "", "", "", "Enviar diagnostico"};
+#define NSET 26
 static int pin_mode; static char pin_buf[8]; static int pin_n;
 // nome do perfil pelo controle: setas mudam a letra e a posicao
 static const char NCH[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-:.'&!";
@@ -2092,7 +2119,7 @@ static void draw_media(void) {
 
 // 2.8: icones desenhados (no lugar da letra): triangulo, traco grosso com pontas redondas e arco
 static void tri(float x0, float y0, float x1, float y1, float x2, float y2, u64 c) {
-    gsKit_TexManager_bind(gs, &tex_ico);
+    tbind(&tex_ico);
     gsKit_prim_triangle_texture(gs, &tex_ico, (x0 + DX) * SX, y0 * SY, 62, 62, (x1 + DX) * SX, y1 * SY, 66, 62, (x2 + DX) * SX, y2 * SY, 64, 66, 2, c);
 }
 static void seg(float x0, float y0, float x1, float y1, float w, u64 c) {
@@ -2362,6 +2389,21 @@ static void input(u32 p) {
             if (sel_s == 22) { clk_off = !clk_off; if (clk_off) write_file(APPDIR "som_nav_off.txt", "1\n", 0); else fileXioRemove(APPDIR "som_nav_off.txt"); }
             if (sel_s == 23) { rum_off = !rum_off; if (rum_off) write_file(APPDIR "vibrar_off.txt", "1\n", 0); else { fileXioRemove(APPDIR "vibrar_off.txt"); rumble(12); } }
             if (sel_s == 24) perf_on = !perf_on;
+            if (sel_s == 25) {   // 3.1: manda um resumo do desempenho pela internet (so quando ele aperta)
+                if (net_state != 2) toast("Sem internet agora");
+                else if (diag_req) toast("Ainda enviando o diagnostico...");
+                else {
+                    int q = 0; for (int k = 0; k < NSLOT; k++) if (wk[k].st == 1 || wk[k].st == 2) q++;
+                    snprintf(diag_buf, sizeof diag_buf,
+                        "{\"versao\":\"" VERSION "\",\"imagem\":\"%s\",\"qps\":%d,\"perdidos\":%u,\"capa_ms\":%u,\"print_ms\":%u,\"fila\":%d,"
+                        "\"cpu\":%d,\"gs\":%d,\"leitor\":%d,\"texturas_kb\":%u,\"vram_livre_kb\":%u,"
+                        "\"trocas\":%u,\"da_memoria\":%u,\"capa_max_ms\":%u,\"print_max_ms\":%u,\"jogos\":%d,\"fotos\":%d,\"modo_leve\":%d,\"painel\":%d}",
+                        hd ? "1080i" : "480i", (int)(fps_now + 0.5f), (unsigned)fr_lost, pf_cov_ms, pf_snap_ms, q,
+                        pm_cpu_pct, pm_gs_pct, pm_wk_pct, pm_tex_kb, vram_free_kb,
+                        tr_n, tr_cache, tr_cov_max, tr_snap_max, ngames, nphotos, lite_on(), perf_on);
+                    diag_done = 0; diag_req = 1; toast("Enviando o diagnostico...");
+                }
+            }
             if (sel_s == 10) { if (mus_off > 0) { fileXioRemove(APPDIR "musica_off.txt"); mus_off = 0; } else { write_file(APPDIR "musica_off.txt", "1\n", 0); mus_off = 1; } }
         }
     }
@@ -2511,9 +2553,16 @@ static void perf_draw(void) {   // 3.0: painel de desempenho (Ajustes)
     char a[64], b[64];
     snprintf(a, sizeof a, "%d qps  perdidos %u", (int)(fps_now + 0.5f), (unsigned)fr_lost);
     snprintf(b, sizeof b, "capa %u ms  print %u ms  fila %d", pf_cov_ms, pf_snap_ms, q);
+    char c[64], d[64];   // 3.1: medidor de cpu, parte grafica, leitor e memoria de video
+    if (pm_gs_pct >= 0) snprintf(c, sizeof c, "cpu %d%%  gs %d%%  leitor %d%%", pm_cpu_pct, pm_gs_pct, pm_wk_pct);
+    else snprintf(c, sizeof c, "cpu %d%%  leitor %d%%", pm_cpu_pct, pm_wk_pct);   // 1080i: a parte grafica nao da para medir separada
+    snprintf(d, sizeof d, "imagens %u KB  livre %u KB", pm_tex_kb, vram_free_kb);
     float w = 250, x = CW - w - 16, y = 52;
-    rrect(x, y, w, 46, 10, RGBA(0, 0, 0, 0x60));
-    TS = 0.7f; text(x + 10, y + 5, a, 0, RGBA(150, 255, 170, 0x80)); text(x + 10, y + 5 + line_h(0), b, 0, RGBA(255, 255, 255, 0x80)); TS = 1;
+    TS = 0.7f; float lh = line_h(0);
+    rrect(x, y, w, 10 + lh * 4, 10, RGBA(0, 0, 0, 0x60));
+    text(x + 10, y + 5, a, 0, RGBA(150, 255, 170, 0x80)); text(x + 10, y + 5 + lh, b, 0, RGBA(255, 255, 255, 0x80));
+    text(x + 10, y + 5 + lh * 2, c, 0, RGBA(255, 255, 255, 0x80));
+    text(x + 10, y + 5 + lh * 3, d, 0, pm_tex_kb > vram_free_kb ? RGBA(255, 150, 140, 0x80) : RGBA(255, 255, 255, 0x80)); TS = 1;
 }
 static void splash(const char *sub) {
     anim_t++; splash_f++;
@@ -2663,6 +2712,7 @@ int main(void) {
         if (off_req && upd_state != 1) { busy("Desligando..."); net_quiet(); poweroffShutdown(); }
         if (pk_state == 1) pk_write();
         if (!cv_auto_done && net_state == 2 && ngames && clock_frame % 60 == 0 && covers_missing(0) >= 0) cv_auto_done = 1;   // uma vez por vez que liga
+        if (diag_done) { toast(diag_done == 1 ? "Diagnostico enviado" : "Nao consegui enviar o diagnostico"); diag_done = 0; }   // 3.1
         { static int was; if (cv_state == 2 && was != 2) {
             if (cv_got > 0) { art_reset();
                 char t[64]; snprintf(t, sizeof t, cv_got == 1 ? "1 capa nova baixada" : "%d capas novas baixadas", cv_got); toast(t); }
