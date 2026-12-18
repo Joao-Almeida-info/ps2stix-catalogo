@@ -1316,6 +1316,12 @@ static u32 pad_read(void) {
     }
     struct padButtonStatus b;
     if (padRead(0, 0, &b) == 0) return 0;
+    {   // 3.2: analogico mexendo sozinho (o app nao usa o analogico, entao inclinado por 5 s sem botao = drift)
+        static int still; extern volatile int ana_drift;
+        int dx = b.ljoy_h - 128, dy = b.ljoy_v - 128, rx = b.rjoy_h - 128, ry = b.rjoy_v - 128;
+        if ((b.mode >> 4) == 7 && b.btns == 0xffff && (dx * dx + dy * dy > 45 * 45 || rx * rx + ry * ry > 45 * 45)) { if (++still == 300 && !ana_drift) ana_drift = 1; }
+        else still = 0;
+    }
     return 0xffff ^ b.btns;
 }
 
@@ -1332,7 +1338,9 @@ static void rumble(int frames) {   // vibracao curta (desliga em Ajustes)
 }
 static void rumble_tick(void) { if (rum_n > 0 && --rum_n == 0) rumble_set(0); }
 // ---------------------------------------------------------------- abrir programas
+static int open_mark;   // 3.2: "desligou sozinho": marca no pendrive enquanto o PS2 Console esta aberto
 static void busy(const char *s) {
+    if (open_mark && s[0] != 'T') { fileXioRemove(APPDIR "aberto.txt"); open_mark = 0; }   // saida normal (abrir, reiniciar, desligar)
     rect(0, 0, CW, CH, RGBA(8, 12, 28, 0x80));
     text(60, CH / 2 - 20, s, 1, RGBA(255, 255, 255, 0x80));
     present();
@@ -1460,6 +1468,7 @@ static int tab, sel_g, sel_a, sel_s;
 static float cam, grow;
 static int focus, fbtn, opt_open, opt_sel, tab_fade, tab_dir;   // foco: 0 = fileira de jogos, 1 = botoes (Jogar / ...); menu de opcoes
 static char msg[96]; static int msg_t;
+volatile int ana_drift;
 static void toast(const char *s) { strncpy(msg, s, 95); msg[95] = 0; msg_t = 150; }
 // 3.2: manutencao. Guarda o dia (contado pelo relogio do PS2) em que ele disse que fez cada coisa.
 static long today_days(void) { return (long)(time(NULL) / 86400); }
@@ -1475,6 +1484,9 @@ static void man_label(char *o, int n, const char *what, long d) {
     else snprintf(o, n, "%s: feita ha %ld meses", what, d / 30);
 }
 static void maint_check(void) {   // um aviso so ao abrir, o mais importante primeiro (nada fica rodando)
+    int fell = file_exists(APPDIR "aberto.txt");
+    write_file(APPDIR "aberto.txt", "1\n", 0); open_mark = 1;
+    if (fell) { nlog("desligou sozinho da ultima vez"); toast("Da ultima vez o PS2 desligou sozinho: pode ser calor, veja a ventoinha e a poeira"); return; }
 #ifndef DEMO
     sceCdCLOCK c;
     if (sceCdReadClock(&c) && bcd(c.year) < 20) { toast("A data do PS2 voltou: a bateria do relogio pode estar fraca"); return; }
@@ -2742,6 +2754,7 @@ int main(void) {
         if (off_req && upd_state != 1) { busy("Desligando..."); net_quiet(); poweroffShutdown(); }
         if (pk_state == 1) pk_write();
         if (!cv_auto_done && net_state == 2 && ngames && clock_frame % 60 == 0 && covers_missing(0) >= 0) cv_auto_done = 1;   // uma vez por vez que liga
+        if (ana_drift == 1) { ana_drift = 2; nlog("analogico mexendo sozinho"); toast("O analogico parece mexer sozinho: pode ser desgaste do controle"); }
         if (diag_done) { toast(diag_done == 1 ? "Diagnostico enviado" : "Nao consegui enviar o diagnostico"); diag_done = 0; }   // 3.1
         { static int was; if (cv_state == 2 && was != 2) {
             if (cv_got > 0) { art_reset();
