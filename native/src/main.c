@@ -1532,7 +1532,7 @@ static void temp_read(void) {
 static int disc_kbps, disc_err;
 static u8 disc_stack[16 * 1024] __attribute__((aligned(16)));
 static void disc_wait(void) { while (sceCdSync(1)) usleep(2000); }
-static volatile int disc_fail;
+static volatile int disc_fail, disc_kind;   // 3.4: disc_kind = tipo novo para avisar na tela (a thread principal avisa)
 static char disc_dbg[80] = "nenhum disco visto";   // 3.3.1: vai no diagnostico (o que o leitor respondeu)
 static int disc_probe(void) {   // 0 = leu; negativo = em que passo parou (tenta de novo)
     static u8 buf[2048 * 16] __attribute__((aligned(64)));
@@ -1561,7 +1561,7 @@ static void disc_thread(void *arg) {
     (void)arg; sceCdInit(SCECdINoD); int last = -1, tries = 0;
     for (;;) {
         int t = sceCdGetDiskType();
-        if (t != last) { last = t; tries = 0; disc_fail = 0; snprintf(disc_dbg, sizeof disc_dbg, "tipo %02x", t); }
+        if (t != last) { last = t; tries = 0; disc_fail = 0; snprintf(disc_dbg, sizeof disc_dbg, "tipo %02x", t); if (t > SCECdDETCTDVDD) disc_kind = t; }
         if (t == SCECdPS2CD || t == SCECdPS2CDDA || t == SCECdPS2DVD) {
             if (!disc_boot[0] && tries < 6) {   // 3.3.1: se falhar, tenta de novo (antes tentava uma vez so e desistia calado)
                 int r = disc_probe(); tries++;
@@ -1677,24 +1677,27 @@ static void info_box(const char *title, const char **ln, int n) {
         if (p & (PAD_CROSS | PAD_CIRCLE)) { for (int k = 0; k < 90 && pad_read(); k++) { background(); topbar(); present(); } mbox_eat = 1; return; }
         background(); topbar();
         rect(0, 0, CW, CH, RGBA(0, 0, 0, 0x40));
-        float lh = line_h(0) + 4, w = 560, h = 92 + line_h(1) + n * lh, x = CW / 2 - w / 2, y = CH / 2 - h / 2;
+        TS = 0.86f; float lh = line_h(0) + 3; TS = 1;
+        float w = 580, h = 84 + line_h(1) + n * lh, x = CW / 2 - w / 2, y = CH / 2 - h / 2 + 16;
         rrect(x, y, w, h, 22, RGBA(0, 0, 0, 0x78));
-        text(x + 32, y + 20, title, 1, RGBA(255, 255, 255, 0x80));
-        for (int i = 0; i < n; i++) text(x + 32, y + 34 + line_h(1) + i * lh, ln[i], 0, ln[i][0] == '-' ? RGBA(235, 240, 255, 0x80) : RGBA(154, 166, 200, 0x80));
-        btn(x + w - 130, y + h - 26, B_CROSS, "Fechar");
+        text(x + 30, y + 16, title, 1, RGBA(255, 255, 255, 0x80));
+        TS = 0.86f;
+        for (int i = 0; i < n; i++) { char t[132]; fit(t, ln[i], w - 60, 0); text(x + 30, y + 28 + line_h(1) / 0.86f + i * lh, t, 0, ln[i][0] == '-' ? RGBA(235, 240, 255, 0x80) : RGBA(154, 166, 200, 0x80)); }
+        TS = 1;
+        btn(x + w - 130, y + h - 24, B_CROSS, "Fechar");
         present();
     }
 }
 static const char *NEWS34[] = {
-    "- Ponto seguro: se uma versao nova travar, volta sozinho",
-    "- Disco: leitura mais paciente, com aviso se nao ler",
-    "- Aviso de manutencao nao abre mais o jogo",
-    "- Letras e contorno da capa mais finos",
-    "- Nome da musica rola quando e longo",
     "- Capa grande na tela ao abrir um jogo",
     "- Aviso quando o controle desconecta",
-    "- Ajustes: desligar sozinho parado e fundo preto",
-    "3.3: Ponto seguro, limpeza de residuos, disco na lista"};
+    "- Ajustes: desligar sozinho parado",
+    "- Ajustes: fundo preto, mais leve",
+    "- Disco: o aviso diz que tipo de disco entrou",
+    "- Letras e contorno da capa mais finos",
+    "- Nome da musica rola quando e longo",
+    "- Aviso de manutencao nao abre mais o jogo",
+    "3.3: Ponto seguro, limpeza e disco na lista"};
 #define NNEWS34 9
 static void news_box(void) { info_box("Novidades da versao " VERSION, NEWS34, NNEWS34); }
 static int mbox(const char *title, const char *sub, const char **opt, int n) {
@@ -3104,6 +3107,15 @@ int main(void) {
 #ifndef DEMO
         if (auto_off > 0 && idle_f > (unsigned)auto_off * 3600u && upd_state != 1 && inst_state != 1) { nlog("desligou sozinho: parado no menu"); busy("Desligando..."); net_quiet(); poweroffShutdown(); }   // 3.4
 #endif
+        if (disc_kind) {   // 3.4: diz na hora que tipo de disco o leitor viu
+            int k = disc_kind; disc_kind = 0; const char *m = NULL;
+            if (k == SCECdPS2CD || k == SCECdPS2CDDA || k == SCECdPS2DVD) m = "Disco de PS2: lendo...";
+            else if (k == SCECdPSCD || k == SCECdPSCDDA) m = "Disco de PS1: o PS2 Console so abre jogos de PS2 por enquanto";
+            else if (k == SCECdCDDA) m = "CD de musica na bandeja";
+            else if (k == SCECdDVDV) m = "DVD de video na bandeja";
+            else m = "O leitor nao reconheceu o disco (copia, riscado ou sujo?)";
+            char lm[80]; snprintf(lm, sizeof lm, "disco: tipo %02x", k); nlog(lm); toast(m);
+        }
         if (disc_fail == 1) { disc_fail = 2; char lm[110]; snprintf(lm, sizeof lm, "disco nao leu: %s", disc_dbg); nlog(lm); toast("O disco nao foi lido. Tire e coloque de novo, ou mande o diagnostico"); }
         if (disc_state == 1) { disc_state = 2; { char lm[120]; snprintf(lm, sizeof lm, "disco %s: %d KB/s, %d erros", disc_id, disc_kbps, disc_err); nlog(lm); } char m[96]; snprintf(m, sizeof m, "Disco inserido: %.50s (%s)", disc_title(), disc_test); toast(m); }
         if (ana_drift == 1) { ana_drift = 2; nlog("analogico mexendo sozinho"); toast("O analogico parece mexer sozinho: pode ser desgaste do controle"); }
