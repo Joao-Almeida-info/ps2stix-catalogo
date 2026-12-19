@@ -1,0 +1,59 @@
+name: Video do PS2 Console (so o branch video-tiktok)
+
+on:
+  push:
+    branches: [video-tiktok]
+    paths: [.github/workflows/video.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: ghcr.io/ps2dev/ps2dev:latest
+    steps:
+      - run: apk add --no-cache build-base git bash > /dev/null 2>&1 || true
+      - uses: actions/checkout@v4
+      - name: Compilar DEMO sem o painel de desempenho (so neste runner)
+        run: |
+          cd native
+          sed -i 's/^    perf_on = 1;.*$/    perf_on = 0;/' src/main.c
+          grep -n "perf_on = 0;" src/main.c
+          make irx.c > /tmp/irx.log 2>&1
+          make DEMO=1 > /tmp/b.log 2>&1; echo "demo: $?"; tail -5 /tmp/b.log
+          mkdir -p /tmp/out && cp ps2console_demo.elf /tmp/out/
+      - uses: actions/upload-artifact@v4
+        with: { name: demo, path: /tmp/out }
+  record:
+    needs: build
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: demo, path: build }
+      - name: Gravar no emulador (Play! no RetroArch)
+        run: |
+          set +e
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libfuse2 mesa-utils libgl1-mesa-dri imagemagick p7zip-full unzip libjack-jackd2-0 libpulse0 libsdl2-2.0-0 libxkbcommon0 ffmpeg > /dev/null
+          curl -sL -o ra.7z https://buildbot.libretro.com/stable/1.19.1/linux/x86_64/RetroArch.7z
+          7z x -y -bd ra.7z > /dev/null
+          RA=$(find . -maxdepth 3 -iname "RetroArch*.AppImage" | head -1); chmod +x "$RA"
+          curl -sL -o play.zip https://buildbot.libretro.com/nightly/linux/x86_64/latest/play_libretro.so.zip && unzip -o -q play.zip
+          printf 'audio_driver = "null"\nvideo_driver = "gl"\nmenu_driver = "rgui"\nvideo_fullscreen = "true"\nvideo_windowed_fullscreen = "true"\nvideo_fullscreen_x = "1280"\nvideo_fullscreen_y = "960"\nnotification_show_autoconfig = "false"\nvideo_font_enable = "false"\n' > ra.cfg
+          Xvfb :99 -screen 0 1280x960x24 & sleep 2
+          export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1
+          mkdir -p video
+          ("$RA" --appimage-extract-and-run --config "$PWD/ra.cfg" -L "$PWD/play_libretro.so" "$PWD/build/ps2console_demo.elf" > video/emu_log.txt 2>&1 &)
+          sleep 3
+          ffmpeg -v error -f x11grab -framerate 30 -video_size 1280x960 -i :99 -t 150 -c:v libx264 -preset veryfast -crf 16 -pix_fmt yuv420p video/emu.mp4
+          import -window root video/check.png
+          pkill -f RetroArch
+          ls -la video
+      - name: Salvar o video no branch
+        run: |
+          git config user.name "ps2stix-bot"; git config user.email "ps2stix-bot@users.noreply.github.com"
+          git add video
+          git commit -m "Video do emulador para o TikTok" || exit 0
+          git push
