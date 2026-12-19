@@ -1918,7 +1918,7 @@ static void draw_vinyl(float x, float cy, GSTEXTURE *ct) {
     }
     TS = 0.66f; text(tx + 19, cy - line_h(0) - 1, "Tocando agora", 0, RGBA(154, 166, 200, ta));
     {   // nome da musica: diminui ate caber inteiro antes da borda (a TV corta as pontas da imagem)
-        const char *mn = mus_name[0] ? mus_name : "Musica do jogo"; float maxw = CW - tx - 64;
+        const char *mn = mus_name[0] ? mus_name : "Musica do jogo"; float maxw = CW - tx - 96;   // 3.3.1: folga maior (a TV corta a borda)
         TS = 0.62f; while (TS > 0.50f && text_w(mn, 1) > maxw) TS -= 0.04f;
         char nm[132]; snprintf(nm, sizeof nm, "%s", mn);
         if (text_w(nm, 1) > maxw) {   // 3.3.1: nome longo rola devagar (para no comeco e no fim) em vez de cortar com "..."
