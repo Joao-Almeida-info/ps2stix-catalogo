@@ -396,9 +396,10 @@ static volatile int disc_state;   // 3.2: disco na bandeja. 0 nenhum, 1 novo (a 
 static char disc_boot[64], disc_id[16], disc_test[24];
 static void colorize(Game *g);
 static int is_disc(const Game *g) { return !strcmp(g->folder, "DISCO"); }
+static volatile int disc_nav;   // 3.4: disco que so o navegador do PS2 abre (copia, PS1): 1 = PS2/desconhecido, 2 = PS1
 static void disc_add(void) {   // 3.3: o jogo do disco entra como 1o da lista (capa pelo ID, selinho de disco)
-    if (!disc_boot[0] || ngames >= MAXG) return;
-    char t[96]; snprintf(t, sizeof t, "%s", disc_id);
+    if ((!disc_boot[0] && !disc_nav) || ngames >= MAXG) return;
+    char t[96]; snprintf(t, sizeof t, "%s", disc_nav ? (disc_nav == 2 ? "Disco de PS1" : "Disco na bandeja") : disc_id);
     for (int i = 0; i < ngames; i++) if (!strcasecmp(games[i].id, disc_id)) { snprintf(t, sizeof t, "%s", games[i].title); break; }
     memmove(&games[1], &games[0], ngames * sizeof(Game)); ngames++;
     Game *g = &games[0]; memset(g, 0, sizeof *g);
@@ -1573,7 +1574,11 @@ static void disc_thread(void *arg) {
                 snprintf(disc_dbg, sizeof disc_dbg, "tipo %02x, passo %d, erro %d, tentativa %d", t, r, sceCdGetError(), tries);
                 if (r < 0 && tries == 6) disc_fail = 1;   // o registro e gravado pela thread principal (fileXio so aguenta uma)
             }
-        } else if (t == SCECdNODISC && disc_boot[0]) { disc_boot[0] = 0; disc_id[0] = 0; disc_state = 0; }
+        } else if (t == SCECdNODISC && (disc_boot[0] || disc_nav)) { disc_boot[0] = 0; disc_id[0] = 0; disc_nav = 0; disc_state = 0; }
+        else if (!disc_nav && !disc_boot[0] && (t == SCECdUNKNOWN || t == SCECdDVDV || t == SCECdIllegalMedia || t == SCECdPSCD || t == SCECdPSCDDA)) {
+            // 3.4: copia que o leitor nao reconhece aqui, mas o navegador do PS2 abre: entra na lista e abre pelo navegador
+            disc_nav = (t == SCECdPSCD || t == SCECdPSCDDA) ? 2 : 1; snprintf(disc_test, sizeof disc_test, "abre pelo navegador"); disc_state = 1;
+        }
         usleep((t >= SCECdDETCT && t <= SCECdDETCTDVDD ? 500 : 2000) * 1000);   // reconhecendo: olha mais vezes
     }
 }
@@ -1621,6 +1626,7 @@ static int skip_disc_set(int on) {
 }
 static void disc_launch(void) {
 #ifndef DEMO
+    if (disc_nav && !disc_boot[0]) { rumble_stop(); music_stop(); busy("Abrindo pelo navegador do PS2..."); net_quiet(); SifExitRpc(); LoadExecPS2("rom0:OSDSYS", 0, NULL); return; }   // 3.4
     if (!disc_boot[0]) { toast("Coloque um disco de PS2 na bandeja"); return; }
     static char *av[1]; av[0] = disc_boot; rumble_stop(); music_stop(); busy("Abrindo o disco..."); net_quiet(); SifExitRpc(); LoadExecPS2("rom0:PS2LOGO", 1, av);
 #endif
@@ -1683,7 +1689,7 @@ static void info_box(const char *title, const char **ln, int n) {
         background(); topbar();
         rect(0, 0, CW, CH, RGBA(0, 0, 0, 0x40));
         TS = 0.86f; float lh = line_h(0) + 3; TS = 1;
-        float w = 580, h = 84 + line_h(1) + n * lh, x = CW / 2 - w / 2, y = CH / 2 - h / 2 + 16;
+        float w = 520, h = 84 + line_h(1) + n * lh, x = CW / 2 - w / 2, y = CH / 2 - h / 2 + 16;   // a TV (e o emulador) cortam as bordas
         rrect(x, y, w, h, 22, RGBA(0, 0, 0, 0x78));
         text(x + 30, y + 16, title, 1, RGBA(255, 255, 255, 0x80));
         TS = 0.86f;
@@ -1699,7 +1705,7 @@ static const char *NEWS34[] = {
     "- Ajustes: desligar sozinho parado",
     "- Ajustes: fundo preto, mais leve",
     "- Temperatura do PS2 no Teste de hardware",
-    "- Disco: o aviso diz que tipo de disco entrou",
+    "- Disco: copias e PS1 entram na lista e abrem pelo navegador",
     "- Letras e contorno da capa mais finos",
     "- Nome da musica rola quando e longo",
     "- Aviso de manutencao nao abre mais o jogo",
@@ -1722,7 +1728,7 @@ static int mbox(const char *title, const char *sub, const char **opt, int n) {
         }
         background(); topbar();
         rect(0, 0, CW, CH, RGBA(0, 0, 0, 0x40));
-        float lh = line_h(0) + 14, w = 540, h = 116 + line_h(1) + n * lh, x = CW / 2 - w / 2, y = CH / 2 - h / 2;
+        float lh = line_h(0) + 14, w = 520, h = 116 + line_h(1) + n * lh, x = CW / 2 - w / 2, y = CH / 2 - h / 2;
         rrect(x, y, w, h, 22, RGBA(0, 0, 0, 0x78));
         float ix = x + 44, iy = y + 40;   // icone de aviso: triangulo amarelo com "!"
         tri(ix, iy - 20, ix + 22, iy + 18, ix - 22, iy + 18, RGBA(255, 196, 60, 0x80));
@@ -2261,7 +2267,7 @@ static void frame(void) {
         const char *l[NSET]; for (int i = 0; i < NSET; i++) l[i] = SET[i]; l[0] = v; l[2] = nt; l[10] = mu; l[11] = pn; l[12] = pf; l[13] = ck; l[15] = hj;
         static char lp[64], al[64]; if (man_p == -2) { man_p = man_days(APPDIR "manut_poeira.txt"); man_a = man_days(APPDIR "manut_almofada.txt"); man_label(lp, sizeof lp, "Limpeza de poeira", man_p); man_label(al, sizeof al, "Almofada termica", man_a); } l[26] = lp; l[27] = al;
         static char dl[100], sk[80]; static int dl_st = -1;
-        if (dl_st != disc_state) { dl_st = disc_state; if (disc_boot[0]) snprintf(dl, sizeof dl, "Jogo do disco: %.50s (%s)", disc_title(), disc_test); else snprintf(dl, sizeof dl, "Jogo do disco: nenhum disco de PS2 na bandeja"); }
+        if (dl_st != disc_state) { dl_st = disc_state; if (disc_nav && !disc_boot[0]) snprintf(dl, sizeof dl, "Jogo do disco: %s (abre pelo navegador)", disc_nav == 2 ? "disco de PS1" : "copia na bandeja"); else if (disc_boot[0]) snprintf(dl, sizeof dl, "Jogo do disco: %.50s (%s)", disc_title(), disc_test); else snprintf(dl, sizeof dl, "Jogo do disco: nenhum disco de PS2 na bandeja"); }
         if (skip_disc == -2) { skip_disc = skip_disc_read(); snprintf(sk, sizeof sk, "Disco na bandeja ao ligar: %s", skip_disc < 0 ? "FreeMcBoot nao encontrado" : skip_disc ? "abre o PS2 Console" : "abre o jogo"); }
         l[28] = dl; l[29] = sk;
         if (auto_off < 0) { char b[8] = ""; auto_off = read_file(APPDIR "desligar_sozinho.txt", b, sizeof b - 1) > 0 ? atoi(b) : 0; }
@@ -3118,14 +3124,14 @@ int main(void) {
         if (disc_kind) {   // 3.4: diz na hora que tipo de disco o leitor viu
             int k = disc_kind; disc_kind = 0; const char *m = NULL;
             if (k == SCECdPS2CD || k == SCECdPS2CDDA || k == SCECdPS2DVD) m = "Disco de PS2: lendo...";
-            else if (k == SCECdPSCD || k == SCECdPSCDDA) m = "Disco de PS1: o PS2 Console so abre jogos de PS2 por enquanto";
+            else if (k == SCECdPSCD || k == SCECdPSCDDA || k == SCECdUNKNOWN || k == SCECdDVDV || k == SCECdIllegalMedia) m = NULL;   // vai para a lista (abre pelo navegador)
             else if (k == SCECdCDDA) m = "CD de musica na bandeja";
             else if (k == SCECdDVDV) m = "DVD de video na bandeja";
-            else m = "O leitor nao reconheceu o disco (copia, riscado ou sujo?)";
-            char lm[80]; snprintf(lm, sizeof lm, "disco: tipo %02x", k); nlog(lm); toast(m);
+            else m = "O leitor nao reconheceu o disco";
+            char lm[80]; snprintf(lm, sizeof lm, "disco: tipo %02x", k); nlog(lm); if (m) toast(m);
         }
         if (disc_fail == 1) { disc_fail = 2; char lm[110]; snprintf(lm, sizeof lm, "disco nao leu: %s", disc_dbg); nlog(lm); toast("O disco nao foi lido. Tire e coloque de novo, ou mande o diagnostico"); }
-        if (disc_state == 1) { disc_state = 2; { char lm[120]; snprintf(lm, sizeof lm, "disco %s: %d KB/s, %d erros", disc_id, disc_kbps, disc_err); nlog(lm); } char m[96]; snprintf(m, sizeof m, "Disco inserido: %.50s (%s)", disc_title(), disc_test); toast(m); }
+        if (disc_state == 1) { disc_state = 2; { char lm[120]; snprintf(lm, sizeof lm, "disco %s: %d KB/s, %d erros", disc_id, disc_kbps, disc_err); nlog(lm); } char m[96]; if (disc_nav && !disc_boot[0]) snprintf(m, sizeof m, "%s: aperte Jogar para abrir pelo navegador do PS2", disc_nav == 2 ? "Disco de PS1" : "Disco na bandeja"); else snprintf(m, sizeof m, "Disco inserido: %.50s (%s)", disc_title(), disc_test); toast(m); }
         if (ana_drift == 1) { ana_drift = 2; nlog("analogico mexendo sozinho"); toast("O analogico parece mexer sozinho: pode ser desgaste do controle"); }
 #ifndef DEMO
         if (auto_diag && net_state == 2 && !diag_req) { auto_diag = 0; diag_build(); diag_done = 0; diag_req = 1; }   // 3.3: aviso de travada
