@@ -1524,12 +1524,16 @@ static void temp_read(void) {
 static int disc_kbps, disc_err;
 static u8 disc_stack[16 * 1024] __attribute__((aligned(16)));
 static void disc_wait(void) { while (sceCdSync(1)) usleep(2000); }
-static void disc_probe(void) {
+static volatile int disc_fail;
+static char disc_dbg[80] = "nenhum disco visto";   // 3.3.1: vai no diagnostico (o que o leitor respondeu)
+static int disc_probe(void) {   // 0 = leu; negativo = em que passo parou (tenta de novo)
     static u8 buf[2048 * 16] __attribute__((aligned(64)));
-    sceCdRMode m; memset(&m, 0, sizeof m); m.spindlctrl = SCECdSpinNom; m.datapattern = SCECdSecS2048;
-    sceCdlFILE f; if (!sceCdSearchFile(&f, "\\SYSTEM.CNF;1")) return;
-    if (!sceCdRead(f.lsn, 1, buf, &m)) return; disc_wait();
-    buf[2047] = 0; char *b = strstr((char *)buf, "cdrom0:"); if (!b) return;
+    sceCdRMode m; memset(&m, 0, sizeof m); m.spindlctrl = SCECdSpinNom; m.datapattern = SCECdSecS2048; m.trycount = 5;
+    sceCdDiskReady(0);   // 3.3.1: espera o leitor terminar de reconhecer o disco (antes procurava cedo demais e desistia)
+    sceCdlFILE f; if (!sceCdSearchFile(&f, "\\SYSTEM.CNF;1")) return -1;
+    if (!sceCdRead(f.lsn, 1, buf, &m)) return -2; disc_wait();
+    if (sceCdGetError()) return -3;
+    buf[2047] = 0; char *b = strstr((char *)buf, "cdrom0:"); if (!b) b = strstr((char *)buf, "CDROM0:"); if (!b) return -4;
     char *e = b; while (*e && *e != ';' && *e != '\r' && *e != '\n' && e - b < 56) e++;
     snprintf(disc_boot, sizeof disc_boot, "%.*s;1", (int)(e - b), b);
     char *n = strrchr(disc_boot, '\\'); n = n ? n + 1 : disc_boot + 7;
@@ -1542,19 +1546,22 @@ static void disc_probe(void) {
     disc_kbps = (int)(96L * 32 * 1000 / ms); disc_err = err;
     snprintf(disc_test, sizeof disc_test, "%s", err ? "leitura com erros" : disc_kbps < 500 ? "leitura lenta" : "leitura boa");
     sceCdStop(); disc_wait();
-    char lm[120]; snprintf(lm, sizeof lm, "disco %s: %d KB/s, %d erros", disc_id, disc_kbps, err); nlog(lm);
     disc_state = 1;
+    return 0;
 }
 static void disc_thread(void *arg) {
-    (void)arg; sceCdInit(SCECdINoD); int last = -1;
+    (void)arg; sceCdInit(SCECdINoD); int last = -1, tries = 0;
     for (;;) {
         int t = sceCdGetDiskType();
-        if (t != last) {
-            last = t;
-            if (t == SCECdPS2CD || t == SCECdPS2CDDA || t == SCECdPS2DVD) disc_probe();
-            else if (t == SCECdNODISC && disc_boot[0]) { disc_boot[0] = 0; disc_id[0] = 0; disc_state = 0; }
-        }
-        usleep(2000 * 1000);
+        if (t != last) { last = t; tries = 0; disc_fail = 0; snprintf(disc_dbg, sizeof disc_dbg, "tipo %02x", t); }
+        if (t == SCECdPS2CD || t == SCECdPS2CDDA || t == SCECdPS2DVD) {
+            if (!disc_boot[0] && tries < 6) {   // 3.3.1: se falhar, tenta de novo (antes tentava uma vez so e desistia calado)
+                int r = disc_probe(); tries++;
+                snprintf(disc_dbg, sizeof disc_dbg, "tipo %02x, passo %d, erro %d, tentativa %d", t, r, sceCdGetError(), tries);
+                if (r < 0 && tries == 6) disc_fail = 1;   // o registro e gravado pela thread principal (fileXio so aguenta uma)
+            }
+        } else if (t == SCECdNODISC && disc_boot[0]) { disc_boot[0] = 0; disc_id[0] = 0; disc_state = 0; }
+        usleep((t >= SCECdDETCT && t <= SCECdDETCTDVDD ? 500 : 2000) * 1000);   // reconhecendo: olha mais vezes
     }
 }
 static void disc_start(void) {
@@ -1938,18 +1945,18 @@ static void draw_games(void) {
         if (on) {   // 2.9: contorno com degrade da cor do tema (escuro e claro) girando em volta, com folga escura
             int oa = (int)(0x80 * grow) ; if (focus != 0 && press_f < 0) oa /= 2;
             int th = theme < 0 ? 1 : theme; const u8 *D = THEME_D[th], *L = THEME_L[th];
-            float bs = s + 8, br = 18, P = 4 * (bs - 2 * br) + 6.2832f * br, rot = anim_t / 240.0f;   // uma volta a cada ~4 s
-            if (lite_on()) rrect(x - 5, y - 5, s + 10, s + 10, 19, RGBA(L[0], L[1], L[2], oa));   // 3.0 modo leve: contorno parado
+            float bs = s + 6, br = 17.5f, P = 4 * (bs - 2 * br) + 6.2832f * br, rot = anim_t / 240.0f;   // 3.3.1: traco mais fino   // uma volta a cada ~4 s
+            if (lite_on()) rrect(x - 4, y - 4, s + 8, s + 8, 18, RGBA(L[0], L[1], L[2], oa));   // 3.0 modo leve: contorno parado
             else {   // 3.0: cosseno de tabela e ~1/3 menos pontos (antes ~216 cossenos por quadro)
                 static float ct[256]; static int ctok; if (!ctok) { for (int q = 0; q < 256; q++) ct[q] = 0.5f + 0.5f * cosf(q * 6.2832f / 256); ctok = 1; }
                 float iP = 256.0f / P; int r0 = (int)(rot * 256);
-                for (float d = 0; d < P; d += 2.3f) {
-                    float px, py; rr_point(x - 4, y - 4, bs, bs, br, d, &px, &py);
+                for (float d = 0; d < P; d += 1.8f) {
+                    float px, py; rr_point(x - 3, y - 3, bs, bs, br, d, &px, &py);
                     float k = ct[((int)(d * iP) - r0) & 255];
-                    circle(px, py, 2.4f, RGBA((int)(D[0] + (L[0] - D[0]) * k), (int)(D[1] + (L[1] - D[1]) * k), (int)(D[2] + (L[2] - D[2]) * k), oa));
+                    circle(px, py, 1.4f, RGBA((int)(D[0] + (L[0] - D[0]) * k), (int)(D[1] + (L[1] - D[1]) * k), (int)(D[2] + (L[2] - D[2]) * k), oa));
                 }
             }
-            rrect(x - 3, y - 3, s + 6, s + 6, 17, RGBA(12, 14, 20, 0x80));
+            rrect(x - 2, y - 2, s + 4, s + 4, 16, RGBA(12, 14, 20, 0x80));
         }
         if (on) glow_after = 1, gx = x, gy = y, gs = s;   // posicao da capa escolhida (para o brilho do aperto)
         GSTEXTURE *ct = (on && cover_ok && cover_for == i) ? &cover : (g->thumbState == 1 ? &g->thumb : NULL);
@@ -2487,10 +2494,10 @@ static void diag_build(void) {   // 3.1 (3.3: tambem enviado sozinho depois de u
                     snprintf(diag_buf, sizeof diag_buf,
                         "{\"versao\":\"" VERSION "\",\"imagem\":\"%s\",\"qps\":%d,\"perdidos\":%u,\"capa_ms\":%u,\"print_ms\":%u,\"fila\":%d,"
                         "\"cpu\":%d,\"gs\":%d,\"leitor\":%d,\"texturas_kb\":%u,\"vram_livre_kb\":%u,"
-                        "\"trocas\":%u,\"da_memoria\":%u,\"capa_max_ms\":%u,\"print_max_ms\":%u,\"jogos\":%d,\"fotos\":%d,\"modo_leve\":%d,\"painel\":%d,\"temp_bruto\":\"%s\"}",
+                        "\"trocas\":%u,\"da_memoria\":%u,\"capa_max_ms\":%u,\"print_max_ms\":%u,\"jogos\":%d,\"fotos\":%d,\"modo_leve\":%d,\"painel\":%d,\"temp_bruto\":\"%s\",\"disco\":\"%s %s\"}",
                         hd ? "1080i" : "480i", (int)(fps_now + 0.5f), (unsigned)fr_lost, pf_cov_ms, pf_snap_ms, q,
                         pm_cpu_pct, pm_gs_pct, pm_wk_pct, pm_tex_kb, vram_free_kb,
-                        tr_n, tr_cache, tr_cov_max, tr_snap_max, ngames, nphotos, lite_on(), perf_on, temp_raw);
+                        tr_n, tr_cache, tr_cov_max, tr_snap_max, ngames, nphotos, lite_on(), perf_on, temp_raw, disc_dbg, disc_test);
 }
 static void input(u32 p) {
     if (name_mode) {
@@ -3015,7 +3022,8 @@ int main(void) {
         if (pk_state == 1) pk_write();
         if (!cv_auto_done && net_state == 2 && ngames && clock_frame % 60 == 0 && covers_missing(0) >= 0) cv_auto_done = 1;   // uma vez por vez que liga
         { static int seen; if ((disc_state != 0) != seen) { seen = disc_state != 0; reload_games(sel_g < ngames && !is_disc(&games[sel_g]) ? games[sel_g].file : NULL); } }   // 3.3: disco entra/sai da lista
-        if (disc_state == 1) { disc_state = 2; char m[96]; snprintf(m, sizeof m, "Disco inserido: %.50s (%s)", disc_title(), disc_test); toast(m); }
+        if (disc_fail == 1) { disc_fail = 2; char lm[110]; snprintf(lm, sizeof lm, "disco nao leu: %s", disc_dbg); nlog(lm); toast("O disco nao foi lido. Tire e coloque de novo, ou mande o diagnostico"); }
+        if (disc_state == 1) { disc_state = 2; { char lm[120]; snprintf(lm, sizeof lm, "disco %s: %d KB/s, %d erros", disc_id, disc_kbps, disc_err); nlog(lm); } char m[96]; snprintf(m, sizeof m, "Disco inserido: %.50s (%s)", disc_title(), disc_test); toast(m); }
         if (ana_drift == 1) { ana_drift = 2; nlog("analogico mexendo sozinho"); toast("O analogico parece mexer sozinho: pode ser desgaste do controle"); }
 #ifndef DEMO
         if (auto_diag && net_state == 2 && !diag_req) { auto_diag = 0; diag_build(); diag_done = 0; diag_req = 1; }   // 3.3: aviso de travada
