@@ -964,7 +964,7 @@ static void music_tick(int want) {   // want = jogo que deveria tocar (-1 = nenh
         if (mus_wr - mus_rd < sizeof buf) { memset(buf, 0, sizeof buf); while (room >= (int)sizeof buf) { audsrv_play_audio((char *)buf, sizeof buf); room -= sizeof buf; } }
     }
 #else
-    mus_for = want; mus_live = want >= 0; mus_gain = 1; strcpy(mus_name, "Cha-La Head-Cha-La");   // so para a foto do emulador
+    mus_for = want; mus_live = want >= 0; mus_gain = 1; strcpy(mus_name, "Cha-La Head-Cha-La (abertura de Dragon Ball Z, versao completa)");   // so para a foto do emulador (nome longo: testa a rolagem)
 #endif
 }
 static void nav_click(void) {   // 3.0: "tic" ao andar (so quando o som ja esta ligado; desliga em Ajustes)
@@ -1919,8 +1919,15 @@ static void draw_vinyl(float x, float cy, GSTEXTURE *ct) {
     TS = 0.66f; text(tx + 19, cy - line_h(0) - 1, "Tocando agora", 0, RGBA(154, 166, 200, ta));
     {   // nome da musica: diminui ate caber inteiro antes da borda (a TV corta as pontas da imagem)
         const char *mn = mus_name[0] ? mus_name : "Musica do jogo"; float maxw = CW - tx - 64;
-        TS = 0.62f; while (TS > 0.46f && text_w(mn, 1) > maxw) TS -= 0.04f;
-        char nm[132]; fit(nm, mn, maxw, 1); text(tx, cy + 1, nm, 1, RGBA(255, 255, 255, ta)); TS = 1;
+        TS = 0.62f; while (TS > 0.50f && text_w(mn, 1) > maxw) TS -= 0.04f;
+        char nm[132]; snprintf(nm, sizeof nm, "%s", mn);
+        if (text_w(nm, 1) > maxw) {   // 3.3.1: nome longo rola devagar (para no comeco e no fim) em vez de cortar com "..."
+            int L = strlen(mn), last = 0; while (last < L && text_w(mn + last, 1) > maxw) last++;
+            int cyc = 120 + last * 9 + 120, f = (int)(anim_t % (unsigned)cyc);
+            int o = f < 120 ? 0 : (f < 120 + last * 9 ? (f - 120) / 9 : last);
+            snprintf(nm, sizeof nm, "%s", mn + o); int n = strlen(nm); while (n > 0 && text_w(nm, 1) > maxw) nm[--n] = 0;
+        }
+        text(tx, cy + 1, nm, 1, RGBA(255, 255, 255, ta)); TS = 1;
     }
 }
 static void draw_games(void) {
