@@ -1643,7 +1643,7 @@ static int mbox(const char *title, const char *sub, const char **opt, int n) {
         if (p & PAD_CIRCLE) return -1;
         background(); topbar();
         rect(0, 0, CW, CH, RGBA(0, 0, 0, 0x40));
-        float lh = line_h(0) + 14, w = 520, h = 96 + line_h(1) + n * lh, x = CW / 2 - w / 2, y = CH / 2 - h / 2;
+        float lh = line_h(0) + 14, w = 540, h = 116 + line_h(1) + n * lh, x = CW / 2 - w / 2, y = CH / 2 - h / 2;
         rrect(x, y, w, h, 22, RGBA(0, 0, 0, 0x78));
         float ix = x + 44, iy = y + 40;   // icone de aviso: triangulo amarelo com "!"
         tri(ix, iy - 20, ix + 22, iy + 18, ix - 22, iy + 18, RGBA(255, 196, 60, 0x80));
@@ -1655,7 +1655,7 @@ static int mbox(const char *title, const char *sub, const char **opt, int n) {
             if (i == sel) rrect(x + 24, oy + i * lh - 6, w - 48, lh - 2, 12, RGBA(255, 255, 255, 0x80));
             text(x + 44, oy + i * lh, opt[i], 0, i == sel ? RGBA(10, 12, 20, 0x80) : RGBA(235, 240, 255, 0x80));
         }
-        btn(x + w - 200, y + h - 4, B_CROSS, "Escolher"); btn(x + w - 100, y + h - 4, B_CIRCLE, "Depois");
+        { float bx = x + w - 300, by = y + h - 26; bx = btn(bx, by, B_CROSS, "Escolher"); btn(bx + 10, by, B_CIRCLE, "Depois"); }
         present();
     }
     return -1;
@@ -1979,7 +1979,7 @@ static void draw_games(void) {
     }
     char t[132]; fit(t, g->title, CW - 96, 1);
     text(48, 172, t, 1, RGBA(255, 255, 255, 0x80));
-    char sub[64]; snprintf(sub, sizeof sub, "PS2  -  %s  -  %.1f GB", g->folder, g->gb);
+    char sub[64]; if (is_disc(g)) snprintf(sub, sizeof sub, "PS2  -  Disco na bandeja"); else snprintf(sub, sizeof sub, "PS2  -  %s  -  %.1f GB", g->folder, g->gb);
     text(48, 172 + line_h(1) + 2, sub, 0, RGBA(184, 194, 224, 0x80));
     // pilula "Jogar" (pontas perfeitamente redondas) + botao redondo de opcoes
     // botoes e cartoes menores (0.9), como no PS5
