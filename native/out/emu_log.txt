@@ -7718,9 +7718,3 @@ InitializeImpl
 [WARN] [GLX]: glXSwapInterval(1) failed.
 [WARN] [GLX]: glXSwapInterval(1) failed.
 [WARN] [GLX]: glXSwapInterval(1) failed.
-[WARN] [GLX]: glXSwapInterval(1) failed.
-[WARN] [GLX]: glXSwapInterval(1) failed.
-[WARN] [GLX]: glXSwapInterval(1) failed.
-[WARN] [GLX]: glXSwapInterval(1) failed.
-[WARN] [GLX]: glXSwapInterval(1) failed.
-[WARN] [GLX]: glXSwapInterval(1) failed.
