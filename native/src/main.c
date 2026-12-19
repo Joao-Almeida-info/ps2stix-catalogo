@@ -1520,11 +1520,16 @@ static void man_label(char *o, int n, const char *what, long d) {
 // 3.2: temperatura. O mechacon Dragon (slim) responde ao comando 0x03 0xEF, mas a conta para graus nao e conhecida:
 // por enquanto so le o valor bruto e manda no diagnostico (sem aviso na tela), para medir no PS2 dele.
 static char temp_raw[48] = "nao lido";
+static int temp_c10 = -1;   // 3.4: temperatura em decimos de grau (-1 = nao sabe)
 static void temp_read(void) {
 #ifndef DEMO
     u8 in[1] = {0xEF}; u8 out[16] __attribute__((aligned(64))); memset(out, 0, sizeof out);
     if (sceCdApplySCmd(0x03, in, 1, out) != 1) { snprintf(temp_raw, sizeof temp_raw, "falhou"); return; }
     snprintf(temp_raw, sizeof temp_raw, "%02x %02x %02x %02x %02x %02x", out[0], out[1], out[2], out[3], out[4], out[5]);
+    {   // 3.4: o diagnostico do PS2 dele deu 19 1f e 19 9f = 6431 e 6559 / 128 = 50,2 e 51,2 graus (bate com o que se ve em slims)
+        int raw = (out[1] << 8) | out[2], c10 = raw * 10 / 128;
+        temp_c10 = (c10 >= 100 && c10 <= 990) ? c10 : -1;
+    }
 #endif
 }
 // 3.2: disco na bandeja. Uma thread abaixo da tela olha o leitor a cada 2 s (so uma pergunta rapida ao leitor);
@@ -1693,12 +1698,13 @@ static const char *NEWS34[] = {
     "- Aviso quando o controle desconecta",
     "- Ajustes: desligar sozinho parado",
     "- Ajustes: fundo preto, mais leve",
+    "- Temperatura do PS2 no Teste de hardware",
     "- Disco: o aviso diz que tipo de disco entrou",
     "- Letras e contorno da capa mais finos",
     "- Nome da musica rola quando e longo",
     "- Aviso de manutencao nao abre mais o jogo",
     "3.3: Ponto seguro, limpeza e disco na lista"};
-#define NNEWS34 9
+#define NNEWS34 10
 static void news_box(void) { info_box("Novidades da versao " VERSION, NEWS34, NNEWS34); }
 static int mbox(const char *title, const char *sub, const char **opt, int n) {
     int sel = 0; u32 old = 0xFFFF;
@@ -1737,7 +1743,8 @@ static void man_set_ago(const char *f, long ago) { man_p = man_a = -2; char b[24
 static void man_later(void) { char b[24]; snprintf(b, sizeof b, "%ld\n", today_days()); write_file(APPDIR "manut_perguntado.txt", b, 0); }
 static int auto_diag;   // 3.3: travou da ultima vez: manda o diagnostico sozinho quando a internet ligar
 static void maint_check(void) {   // um aviso so ao abrir, o mais importante primeiro (nada fica rodando)
-    temp_read(); { char lm[80]; snprintf(lm, sizeof lm, "temperatura bruta %s", temp_raw); nlog(lm); }
+    temp_read(); { char lm[96]; snprintf(lm, sizeof lm, "temperatura %d,%d graus (bruta %s)", temp_c10 / 10, temp_c10 % 10, temp_raw); nlog(lm); }
+    if (temp_c10 >= 650) { char m[96]; snprintf(m, sizeof m, "O PS2 esta quente (%d graus): veja a ventoinha e a poeira", temp_c10 / 10); toast(m); return; }   // 3.4
     int fell = file_exists(APPDIR "aberto.txt");
     write_file(APPDIR "aberto.txt", "1\n", 0); open_mark = 1;
     { char b[16] = ""; if (read_file(APPDIR "ponto_seguro_voltou.txt", b, sizeof b - 1) > 0) { b[strcspn(b, "\r\n")] = 0; fileXioRemove(APPDIR "ponto_seguro_voltou.txt");
@@ -2160,7 +2167,7 @@ static void hw_run(void) {
 #ifdef DEMO
     hw_add("PS2 Console", VERSION, -1); hw_add("Memoria livre", "18 MB de 32 MB", 1); hw_add("Pendrive (leitura)", "1,9 MB/s", 1);
     hw_add("Pendrive (gravacao)", "0,8 MB/s", 1); hw_add("Memory card 1", "conectado", 1); hw_add("Memory card 2", "vazio", -1);
-    hw_add("Rede (cabo)", "192.168.0.15", 1); hw_add("Som", "ok", 1); hw_add("Controle", "respondendo", 1); hw_add("Quadros por segundo", "60", 1);
+    hw_add("Rede (cabo)", "192.168.0.15", 1); hw_add("Som", "ok", 1); hw_add("Controle", "respondendo", 1); hw_add("Temperatura", "50,2 graus", 1); hw_add("Quadros por segundo", "60", 1);
 #else
     static char rom[20]; if (!rom[0]) { read_file("rom0:ROMVER", rom, sizeof rom); rom[14] = 0; }
     snprintf(v, sizeof v, "%s, ROM %.4s (%.8s)", VERSION, rom, rom + 6); hw_add("PS2 Console", v, -1);
@@ -2198,6 +2205,7 @@ static void hw_run(void) {
     hw_add("Rede (cabo)", net_state == 2 ? net_ip : (net_state == 1 ? "conectando" : "desligada"), net_state == 2 ? 1 : -1);
     hw_add("Som", aud_loaded ? "ok" : "nao iniciou", aud_loaded ? 1 : 0);
     hw_add("Controle", pad_ok ? "respondendo" : "sem resposta", pad_ok ? 1 : 0);
+    temp_read(); if (temp_c10 > 0) { snprintf(v, sizeof v, "%d,%d graus", temp_c10 / 10, temp_c10 % 10); hw_add("Temperatura", v, temp_c10 < 650); } else hw_add("Temperatura", "nao leu", -1);   // 3.4
     snprintf(v, sizeof v, "%d", (int)(fps_now + 0.5f)); hw_add("Quadros por segundo", v, fps_now >= 45);
     {   // resultado tambem no pendrive
         static char out[1200]; int m = 0;
@@ -2567,10 +2575,10 @@ static void diag_build(void) {   // 3.1 (3.3: tambem enviado sozinho depois de u
                     snprintf(diag_buf, sizeof diag_buf,
                         "{\"versao\":\"" VERSION "\",\"imagem\":\"%s\",\"qps\":%d,\"perdidos\":%u,\"capa_ms\":%u,\"print_ms\":%u,\"fila\":%d,"
                         "\"cpu\":%d,\"gs\":%d,\"leitor\":%d,\"texturas_kb\":%u,\"vram_livre_kb\":%u,"
-                        "\"trocas\":%u,\"da_memoria\":%u,\"capa_max_ms\":%u,\"print_max_ms\":%u,\"jogos\":%d,\"fotos\":%d,\"modo_leve\":%d,\"painel\":%d,\"temp_bruto\":\"%s\",\"disco\":\"%s %s\"}",
+                        "\"trocas\":%u,\"da_memoria\":%u,\"capa_max_ms\":%u,\"print_max_ms\":%u,\"jogos\":%d,\"fotos\":%d,\"modo_leve\":%d,\"painel\":%d,\"temp_bruto\":\"%s\",\"temp_c10\":%d,\"disco\":\"%s %s\"}",
                         hd ? "1080i" : "480i", (int)(fps_now + 0.5f), (unsigned)fr_lost, pf_cov_ms, pf_snap_ms, q,
                         pm_cpu_pct, pm_gs_pct, pm_wk_pct, pm_tex_kb, vram_free_kb,
-                        tr_n, tr_cache, tr_cov_max, tr_snap_max, ngames, nphotos, lite_on(), perf_on, temp_raw, disc_dbg, disc_test);
+                        tr_n, tr_cache, tr_cov_max, tr_snap_max, ngames, nphotos, lite_on(), perf_on, temp_raw, temp_c10, disc_dbg, disc_test);
 }
 static void input(u32 p) {
     if (name_mode) {
