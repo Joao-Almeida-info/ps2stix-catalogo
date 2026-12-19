@@ -37,7 +37,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "3.3"
+#define VERSION "3.3.1"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define PREV_ELF APPDIR "ps2console_anterior.elf"   // 3.3: Ponto seguro
 #define PREV_VER APPDIR "anterior_versao.txt"
@@ -1630,6 +1630,7 @@ static void residue_clean(void) {
 // Volta -1 se ele apertar O (pergunta de novo daqui a 30 dias).
 static void background(void); static void topbar(void);
 static void tri(float x0, float y0, float x1, float y1, float x2, float y2, u64 c);
+static int mbox_eat;   // 3.3.1: o loop principal ignora o controle ate todos os botoes soltarem
 static int mbox(const char *title, const char *sub, const char **opt, int n) {
     int sel = 0; u32 old = 0xFFFF;
     for (int f = 0; f < 60 * 120; f++) {
@@ -1639,8 +1640,11 @@ static int mbox(const char *title, const char *sub, const char **opt, int n) {
 #endif
         if (p & PAD_UP) sel = (sel + n - 1) % n;
         if (p & PAD_DOWN) sel = (sel + 1) % n;
-        if (p & PAD_CROSS) return sel;
-        if (p & PAD_CIRCLE) return -1;
+        if (p & (PAD_CROSS | PAD_CIRCLE)) {   // 3.3.1: espera soltar o botao, senao o mesmo aperto abria o jogo atras da caixa
+            for (int k = 0; k < 90 && pad_read(); k++) { background(); topbar(); present(); }
+            mbox_eat = 1;
+            return (p & PAD_CROSS) ? sel : -1;
+        }
         background(); topbar();
         rect(0, 0, CW, CH, RGBA(0, 0, 0, 0x40));
         float lh = line_h(0) + 14, w = 540, h = 116 + line_h(1) + n * lh, x = CW / 2 - w / 2, y = CH / 2 - h / 2;
@@ -2972,6 +2976,7 @@ int main(void) {
         if (t % 40 == 20) now = (t / 40) % 9 == 8 ? PAD_R1 : ((t / 400) % 3 == 0 ? PAD_RIGHT : PAD_DOWN);
 #endif
         u32 press = now & ~old;
+        if (mbox_eat) { if (now) press = 0; else mbox_eat = 0; }   // 3.3.1
 #ifndef DEMO
         if (press_f >= 0) press = 0;   // durante o brilho do aperto o controle espera
 #endif
