@@ -37,7 +37,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "3.4"
+#define VERSION "3.4.1"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define PREV_ELF APPDIR "ps2console_anterior.elf"   // 3.3: Ponto seguro
 #define PREV_VER APPDIR "anterior_versao.txt"
@@ -400,7 +400,7 @@ static volatile int disc_nav;   // 3.4: disco que so o navegador do PS2 abre (co
 static void disc_add(void) {   // 3.3: o jogo do disco entra como 1o da lista (capa pelo ID, selinho de disco)
     if ((!disc_boot[0] && !disc_nav) || ngames >= MAXG) return;
     char t[96]; snprintf(t, sizeof t, "%s", disc_nav ? (disc_nav == 2 ? "Disco de PS1" : "Disco na bandeja") : disc_id);
-    for (int i = 0; i < ngames; i++) if (!strcasecmp(games[i].id, disc_id)) { snprintf(t, sizeof t, "%s", games[i].title); break; }
+    if (disc_id[0]) for (int i = 0; i < ngames; i++) if (!strcasecmp(games[i].id, disc_id)) { snprintf(t, sizeof t, "%s", games[i].title); break; }   // 3.4.1: sem ID pegava o nome do 1o jogo sem ID
     memmove(&games[1], &games[0], ngames * sizeof(Game)); ngames++;
     Game *g = &games[0]; memset(g, 0, sizeof *g);
     snprintf(g->title, sizeof g->title, "%s", t); strcpy(g->folder, "DISCO"); strcpy(g->arg, "disco");
@@ -1590,7 +1590,7 @@ static void disc_start(void) {
     int tid = CreateThread(&th); if (tid >= 0) StartThread(tid, NULL);
 #endif
 }
-static const char *disc_title(void) { for (int i = 0; i < ngames; i++) if (disc_id[0] && !strcasecmp(games[i].id, disc_id)) return games[i].title; return disc_id; }
+static const char *disc_title(void) { for (int i = 0; i < ngames; i++) if (disc_id[0] && !strcasecmp(games[i].id, disc_id)) return games[i].title; return disc_id[0] ? disc_id : "disco"; }
 // 3.2: "Disco na bandeja ao ligar" = opcao Skip Disc Boot do FreeMcBoot (OSDSYS_Skip_Disc). Guarda copia (FREEMCB.BAK)
 // antes da 1a mudanca, confere relendo e volta o original se nao gravou. So muda quando ele aperta o item.
 static int skip_disc = -2;   // -2 nao lido, -1 sem FreeMcBoot, 0 abre o jogo, 1 abre o PS2 Console
@@ -1626,7 +1626,7 @@ static int skip_disc_set(int on) {
 }
 static void disc_launch(void) {
 #ifndef DEMO
-    if (disc_nav && !disc_boot[0]) { rumble_stop(); music_stop(); busy("Abrindo pelo navegador do PS2..."); net_quiet(); SifExitRpc(); LoadExecPS2("rom0:OSDSYS", 0, NULL); return; }   // 3.4
+    if (disc_nav && !disc_boot[0]) { nlog("disco: jogar copia (ainda abre pelo navegador)"); toast("Esta copia ainda abre so pelo navegador do PS2. Estou ajustando o Jogar"); return; }   // 3.4.1: chamar o navegador reiniciava o PS2 Console
     if (!disc_boot[0]) { toast("Coloque um disco de PS2 na bandeja"); return; }
     static char *av[1]; av[0] = disc_boot; rumble_stop(); music_stop(); busy("Abrindo o disco..."); net_quiet(); SifExitRpc(); LoadExecPS2("rom0:PS2LOGO", 1, av);
 #endif
@@ -1705,7 +1705,7 @@ static const char *NEWS34[] = {
     "- Ajustes: desligar sozinho parado",
     "- Ajustes: fundo preto, mais leve",
     "- Temperatura do PS2 no Teste de hardware",
-    "- Disco: copias e PS1 entram na lista e abrem pelo navegador",
+    "- Disco: copias e PS1 aparecem na lista como Disco na bandeja",
     "- Letras e contorno da capa mais finos",
     "- Nome da musica rola quando e longo",
     "- Aviso de manutencao nao abre mais o jogo",
@@ -2097,7 +2097,7 @@ static void draw_games(void) {
     float cy = CH * 0.62f + 30, cw = 170, chh = 56;
     const char *lab[3] = {"Abre com", "Pasta", "Jogo"};
     char val[3][32];
-    snprintf(val[0], 32, "Neutrino"); snprintf(val[1], 32, "%s", g->folder); snprintf(val[2], 32, "%d de %d", sel_g + 1, ngames);
+    snprintf(val[0], 32, "%s", is_disc(g) ? (disc_nav && !disc_boot[0] ? "Navegador" : "Leitor") : "Neutrino"); snprintf(val[1], 32, "%s", g->folder); snprintf(val[2], 32, "%d de %d", sel_g + 1, ngames);
     for (int k = 0; k < 3; k++) {
         float x = 48 + k * (cw + 12);
         rrect(x, cy, cw, chh, 12, RGBA(40, 44, 58, 0x58));   // cartoes translucidos (como no PS5)
@@ -3131,7 +3131,7 @@ int main(void) {
             char lm[80]; snprintf(lm, sizeof lm, "disco: tipo %02x", k); nlog(lm); if (m) toast(m);
         }
         if (disc_fail == 1) { disc_fail = 2; char lm[110]; snprintf(lm, sizeof lm, "disco nao leu: %s", disc_dbg); nlog(lm); toast("O disco nao foi lido. Tire e coloque de novo, ou mande o diagnostico"); }
-        if (disc_state == 1) { disc_state = 2; { char lm[120]; snprintf(lm, sizeof lm, "disco %s: %d KB/s, %d erros", disc_id, disc_kbps, disc_err); nlog(lm); } char m[96]; if (disc_nav && !disc_boot[0]) snprintf(m, sizeof m, "%s: aperte Jogar para abrir pelo navegador do PS2", disc_nav == 2 ? "Disco de PS1" : "Disco na bandeja"); else snprintf(m, sizeof m, "Disco inserido: %.50s (%s)", disc_title(), disc_test); toast(m); }
+        if (disc_state == 1) { disc_state = 2; { char lm[120]; snprintf(lm, sizeof lm, "disco %s: %d KB/s, %d erros", disc_id, disc_kbps, disc_err); nlog(lm); } char m[96]; if (disc_nav && !disc_boot[0]) snprintf(m, sizeof m, "%s: por enquanto abre pelo navegador do PS2", disc_nav == 2 ? "Disco de PS1" : "Copia na bandeja"); else snprintf(m, sizeof m, "Disco inserido: %.50s (%s)", disc_title(), disc_test); toast(m); }
         if (ana_drift == 1) { ana_drift = 2; nlog("analogico mexendo sozinho"); toast("O analogico parece mexer sozinho: pode ser desgaste do controle"); }
 #ifndef DEMO
         if (auto_diag && net_state == 2 && !diag_req) { auto_diag = 0; diag_build(); diag_done = 0; diag_req = 1; }   // 3.3: aviso de travada
