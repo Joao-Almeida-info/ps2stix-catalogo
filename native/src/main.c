@@ -39,6 +39,10 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 
 #define VERSION "3.3"
 #define APPDIR "mass0:/APPS/PS2Console/"
+#define PREV_ELF APPDIR "ps2console_anterior.elf"   // 3.3: Ponto seguro
+#define PREV_VER APPDIR "anterior_versao.txt"
+#define TRY_FILE APPDIR "tentativa.txt"
+#define BAD_FILE APPDIR "versao_ruim.txt"
 #define GSM_FILE APPDIR "gsm.txt"   // jogos com video 480p, um nome de arquivo por linha
 
 // ---------------------------------------------------------------- modulos do IOP
@@ -1441,7 +1445,12 @@ static void fix_ule(void) {
     nlog("boot direto: LaunchELF abre o PS2 Console sozinho em 3 s");
 #endif
 }
-static void mark_ok(void) { write_file(APPDIR "native_ok.txt", VERSION "\n", 0); nlog(hd ? "rodando bem (3s) em 1080i" : "rodando bem (3s)"); }
+static void residue_clean(void);
+static void mark_ok(void) {
+    write_file(APPDIR "native_ok.txt", VERSION "\n", 0); nlog(hd ? "rodando bem (3s) em 1080i" : "rodando bem (3s)");
+    fileXioRemove(APPDIR "tentativa.txt");   // 3.3: Ponto seguro: esta versao abre bem
+    residue_clean();
+}
 
 static void disc_launch(void);
 static void play(Game *g) {
@@ -1596,19 +1605,100 @@ static void disc_launch(void) {
     static char *av[1]; av[0] = disc_boot; rumble_stop(); music_stop(); busy("Abrindo o disco..."); net_quiet(); SifExitRpc(); LoadExecPS2("rom0:PS2LOGO", 1, av);
 #endif
 }
+// 3.3: limpeza de residuos. So dentro das pastas do PS2 Console (pendrive e memory card) e so o que e lixo
+// conhecido: temporarios, gravacao pela metade e marcas de versoes antigas. Nunca saves, capas, fotos, musicas ou outros programas.
+static void residue_clean(void) {
+    const char *dirs[] = {APPDIR, "mc0:/PS2CONSOLE/"}; int n = 0;
+    for (int d = 0; d < 2; d++) {
+        int fd = fileXioDopen(dirs[d]); if (fd < 0) continue;
+        char (*del)[64] = malloc(32 * 64); int k = 0; iox_dirent_t e;
+        if (!del) { fileXioDclose(fd); continue; }
+        while (fileXioDread(fd, &e) > 0) {
+            if (e.stat.mode & FIO_S_IFDIR) continue;
+            const char *x = strrchr(e.name, '.');
+            int junk = (x && (!strcasecmp(x, ".tmp") || !strcasecmp(x, ".part"))) || !strcmp(e.name, "ps2console_novo.elf");
+            if (junk && k < 32) snprintf(del[k++], 64, "%s", e.name);
+        }
+        fileXioDclose(fd);
+        for (int i = 0; i < k; i++) { char p[160]; snprintf(p, sizeof p, "%s%s", dirs[d], del[i]); if (fileXioRemove(p) >= 0) n++; }
+        free(del);
+    }
+    { char b[16] = ""; if (read_file(PREV_VER, b, sizeof b - 1) > 0 && !strncmp(b, VERSION, strlen(VERSION)) && (b[strlen(VERSION)] == '\n' || !b[strlen(VERSION)])) { fileXioRemove(PREV_ELF); fileXioRemove(PREV_VER); n++; } }   // anterior igual a esta: nao serve
+    if (n) { char m[64]; snprintf(m, sizeof m, "limpeza: %d residuos apagados", n); nlog(m); }
+}
+// 3.3: aviso de manutencao: caixa preta de quinas redondas com o icone de aviso, que espera a resposta.
+// Volta -1 se ele apertar O (pergunta de novo daqui a 30 dias).
+static void background(void); static void topbar(void);
+static void tri(float x0, float y0, float x1, float y1, float x2, float y2, u64 c);
+static int mbox(const char *title, const char *sub, const char **opt, int n) {
+    int sel = 0; u32 old = 0xFFFF;
+    for (int f = 0; f < 60 * 120; f++) {
+        u32 now = pad_read(), p = now & ~old; old = now;
+#ifdef DEMO
+        p = f == 1200 ? PAD_CROSS : (f == 300 ? PAD_DOWN : 0);
+#endif
+        if (p & PAD_UP) sel = (sel + n - 1) % n;
+        if (p & PAD_DOWN) sel = (sel + 1) % n;
+        if (p & PAD_CROSS) return sel;
+        if (p & PAD_CIRCLE) return -1;
+        background(); topbar();
+        rect(0, 0, CW, CH, RGBA(0, 0, 0, 0x40));
+        float lh = line_h(0) + 14, w = 520, h = 96 + line_h(1) + n * lh, x = CW / 2 - w / 2, y = CH / 2 - h / 2;
+        rrect(x, y, w, h, 22, RGBA(0, 0, 0, 0x78));
+        float ix = x + 44, iy = y + 40;   // icone de aviso: triangulo amarelo com "!"
+        tri(ix, iy - 20, ix + 22, iy + 18, ix - 22, iy + 18, RGBA(255, 196, 60, 0x80));
+        rect(ix - 2, iy - 8, 4, 15, RGBA(0, 0, 0, 0x80)); rect(ix - 2, iy + 10, 4, 4, RGBA(0, 0, 0, 0x80));
+        text(x + 84, y + 22, title, 1, RGBA(255, 255, 255, 0x80));
+        text(x + 84, y + 26 + line_h(1), sub, 0, RGBA(184, 194, 224, 0x80));
+        float oy = y + 52 + line_h(1) + line_h(0);
+        for (int i = 0; i < n; i++) {
+            if (i == sel) rrect(x + 24, oy + i * lh - 6, w - 48, lh - 2, 12, RGBA(255, 255, 255, 0x80));
+            text(x + 44, oy + i * lh, opt[i], 0, i == sel ? RGBA(10, 12, 20, 0x80) : RGBA(235, 240, 255, 0x80));
+        }
+        btn(x + w - 200, y + h - 4, B_CROSS, "Escolher"); btn(x + w - 100, y + h - 4, B_CIRCLE, "Depois");
+        present();
+    }
+    return -1;
+}
+static void man_set_ago(const char *f, long ago) { man_p = man_a = -2; char b[24]; snprintf(b, sizeof b, "%ld\n", today_days() - ago); write_file(f, b, 0); }
+static void man_later(void) { char b[24]; snprintf(b, sizeof b, "%ld\n", today_days()); write_file(APPDIR "manut_perguntado.txt", b, 0); }
+static int auto_diag;   // 3.3: travou da ultima vez: manda o diagnostico sozinho quando a internet ligar
 static void maint_check(void) {   // um aviso so ao abrir, o mais importante primeiro (nada fica rodando)
     temp_read(); { char lm[80]; snprintf(lm, sizeof lm, "temperatura bruta %s", temp_raw); nlog(lm); }
     int fell = file_exists(APPDIR "aberto.txt");
     write_file(APPDIR "aberto.txt", "1\n", 0); open_mark = 1;
-    if (fell) { nlog("desligou sozinho da ultima vez"); toast("Da ultima vez o PS2 desligou sozinho: pode ser calor, veja a ventoinha e a poeira"); return; }
+    { char b[16] = ""; if (read_file(APPDIR "ponto_seguro_voltou.txt", b, sizeof b - 1) > 0) { b[strcspn(b, "\r\n")] = 0; fileXioRemove(APPDIR "ponto_seguro_voltou.txt");
+        char m[96]; snprintf(m, sizeof m, "A versao %s nao abriu bem: voltei para esta sozinho", b); toast(m); auto_diag = 1; return; } }
+    if (fell) { nlog("desligou ou travou da ultima vez"); auto_diag = 1; toast("Da ultima vez o PS2 travou ou desligou sozinho: vou mandar o diagnostico"); return; }
 #ifndef DEMO
     sceCdCLOCK c;
     if (sceCdReadClock(&c) && bcd(c.year) < 20) { toast("A data do PS2 voltou: a bateria do relogio pode estar fraca"); return; }
 #endif
+    if (man_days(APPDIR "manut_perguntado.txt") >= 0 && man_days(APPDIR "manut_perguntado.txt") < 30) return;   // respondeu "Depois" ha pouco
     long p = man_days(APPDIR "manut_poeira.txt"), a = man_days(APPDIR "manut_almofada.txt");
-    if (p < 0) toast("Quando foi a ultima limpeza do PS2? Anote em Ajustes > Limpeza de poeira");
-    else if (p > 180) toast("Ja passou de 6 meses da ultima limpeza de poeira do PS2");
-    else if (a < 0 || a > 730) toast(a < 0 ? "Nao sei da almofada termica: troca a cada 2 anos (Ajustes)" : "Ja passou de 2 anos da troca da almofada termica");
+    if (p < 0) {
+        const char *o[] = {"Menos de 6 meses", "Entre 6 meses e 1 ano", "Mais de 1 ano", "Nao sei"}; const long ago[] = {90, 270, 400};
+        int r = mbox("Manutencao do PS2", "Quando foi a ultima limpeza de poeira?", o, 4);
+        if (r < 0 || r == 3) { man_later(); if (r == 3) toast("Sem saber, vale fazer a limpeza. Depois anote em Ajustes"); return; }
+        man_set_ago(APPDIR "manut_poeira.txt", ago[r]); p = ago[r];
+        if (p > 180) { toast("Ja passou de 6 meses: vale fazer a limpeza de poeira"); return; }
+    } else if (p > 180) {
+        const char *o[] = {"Fiz a limpeza agora", "Lembrar depois"};
+        int r = mbox("Limpeza de poeira", "Ja passou de 6 meses da ultima limpeza", o, 2);
+        if (r == 0) { man_set(APPDIR "manut_poeira.txt"); toast("Anotado. Aviso de novo em 6 meses"); } else man_later();
+        return;
+    }
+    if (a < 0) {
+        const char *o[] = {"Menos de 1 ano", "Entre 1 e 2 anos", "Mais de 2 anos", "Nao sei"}; const long ago[] = {180, 545, 800};
+        int r = mbox("Manutencao do PS2", "Quando trocou a almofada termica?", o, 4);
+        if (r < 0 || r == 3) { man_later(); if (r == 3) toast("A almofada termica e trocada a cada 2 anos. Anote em Ajustes"); return; }
+        man_set_ago(APPDIR "manut_almofada.txt", ago[r]);
+        if (ago[r] > 730) toast("Ja passou de 2 anos: vale trocar a almofada termica");
+    } else if (a > 730) {
+        const char *o[] = {"Troquei agora", "Lembrar depois"};
+        int r = mbox("Almofada termica", "Ja passou de 2 anos da ultima troca", o, 2);
+        if (r == 0) { man_set(APPDIR "manut_almofada.txt"); toast("Anotado. Aviso de novo em 2 anos"); } else man_later();
+    }
 }
 
 
@@ -2387,6 +2477,17 @@ static void set_video(int v) {
     relaunch_self();
 }
 
+static void diag_build(void) {   // 3.1 (3.3: tambem enviado sozinho depois de uma travada)
+                    int q = 0; for (int k = 0; k < NSLOT; k++) if (wk[k].st == 1 || wk[k].st == 2) q++;
+                    temp_read();
+                    snprintf(diag_buf, sizeof diag_buf,
+                        "{\"versao\":\"" VERSION "\",\"imagem\":\"%s\",\"qps\":%d,\"perdidos\":%u,\"capa_ms\":%u,\"print_ms\":%u,\"fila\":%d,"
+                        "\"cpu\":%d,\"gs\":%d,\"leitor\":%d,\"texturas_kb\":%u,\"vram_livre_kb\":%u,"
+                        "\"trocas\":%u,\"da_memoria\":%u,\"capa_max_ms\":%u,\"print_max_ms\":%u,\"jogos\":%d,\"fotos\":%d,\"modo_leve\":%d,\"painel\":%d,\"temp_bruto\":\"%s\"}",
+                        hd ? "1080i" : "480i", (int)(fps_now + 0.5f), (unsigned)fr_lost, pf_cov_ms, pf_snap_ms, q,
+                        pm_cpu_pct, pm_gs_pct, pm_wk_pct, pm_tex_kb, vram_free_kb,
+                        tr_n, tr_cache, tr_cov_max, tr_snap_max, ngames, nphotos, lite_on(), perf_on, temp_raw);
+}
 static void input(u32 p) {
     if (name_mode) {
 #ifdef DEMO
@@ -2559,17 +2660,7 @@ static void input(u32 p) {
             if (sel_s == 25) {   // 3.1: manda um resumo do desempenho pela internet (so quando ele aperta)
                 if (net_state != 2) toast("Sem internet agora");
                 else if (diag_req) toast("Ainda enviando o diagnostico...");
-                else {
-                    int q = 0; for (int k = 0; k < NSLOT; k++) if (wk[k].st == 1 || wk[k].st == 2) q++;
-                    temp_read();
-                    snprintf(diag_buf, sizeof diag_buf,
-                        "{\"versao\":\"" VERSION "\",\"imagem\":\"%s\",\"qps\":%d,\"perdidos\":%u,\"capa_ms\":%u,\"print_ms\":%u,\"fila\":%d,"
-                        "\"cpu\":%d,\"gs\":%d,\"leitor\":%d,\"texturas_kb\":%u,\"vram_livre_kb\":%u,"
-                        "\"trocas\":%u,\"da_memoria\":%u,\"capa_max_ms\":%u,\"print_max_ms\":%u,\"jogos\":%d,\"fotos\":%d,\"modo_leve\":%d,\"painel\":%d,\"temp_bruto\":\"%s\"}",
-                        hd ? "1080i" : "480i", (int)(fps_now + 0.5f), (unsigned)fr_lost, pf_cov_ms, pf_snap_ms, q,
-                        pm_cpu_pct, pm_gs_pct, pm_wk_pct, pm_tex_kb, vram_free_kb,
-                        tr_n, tr_cache, tr_cov_max, tr_snap_max, ngames, nphotos, lite_on(), perf_on, temp_raw);
-                    diag_done = 0; diag_req = 1; toast("Enviando o diagnostico...");
+                else { diag_build(); diag_done = 0; diag_req = 1; toast("Enviando o diagnostico...");
                 }
             }
             if (sel_s == 10) { if (mus_off > 0) { fileXioRemove(APPDIR "musica_off.txt"); mus_off = 0; } else { write_file(APPDIR "musica_off.txt", "1\n", 0); mus_off = 1; } }
@@ -2659,9 +2750,41 @@ static int write_all(const char *p, const char *b, int n) {
     int sz = fileXioLseek(fd, 0, 2); fileXioClose(fd);
     return sz == n ? 0 : -1;
 }
+// 3.3: Ponto seguro. Antes de gravar a nova, guarda a versao que esta rodando (so ela: nada de versoes velhas acumulando).
+// Se a nova nao chegar a rodar bem (3 s) ao abrir, na abertura seguinte volta sozinho para a anterior.
+static int copy_file(const char *src, const char *dst) {
+    int fi = fileXioOpen(src, 1); if (fi < 0) return -1;
+    int fo = fileXioOpen(dst, 0x0002 | 0x0200 | 0x0400); if (fo < 0) { fileXioClose(fi); return -1; }
+    static char cb[65536]; int tot = 0, r, ok = 1;
+    while ((r = fileXioRead(fi, cb, sizeof cb)) > 0) { if (fileXioWrite(fo, cb, r) != r) { ok = 0; break; } tot += r; }
+    int sz = fileXioLseek(fi, 0, 2); fileXioClose(fi); fileXioClose(fo);
+    return ok && tot == sz && tot > 100000 ? 0 : -1;
+}
+static void safe_check(void) {
+    char b[48] = ""; char v[16] = ""; int n = 0;
+    { char k[16] = ""; if (read_file(BAD_FILE, k, sizeof k - 1) > 0) { k[strcspn(k, "\r\n")] = 0; snprintf(upd_skip, sizeof upd_skip, "%s", k); } }
+    if (read_file(TRY_FILE, b, sizeof b - 1) <= 0 || sscanf(b, "%15s %d", v, &n) != 2 || strcmp(v, VERSION)) return;
+    n++;
+    char pv[16] = ""; int hp = read_file(PREV_VER, pv, sizeof pv - 1) > 0; pv[strcspn(pv, "\r\n")] = 0;
+    if (n >= 2 && hp && pv[0] && strcmp(pv, VERSION) && file_exists(PREV_ELF)) {   // abriu e nao chegou a rodar bem: volta
+        if (copy_file(PREV_ELF, APPDIR "ps2console.elf") == 0) {
+            if (file_exists("mc0:/PS2CONSOLE/ps2console.elf")) copy_file(PREV_ELF, "mc0:/PS2CONSOLE/ps2console.elf");
+            char w[24]; snprintf(w, sizeof w, "%s\n", VERSION); write_file(BAD_FILE, w, 0);
+            snprintf(w, sizeof w, "%s\n", pv); write_file(APPDIR "native_version.txt", w, 0);
+            snprintf(w, sizeof w, "%s\n", VERSION); write_file(APPDIR "ponto_seguro_voltou.txt", w, 0);
+            fileXioRemove(TRY_FILE);
+            char m[96]; snprintf(m, sizeof m, "ponto seguro: %s nao abriu bem, voltando para %s", VERSION, pv); nlog(m);
+            relaunch_self(); return;
+        }
+        nlog("ponto seguro: nao consegui voltar a versao anterior");
+    }
+    snprintf(b, sizeof b, "%s %d\n", VERSION, n); write_file(TRY_FILE, b, 0);
+}
 static void install_update(void) {
     frame(); present();
     char m[96];
+    if (copy_file(APPDIR "ps2console.elf", PREV_ELF) == 0) { char w[24]; snprintf(w, sizeof w, "%s\n", VERSION); write_file(PREV_VER, w, 0); }   // 3.3: Ponto seguro
+    else nlog("ponto seguro: nao guardei a versao anterior");
     if (write_all(APPDIR "ps2console_novo.elf", upd_buf, upd_len) || write_all(APPDIR "ps2console.elf", upd_buf, upd_len)) {
         snprintf(m, sizeof m, "atualizacao %s: falhou ao gravar", upd_ver); nlog(m);
         upd_state = 3; toast("Nao consegui gravar a atualizacao"); return;
@@ -2669,6 +2792,7 @@ static void install_update(void) {
     fileXioRemove(APPDIR "ps2console_novo.elf");
     { char v[24]; snprintf(v, sizeof v, "%s\n", upd_ver); write_file(APPDIR "native_version.txt", v, 0); }
     write_file(APPDIR "native_ok.txt", "", 0);
+    { char w[24]; snprintf(w, sizeof w, "%s 0\n", upd_ver); write_file(TRY_FILE, w, 0); }   // 3.3: a nova ainda vai provar que abre
     // copia do memory card (boot direto do FreeMcBoot) tambem fica nova
     int fd = fileXioOpen("mc0:/PS2CONSOLE/ps2console.elf", 1);
     if (fd >= 0) { fileXioClose(fd); if (write_all("mc0:/PS2CONSOLE/ps2console.elf", upd_buf, upd_len)) nlog("copia do memory card nao atualizou"); }
@@ -2821,6 +2945,7 @@ int main(void) {
         if (!mc) cfg_load();
     }
     cfg_save();   // garante a copia no memory card
+    if (usb) safe_check();   // 3.3: Ponto seguro (se esta versao nao abriu bem da ultima vez, volta para a anterior)
 #endif
     splash("Procurando jogos");
     scan_all();
@@ -2887,6 +3012,9 @@ int main(void) {
         { static int seen; if ((disc_state != 0) != seen) { seen = disc_state != 0; reload_games(sel_g < ngames && !is_disc(&games[sel_g]) ? games[sel_g].file : NULL); } }   // 3.3: disco entra/sai da lista
         if (disc_state == 1) { disc_state = 2; char m[96]; snprintf(m, sizeof m, "Disco inserido: %.50s (%s)", disc_title(), disc_test); toast(m); }
         if (ana_drift == 1) { ana_drift = 2; nlog("analogico mexendo sozinho"); toast("O analogico parece mexer sozinho: pode ser desgaste do controle"); }
+#ifndef DEMO
+        if (auto_diag && net_state == 2 && !diag_req) { auto_diag = 0; diag_build(); diag_done = 0; diag_req = 1; }   // 3.3: aviso de travada
+#endif
         if (diag_done) { toast(diag_done == 1 ? "Diagnostico enviado" : "Nao consegui enviar o diagnostico"); diag_done = 0; }   // 3.1
         { static int was; if (cv_state == 2 && was != 2) {
             if (cv_got > 0) { art_reset();
@@ -2921,6 +3049,9 @@ int main(void) {
             if (t > 2 && d > 1) fr_lost += d - 1;
             fdt = vb_n ? d : 1; anim_t += fdt - 1;
         }
+#ifdef DEMO
+        if (t == 1500) { const char *o[] = {"Menos de 6 meses", "Entre 6 meses e 1 ano", "Mais de 1 ano", "Nao sei"}; mbox("Manutencao do PS2", "Quando foi a ultima limpeza de poeira?", o, 4); }   // so para a foto do emulador
+#endif
 #ifndef DEMO
         if (t == 180) { mark_ok(); fix_fmcb(); }
         if (t == 420) maint_check();

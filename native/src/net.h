@@ -23,6 +23,7 @@ static volatile int net_busy;              // 1 enquanto a thread usa a rede
 static volatile int upd_state;             // 0 nada, 1 baixando, 2 baixado (na memoria), 3 falhou
 static volatile int upd_prog, upd_total;
 static char upd_ver[16];
+static char upd_skip[16]; static volatile int upd_manual;   // 3.3: versao que travou ao abrir (o Ponto seguro voltou dela): so baixa de novo se ele pedir
 static char *upd_buf; static int upd_len;
 static char rmsg[240]; static volatile int rmsg_seq;      // mensagem remota para a tela
 static char ctl_play[96]; static volatile int ctl_play_seq; // "jogar <nome>" para a thread principal
@@ -223,6 +224,8 @@ static void check_update(void) {
     const char *z = strstr(o, "\"size\""); if (z) sscanf(z + 6, " : %d", &size);
     free(o);
     if (!ver[0] || size < 100000 || !strcmp(ver, VERSION)) return;
+    if (upd_skip[0] && !strcmp(ver, upd_skip) && !upd_manual) return;   // 3.3
+    upd_manual = 0;
     snprintf(upd_ver, sizeof upd_ver, "%s", ver);
     upd_total = size; upd_prog = 0; upd_state = 1;
     // o githack so entrega texto por HTTP (binario vira HTTPS): baixa a copia em base64, em pedacos de 256 KB
@@ -491,7 +494,7 @@ static void net_thread(void *arg) {
         if (cv_req) { cv_req = 0; covers_sync(); }
         if (diag_req) { diag_done = post_log("diagnostico", diag_buf) == 200 ? 1 : 2; diag_req = 0; }   // 3.1
         if (art_req) { art_req = 0; if (upd_state == 0 && last_commit[0]) install_pkg("art", APPDIR); }   // 3.1: "Recarregar capas e prints" (antes so valia ao ligar)
-        if (upd_req) { upd_req = 0; if (upd_state == 0 || upd_state == 3) { upd_state = 0; check_update(); } }
+        if (upd_req) { upd_req = 0; if (upd_state == 0 || upd_state == 3) { upd_state = 0; upd_manual = 1; check_update(); } }
         for (int k = 0; k < 20 && fs_req_seq && !fs_out_ready; k++) usleep(100 * 1000);   // da tempo da tela ler
         if (fs_out_ready) {
             char *d = malloc(7000);
@@ -554,6 +557,7 @@ static char pk_dest[220], inst_name[32]; static char *pk_buf; static int pk_len,
 static char fs_req[200], fs_out[1700];
 static volatile long net_clock_off;
 static char upd_ver[16], rmsg[240], ctl_play[96], net_ip[20], st_line[200];
+static char upd_skip[16];
 static char *upd_buf; static int upd_len;
 static char cv_ids[1600], news_txt[240]; static volatile int cv_req, cv_post, cv_state, cv_got, cv_want, news_seq, news_req;
 static void net_start(void) {}
