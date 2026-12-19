@@ -37,7 +37,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "3.3.1"
+#define VERSION "3.4"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define PREV_ELF APPDIR "ps2console_anterior.elf"   // 3.3: Ponto seguro
 #define PREV_VER APPDIR "anterior_versao.txt"
@@ -255,6 +255,9 @@ static float ease(float k) { float r = 1 - k, p = r; for (u32 i = 1; i < fdt; i+
 // 3.0: modo leve (sem o contorno girando e sem a capa "respirando"), painel de desempenho e vibracao ao abrir jogo
 static int lite_f = -1, perf_on, rum_off = -1, rum_n;
 static int lite_on(void) { if (lite_f < 0) lite_f = file_exists(APPDIR "modo_leve.txt"); return lite_f; }
+static int black_f = -1, auto_off = -1;   // 3.4: fundo preto (fundo_preto.txt) e desligar sozinho parado (desligar_sozinho.txt = minutos)
+static int black_on(void) { if (black_f < 0) black_f = file_exists(APPDIR "fundo_preto.txt"); return black_f; }
+static volatile int pad_lost;   // 3.4: 1 = controle saiu (avisar), 2 = avisado, 3 = voltou (avisar)
 static float DX;   // deslocamento horizontal do conteudo (animacao de troca de aba)
 static void tbind(GSTEXTURE *t) {   // 3.1: conta quanta memoria de video as imagens deste quadro pedem
     gsKit_TexManager_bind(gs, t);
@@ -1328,7 +1331,9 @@ static int rumble_ok;
 static u32 pad_read(void) {
     if (!pad_ok) return 0;
     int st = padGetState(0, 0);
-    if (st != PAD_STATE_STABLE && st != PAD_STATE_FINDCTP1) return 0;
+    static int was_ok, bad_n;   // 3.4: aviso de controle desconectado / conectado de novo
+    if (st != PAD_STATE_STABLE && st != PAD_STATE_FINDCTP1) { if (was_ok && ++bad_n == 90) { pad_lost = 1; was_ok = 0; } return 0; }
+    bad_n = 0; if (!was_ok) { if (pad_lost == 2) pad_lost = 3; was_ok = 1; }
     if (!rumble_ok && st == PAD_STATE_STABLE) {   // 3.0: motores do DualShock (uma vez)
         rumble_ok = -1;
         if (padInfoAct(0, 0, -1, 0) > 0) { static char al[6] = {0, 1, 0xff, 0xff, 0xff, 0xff}; if (padSetActAlign(0, 0, al)) rumble_ok = 1; }
@@ -1365,10 +1370,12 @@ static void busy(const char *s) {
     present();
 }
 static void music_stop(void); static void wk_park(void), wk_resume(void); static void rumble_stop(void);
+static Game *launch_g;   // 3.4: tela de abertura do jogo (capa grande e nome) antes de carregar
+static void game_splash(Game *g);
 static void launch(const char *path, int argc, char **argv) {
     rumble_stop();
     music_stop();
-    busy("Abrindo...");
+    if (launch_g) { game_splash(launch_g); launch_g = NULL; } else busy("Abrindo...");
     net_quiet();
     LoadELFFromFileWithPartitionNoReset(path, NULL, argc, argv);
     wk_resume();
@@ -1464,6 +1471,7 @@ static void play(Game *g) {
     if (g->gsm % 5) argv[n++] = (char *)GSM[g->gsm % 5];
     if (g->gc % NGC) { snprintf(gca, sizeof gca, "-gc=%s", GC_ARG[g->gc % NGC]); argv[n++] = gca; }   // 2.8: compatibilidade escolhida no "..."
     { char f[160]; snprintf(f, sizeof f, "%s", g->file); recent_push(base_name(f)); }   // 2.8: ordem "ultimos jogados"
+    launch_g = g;
     launch("mass0:/APPS/neutrino/neutrino.elf", n, argv);
 }
 
@@ -1638,6 +1646,57 @@ static void residue_clean(void) {
 static void background(void); static void topbar(void);
 static void tri(float x0, float y0, float x1, float y1, float x2, float y2, u64 c);
 static int mbox_eat;   // 3.3.1: o loop principal ignora o controle ate todos os botoes soltarem
+static void background(void); static void topbar(void);
+static void game_splash(Game *g) {
+    if (open_mark) { fileXioRemove(APPDIR "aberto.txt"); open_mark = 0; }   // saida normal
+    int has = cover_ok && cover_for >= 0 && cover_for < ngames && &games[cover_for] == g;
+    for (int f = 0; f <= 36; f++) {
+        float k = f / 18.0f; if (k > 1) k = 1; k = 1 - (1 - k) * (1 - k);
+        int a = (int)(0x80 * k);
+        rect(0, 0, CW, CH, RGBA(0, 0, 0, 0x80));
+        float sz = CH * 0.52f, x = CW / 2 - sz / 2, y = CH * 0.16f - (1 - k) * 12;
+        if (has) {
+            float side = cover.Width < cover.Height ? cover.Width : cover.Height;
+            float v0 = cover.Height - side; if (v0 > cover.Height * 0.12f) v0 = cover.Height * 0.12f;
+            tex_rrect(&cover, x, y, sz, sz, 22, (cover.Width - side) / 2, v0, side, side, RGBA(255, 255, 255, a));
+        } else rrect(x, y, sz, sz, 22, RGBA(g->r, g->g, g->b, a));
+        char nm[132]; fit(nm, g->title, CW - 120, 1);
+        text_c(CW / 2, y + sz + 22, nm, 1, RGBA(255, 255, 255, a));
+        text_c(CW / 2, y + sz + 30 + line_h(1), "Abrindo...", 0, RGBA(154, 166, 200, a));
+        present();
+    }
+}
+// 3.4: caixa de leitura (novidades): mesma caixa preta do aviso, so com X para fechar
+static void info_box(const char *title, const char **ln, int n) {
+    u32 old = 0xFFFF;
+    for (int f = 0; f < 60 * 120; f++) {
+        u32 now = pad_read(), p = now & ~old; old = now;
+#ifdef DEMO
+        p = f == 600 ? PAD_CROSS : 0;
+#endif
+        if (p & (PAD_CROSS | PAD_CIRCLE)) { for (int k = 0; k < 90 && pad_read(); k++) { background(); topbar(); present(); } mbox_eat = 1; return; }
+        background(); topbar();
+        rect(0, 0, CW, CH, RGBA(0, 0, 0, 0x40));
+        float lh = line_h(0) + 4, w = 560, h = 92 + line_h(1) + n * lh, x = CW / 2 - w / 2, y = CH / 2 - h / 2;
+        rrect(x, y, w, h, 22, RGBA(0, 0, 0, 0x78));
+        text(x + 32, y + 20, title, 1, RGBA(255, 255, 255, 0x80));
+        for (int i = 0; i < n; i++) text(x + 32, y + 34 + line_h(1) + i * lh, ln[i], 0, ln[i][0] == '-' ? RGBA(235, 240, 255, 0x80) : RGBA(154, 166, 200, 0x80));
+        btn(x + w - 130, y + h - 26, B_CROSS, "Fechar");
+        present();
+    }
+}
+static const char *NEWS34[] = {
+    "- Ponto seguro: se uma versao nova travar, volta sozinho",
+    "- Disco: leitura mais paciente, com aviso se nao ler",
+    "- Aviso de manutencao nao abre mais o jogo",
+    "- Letras e contorno da capa mais finos",
+    "- Nome da musica rola quando e longo",
+    "- Capa grande na tela ao abrir um jogo",
+    "- Aviso quando o controle desconecta",
+    "- Ajustes: desligar sozinho parado e fundo preto",
+    "3.3: Ponto seguro, limpeza de residuos, disco na lista"};
+#define NNEWS34 9
+static void news_box(void) { info_box("Novidades da versao " VERSION, NEWS34, NNEWS34); }
 static int mbox(const char *title, const char *sub, const char **opt, int n) {
     int sel = 0; u32 old = 0xFFFF;
     for (int f = 0; f < 60 * 120; f++) {
@@ -1752,6 +1811,7 @@ static void background(void) {
         rect(0, 0, CW, CH, RGBA(6, 8, 20, 0x34));   // veu uniforme: o texto le bem e nao forma faixas
         return;
     }
+    if (black_on()) { rect(0, 0, CW, CH, RGBA(0, 0, 0, 0x80)); return; }   // 3.4: fundo preto (mais leve: sem as bolhas)
     static const float B[4][6] = {   // x, y, raio, r, g, b
         {0.82f, 0.18f, 230, 40, 90, 220}, {0.62f, 0.78f, 260, 70, 40, 190}, {0.12f, 0.95f, 200, 20, 110, 200}, {0.95f, 0.70f, 150, 110, 60, 230}};
     for (int i = 0; i < 4; i++) {
@@ -1918,7 +1978,7 @@ static void draw_vinyl(float x, float cy, GSTEXTURE *ct) {
     }
     TS = 0.66f; text(tx + 19, cy - line_h(0) - 1, "Tocando agora", 0, RGBA(154, 166, 200, ta));
     {   // nome da musica: diminui ate caber inteiro antes da borda (a TV corta as pontas da imagem)
-        const char *mn = mus_name[0] ? mus_name : "Musica do jogo"; float maxw = CW - tx - 96;   // 3.3.1: folga maior (a TV corta a borda)
+        const char *mn = mus_name[0] ? mus_name : "Musica do jogo"; float maxw = CW - tx - 150;   // 3.4: folga maior (a TV corta a borda)
         TS = 0.62f; while (TS > 0.50f && text_w(mn, 1) > maxw) TS -= 0.04f;
         char nm[132]; snprintf(nm, sizeof nm, "%s", mn);
         if (text_w(nm, 1) > maxw) {   // 3.3.1: nome longo rola devagar (para no comeco e no fim) em vez de cortar com "..."
@@ -2066,8 +2126,8 @@ static void draw_list(const char **labels, int n, int sel) {
     }
 }
 
-static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", "", "", "", "", "Teste de hardware", "", "", "Baixar as capas que faltam", "Novidades", "", "Recarregar capas e prints", "", "", "", "", "Enviar diagnostico", "Limpeza de poeira", "Almofada termica", "Jogo do disco", "Disco na bandeja ao ligar"};
-#define NSET 30
+static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", "", "", "", "", "Teste de hardware", "", "", "Baixar as capas que faltam", "Novidades", "", "Recarregar capas e prints", "", "", "", "", "Enviar diagnostico", "Limpeza de poeira", "Almofada termica", "Jogo do disco", "Disco na bandeja ao ligar", "", "", "Novidades das versoes"};
+#define NSET 33
 static int pin_mode; static char pin_buf[8]; static int pin_n;
 // nome do perfil pelo controle: setas mudam a letra e a posicao
 static const char NCH[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-:.'&!";
@@ -2193,6 +2253,9 @@ static void frame(void) {
         if (dl_st != disc_state) { dl_st = disc_state; if (disc_boot[0]) snprintf(dl, sizeof dl, "Jogo do disco: %.50s (%s)", disc_title(), disc_test); else snprintf(dl, sizeof dl, "Jogo do disco: nenhum disco de PS2 na bandeja"); }
         if (skip_disc == -2) { skip_disc = skip_disc_read(); snprintf(sk, sizeof sk, "Disco na bandeja ao ligar: %s", skip_disc < 0 ? "FreeMcBoot nao encontrado" : skip_disc ? "abre o PS2 Console" : "abre o jogo"); }
         l[28] = dl; l[29] = sk;
+        if (auto_off < 0) { char b[8] = ""; auto_off = read_file(APPDIR "desligar_sozinho.txt", b, sizeof b - 1) > 0 ? atoi(b) : 0; }
+        char ao[56]; if (auto_off > 0) snprintf(ao, sizeof ao, "Desligar sozinho parado: depois de %d min", auto_off); else snprintf(ao, sizeof ao, "Desligar sozinho parado: nunca"); l[30] = ao;
+        l[31] = black_on() ? "Fundo: preto (mais leve)" : "Fundo: azul com bolhas";
         char od[48]; snprintf(od, sizeof od, "Ordem dos jogos: %s", ORD_NAME[sort_mode < 0 ? 0 : sort_mode]); l[16] = od;
         char cvl[64]; if (cv_state == 1) snprintf(cvl, sizeof cvl, "Baixar as capas que faltam (procurando...)"); else l[17] = SET[17];
         if (cv_state == 1) l[17] = cvl;
@@ -2673,6 +2736,12 @@ static void input(u32 p) {
                 else if (skip_disc_set(!skip_disc)) { int was = skip_disc; skip_disc = -2; toast(was ? "Pronto: com disco na bandeja, o jogo abre ao ligar" : "Pronto: com disco na bandeja, o PS2 Console abre ao ligar"); }
                 else toast("Nao consegui mudar: o memory card ficou como estava");
             }
+            if (sel_s == 30) {   // 3.4: nunca -> 30 min -> 1 h -> 2 h -> nunca
+                auto_off = auto_off <= 0 ? 30 : auto_off == 30 ? 60 : auto_off == 60 ? 120 : 0;
+                if (auto_off) { char b[8]; snprintf(b, sizeof b, "%d\n", auto_off); write_file(APPDIR "desligar_sozinho.txt", b, 0); } else fileXioRemove(APPDIR "desligar_sozinho.txt");
+            }
+            if (sel_s == 31) { if (black_on()) { fileXioRemove(APPDIR "fundo_preto.txt"); black_f = 0; } else { write_file(APPDIR "fundo_preto.txt", "1\n", 0); black_f = 1; } }
+            if (sel_s == 32) news_box();
             if (sel_s == 26) { man_set(APPDIR "manut_poeira.txt"); toast("Anotado: limpeza feita hoje. Aviso de novo em 6 meses"); }
             if (sel_s == 27) { man_set(APPDIR "manut_almofada.txt"); toast("Anotado: almofada trocada hoje. Aviso de novo em 2 anos"); }
             if (sel_s == 25) {   // 3.1: manda um resumo do desempenho pela internet (so quando ele aperta)
@@ -2975,7 +3044,8 @@ int main(void) {
 #endif
     if (cfg_pending) confirm_video();
 #ifndef DEMO
-    { char b[8] = ""; theme = read_file(APPDIR "tema.txt", b, sizeof b - 1) > 0 ? atoi(b) % NTHEME : 1; if (theme < 0) theme = 1; }   // 2.9: Azul se nunca escolheu
+    { char b[8] = ""; theme = read_file(APPDIR "tema.txt", b, sizeof b - 1) > 0 ? atoi(b) % NTHEME : 1; if (theme < 0) theme = 1; }
+    { char b[8] = ""; auto_off = read_file(APPDIR "desligar_sozinho.txt", b, sizeof b - 1) > 0 ? atoi(b) : 0; }   // 3.4   // 2.9: Azul se nunca escolheu
     { char b[16] = ""; art_auto = read_file(ART_MARK, b, sizeof b) <= 0 || strncmp(b, ART_VER, strlen(ART_VER)) != 0; }
     { char b[16] = ""; mus_auto = read_file(MUS_MARK, b, sizeof b) <= 0 || strncmp(b, MUS_VER, strlen(MUS_VER)) != 0; }
     if (!file_exists(APPDIR "offline.txt")) net_start();
@@ -3029,6 +3099,11 @@ int main(void) {
         if (pk_state == 1) pk_write();
         if (!cv_auto_done && net_state == 2 && ngames && clock_frame % 60 == 0 && covers_missing(0) >= 0) cv_auto_done = 1;   // uma vez por vez que liga
         { static int seen; if ((disc_state != 0) != seen) { seen = disc_state != 0; reload_games(sel_g < ngames && !is_disc(&games[sel_g]) ? games[sel_g].file : NULL); } }   // 3.3: disco entra/sai da lista
+        if (pad_lost == 1) { pad_lost = 2; toast("Controle desconectado: confira o cabo na porta 1"); }   // 3.4
+        if (pad_lost == 3) { pad_lost = 0; toast("Controle conectado de novo"); }
+#ifndef DEMO
+        if (auto_off > 0 && idle_f > (unsigned)auto_off * 3600u && upd_state != 1 && inst_state != 1) { nlog("desligou sozinho: parado no menu"); busy("Desligando..."); net_quiet(); poweroffShutdown(); }   // 3.4
+#endif
         if (disc_fail == 1) { disc_fail = 2; char lm[110]; snprintf(lm, sizeof lm, "disco nao leu: %s", disc_dbg); nlog(lm); toast("O disco nao foi lido. Tire e coloque de novo, ou mande o diagnostico"); }
         if (disc_state == 1) { disc_state = 2; { char lm[120]; snprintf(lm, sizeof lm, "disco %s: %d KB/s, %d erros", disc_id, disc_kbps, disc_err); nlog(lm); } char m[96]; snprintf(m, sizeof m, "Disco inserido: %.50s (%s)", disc_title(), disc_test); toast(m); }
         if (ana_drift == 1) { ana_drift = 2; nlog("analogico mexendo sozinho"); toast("O analogico parece mexer sozinho: pode ser desgaste do controle"); }
@@ -3070,10 +3145,13 @@ int main(void) {
             fdt = vb_n ? d : 1; anim_t += fdt - 1;
         }
 #ifdef DEMO
+        if (t == 900) news_box();   // so para a foto do emulador
         if (t == 1500) { const char *o[] = {"Menos de 6 meses", "Entre 6 meses e 1 ano", "Mais de 1 ano", "Nao sei"}; mbox("Manutencao do PS2", "Quando foi a ultima limpeza de poeira?", o, 4); }   // so para a foto do emulador
 #endif
 #ifndef DEMO
         if (t == 180) { mark_ok(); fix_fmcb(); }
+        if (t == 300) { char b[16] = ""; read_file(APPDIR "versao_vista.txt", b, sizeof b - 1); b[strcspn(b, "\r\n")] = 0;
+            if (strcmp(b, VERSION)) { write_file(APPDIR "versao_vista.txt", VERSION "\n", 0); if (b[0] || file_exists(PREV_VER)) news_box(); } }   // 3.4: novidades na 1a vez de cada versao
         if (t == 420) maint_check();
 #endif
     }
