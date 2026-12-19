@@ -1,0 +1,7 @@
+Setting $HOME to /home/runner/work/ps2stix-catalogo/ps2stix-catalogo/RetroArch-Linux-x86_64/RetroArch-Linux-x86_64.AppImage.home
+/usr/bin/xdg-screensaver: 885: xset: not found
+/usr/bin/xdg-screensaver: 893: [: Illegal number: 
+/usr/bin/xdg-screensaver: 632: xset: not found
+Xlib:  extension "XFree86-VidModeExtension" missing on display ":99".
+ALSA lib seq_hw.c:466:(snd_seq_hw_open) open /dev/snd/seq failed: No such file or directory
+InitializeImpl
