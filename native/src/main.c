@@ -37,7 +37,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "3.5"
+#define VERSION "3.6"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define PREV_ELF APPDIR "ps2console_anterior.elf"   // 3.3: Ponto seguro
 #define PREV_VER APPDIR "anterior_versao.txt"
@@ -1721,13 +1721,56 @@ static void info_box(const char *title, const char **ln, int n) {
         present();
     }
 }
+// 3.6: saves no memory card (so le): pastas de jogo e quanto cada uma ocupa
+static long alarm_at;   // 3.6: hora (time) em que o alarme toca; 0 = desligado
+static long dir_kb(const char *d) {
+    int fd = fileXioDopen(d); if (fd < 0) return 0; iox_dirent_t e; long b = 0;
+    while (fileXioDread(fd, &e) > 0) if (!(e.stat.mode & FIO_S_IFDIR)) b += e.stat.size;
+    fileXioDclose(fd); return (b + 1023) / 1024;
+}
+static void saves_box(void) {
+    static char ln[14][72]; static const char *lp[14]; int n = 0;
+    typedef struct { char name[40]; long kb; } Sv; static Sv sv[64]; int ns = 0; long tot = 0;
+    int fd = fileXioDopen("mc0:/");
+    if (fd < 0) { lp[0] = "Memory card 1 nao encontrado"; info_box("Saves no memory card", lp, 1); return; }
+    iox_dirent_t e;
+    while (fileXioDread(fd, &e) > 0 && ns < 64) {
+        if (!(e.stat.mode & FIO_S_IFDIR) || e.name[0] == '.') continue;
+        const char *sys[] = {"BOOT", "SYS-CONF", "PS2CONSOLE", "OPL", "APPS", "BAEXEC", "BEEXEC", "BIEXEC", "BCEXEC", "BXEXEC", "B?EXEC", "FORTUNA", "PS2BBL"};
+        int skip = 0; for (int k = 0; k < 13; k++) if (!strncasecmp(e.name, sys[k], strlen(sys[k]))) skip = 1;
+        if (skip) continue;
+        snprintf(sv[ns].name, sizeof sv[ns].name, "%s", e.name); ns++;
+    }
+    fileXioDclose(fd);
+    for (int i = 0; i < ns; i++) { char d[64]; snprintf(d, sizeof d, "mc0:/%s", sv[i].name); sv[i].kb = dir_kb(d); tot += sv[i].kb; }
+    for (int i = 0; i < ns; i++) for (int j = i + 1; j < ns; j++) if (sv[j].kb > sv[i].kb) { Sv t = sv[i]; sv[i] = sv[j]; sv[j] = t; }
+    snprintf(ln[n], 72, "%d saves, %ld KB de 8192 KB usados", ns, tot); lp[n] = ln[n]; n++;
+    for (int i = 0; i < ns && n < 12; i++) {
+        const char *nm = sv[i].name; char id[16] = "";   // pasta tipo BASLUS-21678...: acha o nome do jogo pelo codigo
+        if (strlen(nm) >= 12) snprintf(id, sizeof id, "%.4s_%.3s.%.2s", nm + 2, nm + 7, nm + 10);
+        for (int g = 0; g < ngames && id[0]; g++) if (!strcasecmp(games[g].id, id)) { nm = games[g].title; break; }
+        snprintf(ln[n], 72, "- %.48s: %ld KB", nm, sv[i].kb); lp[n] = ln[n]; n++;
+    }
+    if (ns > 11) { snprintf(ln[n], 72, "e mais %d", ns - 11); lp[n] = ln[n]; n++; }
+    info_box("Saves no memory card", lp, n);
+}
+// 3.6: armazenamento: os jogos que mais ocupam o pendrive
+static void storage_box(void) {
+    static char ln[14][72]; static const char *lp[14]; int n = 0; float tot = 0;
+    static int ix[256]; int m = 0;
+    for (int i = 0; i < ngames && m < 256; i++) if (!is_disc(&games[i])) { ix[m++] = i; tot += games[i].gb; }
+    for (int i = 0; i < m; i++) for (int j = i + 1; j < m; j++) if (games[ix[j]].gb > games[ix[i]].gb) { int t = ix[i]; ix[i] = ix[j]; ix[j] = t; }
+    snprintf(ln[n], 72, "%d jogos, %.1f GB no pendrive", m, tot); lp[n] = ln[n]; n++;
+    for (int i = 0; i < m && n < 12; i++) { snprintf(ln[n], 72, "- %.48s: %.1f GB", games[ix[i]].title, games[ix[i]].gb); lp[n] = ln[n]; n++; }
+    info_box("Armazenamento dos jogos", lp, n);
+}
 static const char *NEWS34[] = {
-    "- Nota de 1 a 5 estrelas no ... de cada jogo",
-    "- Ordem dos jogos por nota (Ajustes)",
-    "- Copia que o leitor nao le sai da lista, so avisa",
-    "- Confere o boot direto do FreeMcBoot (so le)",
-    "3.4: capa ao abrir jogo, temperatura, fundo preto",
-    "3.4: desligar sozinho parado, aviso de controle"};
+    "- Ajustes: saves no memory card, com o tamanho",
+    "- Ajustes: armazenamento dos jogos no pendrive",
+    "- Ajustes: alarme de 15 min, 30 min ou 1 h",
+    "3.5: nota em estrelas e ordem por nota",
+    "3.5: copia que o leitor nao le sai da lista",
+    "3.4: capa ao abrir jogo, temperatura, fundo preto"};
 #define NNEWS34 6
 static void news_box(void) { info_box("Novidades da versao " VERSION, NEWS34, NNEWS34); }
 static int mbox(const char *title, const char *sub, const char **opt, int n) {
@@ -2161,8 +2204,8 @@ static void draw_list(const char **labels, int n, int sel) {
     }
 }
 
-static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", "", "", "", "", "Teste de hardware", "", "", "Baixar as capas que faltam", "Novidades", "", "Recarregar capas e prints", "", "", "", "", "Enviar diagnostico", "Limpeza de poeira", "Almofada termica", "Jogo do disco", "Disco na bandeja ao ligar", "", "", "Novidades das versoes"};
-#define NSET 33
+static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", "", "", "", "", "Teste de hardware", "", "", "Baixar as capas que faltam", "Novidades", "", "Recarregar capas e prints", "", "", "", "", "Enviar diagnostico", "Limpeza de poeira", "Almofada termica", "Jogo do disco", "Disco na bandeja ao ligar", "", "", "Novidades das versoes", "Saves no memory card", "Armazenamento dos jogos", ""};
+#define NSET 36
 static int pin_mode; static char pin_buf[8]; static int pin_n;
 // nome do perfil pelo controle: setas mudam a letra e a posicao
 static const char NCH[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-:.'&!";
@@ -2292,6 +2335,7 @@ static void frame(void) {
         if (auto_off < 0) { char b[8] = ""; auto_off = read_file(APPDIR "desligar_sozinho.txt", b, sizeof b - 1) > 0 ? atoi(b) : 0; }
         char ao[56]; if (auto_off > 0) snprintf(ao, sizeof ao, "Desligar sozinho parado: depois de %d min", auto_off); else snprintf(ao, sizeof ao, "Desligar sozinho parado: nunca"); l[30] = ao;
         l[31] = black_on() ? "Fundo: preto (mais leve)" : "Fundo: azul com bolhas";
+        char alm[48]; if (alarm_at) { long r = (alarm_at - (long)time(NULL) + 59) / 60; if (r < 0) r = 0; snprintf(alm, sizeof alm, "Alarme: toca em %ld min (aperte para mudar)", r); } else snprintf(alm, sizeof alm, "Alarme: desligado"); l[35] = alm;
         char od[48]; snprintf(od, sizeof od, "Ordem dos jogos: %s", ORD_NAME[sort_mode < 0 ? 0 : sort_mode]); l[16] = od;
         char cvl[64]; if (cv_state == 1) snprintf(cvl, sizeof cvl, "Baixar as capas que faltam (procurando...)"); else l[17] = SET[17];
         if (cv_state == 1) l[17] = cvl;
@@ -2780,6 +2824,13 @@ static void input(u32 p) {
             }
             if (sel_s == 31) { if (black_on()) { fileXioRemove(APPDIR "fundo_preto.txt"); black_f = 0; } else { write_file(APPDIR "fundo_preto.txt", "1\n", 0); black_f = 1; } }
             if (sel_s == 32) news_box();
+            if (sel_s == 33) saves_box();   // 3.6
+            if (sel_s == 34) storage_box();
+            if (sel_s == 35) {   // 3.6: alarme no menu: desligado -> 15 min -> 30 min -> 1 h -> desligado (nao toca dentro do jogo)
+                static const int M[] = {0, 15, 30, 60}; static int k; k = (k + 1) % 4;
+                alarm_at = M[k] ? (long)time(NULL) + M[k] * 60L : 0;
+                char t[48]; if (M[k]) snprintf(t, sizeof t, "Alarme em %d min", M[k]); else snprintf(t, sizeof t, "Alarme desligado"); toast(t);
+            }
             if (sel_s == 26) { man_set(APPDIR "manut_poeira.txt"); toast("Anotado: limpeza feita hoje. Aviso de novo em 6 meses"); }
             if (sel_s == 27) { man_set(APPDIR "manut_almofada.txt"); toast("Anotado: almofada trocada hoje. Aviso de novo em 2 anos"); }
             if (sel_s == 25) {   // 3.1: manda um resumo do desempenho pela internet (so quando ele aperta)
@@ -3137,6 +3188,7 @@ int main(void) {
         if (pk_state == 1) pk_write();
         if (!cv_auto_done && net_state == 2 && ngames && clock_frame % 60 == 0 && covers_missing(0) >= 0) cv_auto_done = 1;   // uma vez por vez que liga
         { static int seen; if ((disc_state != 0) != seen) { seen = disc_state != 0; reload_games(sel_g < ngames && !is_disc(&games[sel_g]) ? games[sel_g].file : NULL); } }   // 3.3: disco entra/sai da lista
+        if (alarm_at && clock_frame % 60 == 0 && (long)time(NULL) >= alarm_at) { alarm_at = 0; rumble(40); toast("Alarme: deu a hora"); nlog("alarme tocou"); }   // 3.6
         if (pad_lost == 1) { pad_lost = 2; toast("Controle desconectado: confira o cabo na porta 1"); }   // 3.4
         if (pad_lost == 3) { pad_lost = 0; toast("Controle conectado de novo"); }
 #ifndef DEMO
@@ -3193,6 +3245,7 @@ int main(void) {
         }
 #ifdef DEMO
         if (t == 900) news_box();   // so para a foto do emulador
+        if (t == 2400) storage_box();   // so para a foto do emulador
         if (t == 1500) { const char *o[] = {"Menos de 6 meses", "Entre 6 meses e 1 ano", "Mais de 1 ano", "Nao sei"}; mbox("Manutencao do PS2", "Quando foi a ultima limpeza de poeira?", o, 4); }   // so para a foto do emulador
 #endif
 #ifndef DEMO
