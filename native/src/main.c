@@ -1768,10 +1768,11 @@ static const char *NEWS34[] = {
     "- Ajustes: saves no memory card, com o tamanho",
     "- Ajustes: armazenamento dos jogos no pendrive",
     "- Ajustes: alarme de 15 min, 30 min ou 1 h",
+    "- Ajustes: consertar boot direto do FreeMcBoot",
     "3.5: nota em estrelas e ordem por nota",
     "3.5: copia que o leitor nao le sai da lista",
     "3.4: capa ao abrir jogo, temperatura, fundo preto"};
-#define NNEWS34 6
+#define NNEWS34 7
 static void news_box(void) { info_box("Novidades da versao " VERSION, NEWS34, NNEWS34); }
 static int mbox(const char *title, const char *sub, const char **opt, int n) {
     int sel = 0; u32 old = 0xFFFF;
@@ -2204,8 +2205,8 @@ static void draw_list(const char **labels, int n, int sel) {
     }
 }
 
-static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", "", "", "", "", "Teste de hardware", "", "", "Baixar as capas que faltam", "Novidades", "", "Recarregar capas e prints", "", "", "", "", "Enviar diagnostico", "Limpeza de poeira", "Almofada termica", "Jogo do disco", "Disco na bandeja ao ligar", "", "", "Novidades das versoes", "Saves no memory card", "Armazenamento dos jogos", ""};
-#define NSET 36
+static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", "", "", "", "", "Teste de hardware", "", "", "Baixar as capas que faltam", "Novidades", "", "Recarregar capas e prints", "", "", "", "", "Enviar diagnostico", "Limpeza de poeira", "Almofada termica", "Jogo do disco", "Disco na bandeja ao ligar", "", "", "Novidades das versoes", "Saves no memory card", "Armazenamento dos jogos", "", "Consertar boot direto (regrava a copia do memory card)"};
+#define NSET 37
 static int pin_mode; static char pin_buf[8]; static int pin_n;
 // nome do perfil pelo controle: setas mudam a letra e a posicao
 static const char NCH[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-:.'&!";
@@ -2638,16 +2639,38 @@ static void set_video(int v) {
     relaunch_self();
 }
 
+static int copy_file(const char *src, const char *dst);
+static long fsize(const char *p) { int fd = fileXioOpen(p, 1); if (fd < 0) return -1; long n = fileXioLseek(fd, 0, 2); fileXioClose(fd); return n; }
+// 3.6: o FreeMcBoot abre primeiro a copia do memory card (E1). Se ela ficou pela metade (card cheio ao atualizar),
+// ele desiste e mostra o menu. Ele aperta em Ajustes para regravar a copia a partir do pendrive (so esse arquivo).
+static int mc_elf_ok(void) {
+    long a = fsize("mc0:/PS2CONSOLE/ps2console.elf"), b = fsize(APPDIR "ps2console.elf");
+    if (a < 0 || b <= 0 || a != b) return 0;
+    int fa = fileXioOpen("mc0:/PS2CONSOLE/ps2console.elf", 1), fb = fileXioOpen(APPDIR "ps2console.elf", 1); int same = fa >= 0 && fb >= 0;
+    static char ba[16384], bb[16384];
+    while (same) { int ra = fileXioRead(fa, ba, sizeof ba), rb = fileXioRead(fb, bb, sizeof bb); if (ra != rb) same = 0; else if (ra <= 0) break; else if (memcmp(ba, bb, ra)) same = 0; }
+    if (fa >= 0) fileXioClose(fa); if (fb >= 0) fileXioClose(fb);
+    return same;
+}
+static void boot_fix(void) {
+    busy("Conferindo a copia do memory card...");
+    if (mc_elf_ok()) { toast("A copia do memory card esta igual a do pendrive"); nlog("boot direto: copia do mc ja estava certa"); return; }
+    busy("Gravando a copia no memory card (pode levar 1 minuto)...");
+    int r = copy_file(APPDIR "ps2console.elf", "mc0:/PS2CONSOLE/ps2console.elf");
+    int ok = r == 0 && mc_elf_ok();
+    char m[96]; snprintf(m, sizeof m, "boot direto: copia do mc regravada %s (mc %ld, pendrive %ld)", ok ? "ok" : "FALHOU", fsize("mc0:/PS2CONSOLE/ps2console.elf"), fsize(APPDIR "ps2console.elf")); nlog(m);
+    toast(ok ? "Pronto: desligue e ligue para testar o boot direto" : "Nao consegui gravar: o memory card pode estar cheio");
+}
 static void diag_build(void) {   // 3.1 (3.3: tambem enviado sozinho depois de uma travada)
                     int q = 0; for (int k = 0; k < NSLOT; k++) if (wk[k].st == 1 || wk[k].st == 2) q++;
                     temp_read();
                     snprintf(diag_buf, sizeof diag_buf,
                         "{\"versao\":\"" VERSION "\",\"imagem\":\"%s\",\"qps\":%d,\"perdidos\":%u,\"capa_ms\":%u,\"print_ms\":%u,\"fila\":%d,"
                         "\"cpu\":%d,\"gs\":%d,\"leitor\":%d,\"texturas_kb\":%u,\"vram_livre_kb\":%u,"
-                        "\"trocas\":%u,\"da_memoria\":%u,\"capa_max_ms\":%u,\"print_max_ms\":%u,\"jogos\":%d,\"fotos\":%d,\"modo_leve\":%d,\"painel\":%d,\"temp_bruto\":\"%s\",\"temp_c10\":%d,\"fmcb\":\"%s\",\"disco\":\"%s %s\"}",
+                        "\"trocas\":%u,\"da_memoria\":%u,\"capa_max_ms\":%u,\"print_max_ms\":%u,\"jogos\":%d,\"fotos\":%d,\"modo_leve\":%d,\"painel\":%d,\"temp_bruto\":\"%s\",\"temp_c10\":%d,\"fmcb\":\"%s\",\"mc_elf\":%ld,\"pen_elf\":%ld,\"disco\":\"%s %s\"}",
                         hd ? "1080i" : "480i", (int)(fps_now + 0.5f), (unsigned)fr_lost, pf_cov_ms, pf_snap_ms, q,
                         pm_cpu_pct, pm_gs_pct, pm_wk_pct, pm_tex_kb, vram_free_kb,
-                        tr_n, tr_cache, tr_cov_max, tr_snap_max, ngames, nphotos, lite_on(), perf_on, temp_raw, temp_c10, fmcb_info, disc_dbg, disc_test);
+                        tr_n, tr_cache, tr_cov_max, tr_snap_max, ngames, nphotos, lite_on(), perf_on, temp_raw, temp_c10, fmcb_info, fsize("mc0:/PS2CONSOLE/ps2console.elf"), fsize(APPDIR "ps2console.elf"), disc_dbg, disc_test);
 }
 static void input(u32 p) {
     if (name_mode) {
@@ -2825,6 +2848,7 @@ static void input(u32 p) {
             if (sel_s == 31) { if (black_on()) { fileXioRemove(APPDIR "fundo_preto.txt"); black_f = 0; } else { write_file(APPDIR "fundo_preto.txt", "1\n", 0); black_f = 1; } }
             if (sel_s == 32) news_box();
             if (sel_s == 33) saves_box();   // 3.6
+            if (sel_s == 36) boot_fix();
             if (sel_s == 34) storage_box();
             if (sel_s == 35) {   // 3.6: alarme no menu: desligado -> 15 min -> 30 min -> 1 h -> desligado (nao toca dentro do jogo)
                 static const int M[] = {0, 15, 30, 60}; static int k; k = (k + 1) % 4;
