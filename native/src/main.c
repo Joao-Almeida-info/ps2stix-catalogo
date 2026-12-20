@@ -37,7 +37,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "3.4.1"
+#define VERSION "3.5"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define PREV_ELF APPDIR "ps2console_anterior.elf"   // 3.3: Ponto seguro
 #define PREV_VER APPDIR "anterior_versao.txt"
@@ -106,7 +106,7 @@ static volatile int art_auto, art_req;   // art_req: 3.1, pedido pelo Ajustes
 #define MUS_VER "m2"   // trocar quando o pacote de musicas mudar: o PS2 baixa de novo uma vez
 #define MUS_MARK APPDIR "musica_ver.txt"
 static volatile int mus_auto;
-static char diag_buf[1000]; static volatile int diag_req, diag_done;   // 3.1: "Enviar diagnostico" (Ajustes)
+static char diag_buf[1600]; static volatile int diag_req, diag_done;   // 3.1: "Enviar diagnostico" (Ajustes)
 static unsigned vram_free_kb;   // 3.1: memoria de video que sobra para as imagens
 #include "net.h"
 
@@ -390,7 +390,7 @@ static float shoulder(float x, float cy, const char *k) {
 
 // ---------------------------------------------------------------- jogos e apps
 #define MAXG 300
-typedef struct { char title[96]; char file[160]; char arg[200]; char folder[12]; char id[16]; int idTried; float gb; u8 r, g, b; char ini[3]; GSTEXTURE thumb; int thumbState; int gsm; int noCover; int fav, hid; int rec, gc; } Game;
+typedef struct { char title[96]; char file[160]; char arg[200]; char folder[12]; char id[16]; int idTried; float gb; u8 r, g, b; char ini[3]; GSTEXTURE thumb; int thumbState; int gsm; int noCover; int fav, hid; int rec, gc; int nota; } Game;
 static Game games[MAXG]; static int ngames;
 static volatile int disc_state;   // 3.2: disco na bandeja. 0 nenhum, 1 novo (a tela avisa), 2 ja avisado
 static char disc_boot[64], disc_id[16], disc_test[24];
@@ -398,7 +398,7 @@ static void colorize(Game *g);
 static int is_disc(const Game *g) { return !strcmp(g->folder, "DISCO"); }
 static volatile int disc_nav;   // 3.4: disco que so o navegador do PS2 abre (copia, PS1): 1 = PS2/desconhecido, 2 = PS1
 static void disc_add(void) {   // 3.3: o jogo do disco entra como 1o da lista (capa pelo ID, selinho de disco)
-    if ((!disc_boot[0] && !disc_nav) || ngames >= MAXG) return;
+    if (!disc_boot[0] || ngames >= MAXG) return;   // 3.5: copia que o leitor nao le nao entra na lista (so o aviso)
     char t[96]; snprintf(t, sizeof t, "%s", disc_nav ? (disc_nav == 2 ? "Disco de PS1" : "Disco na bandeja") : disc_id);
     if (disc_id[0]) for (int i = 0; i < ngames; i++) if (!strcasecmp(games[i].id, disc_id)) { snprintf(t, sizeof t, "%s", games[i].title); break; }   // 3.4.1: sem ID pegava o nome do 1o jogo sem ID
     memmove(&games[1], &games[0], ngames * sizeof(Game)); ngames++;
@@ -562,8 +562,9 @@ static void list_set(const char *path, const char *n, int on) {   // tira o nome
 #define REC_FILE APPDIR "jogos_recentes.txt"
 #define REN_FILE APPDIR "jogos_nomes.txt"
 #define GC_FILE APPDIR "jogos_compat.txt"
+#define NOTA_FILE APPDIR "jogos_nota.txt"   // 3.5: nota de 1 a 5 estrelas
 static int sort_mode = -1;
-static const char *ORD_NAME[] = {"nome", "tamanho", "ultimos jogados"};
+static const char *ORD_NAME[] = {"nome", "tamanho", "ultimos jogados", "nota"};
 static const char *GC_ARG[] = {"", "0", "2", "3", "5", "7", "23"};
 static const char *GC_NAME[] = {"desligada", "0 (leitura rapida)", "2 (leitura sincrona)", "3 (sem ganchos)", "5 (DVD de 2 camadas)", "7 (corrige buffer)", "2 e 3 juntos"};
 #define NGC 7
@@ -572,6 +573,7 @@ static int cmp_fav(const void *a, const void *b) {
     if (x->fav != y->fav) return y->fav - x->fav;   // favoritos primeiro
     if (sort_mode == 1 && x->gb != y->gb) return x->gb > y->gb ? -1 : 1;   // maiores primeiro
     if (sort_mode == 2 && x->rec != y->rec) return x->rec - y->rec;       // jogado por ultimo primeiro
+    if (sort_mode == 3 && x->nota != y->nota) return y->nota - x->nota;   // 3.5: maior nota primeiro
     return strcasecmp(x->title, y->title);
 }
 static void recent_push(const char *n) {   // poe o jogo no topo da lista de recentes (ate 60)
@@ -607,14 +609,15 @@ static void line_put(const char *path, const char *n, char sep, const char *val)
     o[m] = 0; write_file(path, o, 0);
 }
 static void marks_apply(void) {
-    static char fb[4096], hb[4096], rb[4096], nb[8192], cb[4096]; fb[0] = hb[0] = rb[0] = nb[0] = cb[0] = 0;
+    static char fb[4096], hb[4096], rb[4096], nb[8192], cb[4096], sb[4096]; fb[0] = hb[0] = rb[0] = nb[0] = cb[0] = sb[0] = 0;
     if (read_file(FAV_FILE, fb, sizeof fb) < 0) fb[0] = 0;
     if (read_file(HID_FILE, hb, sizeof hb) < 0) hb[0] = 0;
     if (read_file(REC_FILE, rb, sizeof rb) < 0) rb[0] = 0;
     if (read_file(REN_FILE, nb, sizeof nb) < 0) nb[0] = 0;
     if (read_file(GC_FILE, cb, sizeof cb) < 0) cb[0] = 0;
+    if (read_file(NOTA_FILE, sb, sizeof sb) < 0) sb[0] = 0;
     if (show_hidden < 0) show_hidden = file_exists(APPDIR "mostrar_escondidos.txt");
-    if (sort_mode < 0) { char o[8] = ""; sort_mode = read_file(ORD_FILE, o, sizeof o) > 0 ? atoi(o) % 3 : 0; }
+    if (sort_mode < 0) { char o[8] = ""; sort_mode = read_file(ORD_FILE, o, sizeof o) > 0 ? atoi(o) % 4 : 0; }
     int n = 0; nhidden = 0;
     for (int i = 0; i < ngames; i++) {
         Game *g = &games[i]; const char *bn = base_name(g->file);
@@ -626,6 +629,7 @@ static void marks_apply(void) {
         }
         char v[96]; if (line_val(nb, bn, '|', v, sizeof v) && v[0]) { snprintf(g->title, sizeof g->title, "%s", v); colorize(g); }
         g->gc = line_val(cb, bn, ' ', v, 8) ? atoi(v) % NGC : 0;
+        g->nota = line_val(sb, bn, ' ', v, 8) ? atoi(v) % 6 : 0;
         if (g->hid) nhidden++;
         if (g->hid && !show_hidden) continue;
         if (n != i) games[n] = *g;
@@ -1391,6 +1395,24 @@ static void relaunch_self(void) {
 // FreeMcBoot: ligar sem botao caia no navegador. O 1o item (pendrive) falha cedo demais no boot e o
 // FreeMcBoot desiste da lista. Poe primeiro o Athena do memory card (o mesmo do R2, que funciona e
 // pula sozinho para este app) e o pendrive em 2o.
+// 3.5: so le (nao muda nada) como esta o boot direto do FreeMcBoot e manda no registro e no diagnostico
+static char fmcb_info[420] = "nao lido";
+static void fmcb_report(void) {
+#ifndef DEMO
+    static char b[16384]; int n = read_file("mc0:/SYS-CONF/FREEMCB.CNF", b, sizeof b - 1);
+    if (n <= 0) { snprintf(fmcb_info, sizeof fmcb_info, "sem FREEMCB.CNF no mc0"); nlog("fmcb: sem FREEMCB.CNF no mc0"); return; }
+    b[n] = 0; int w = 0;
+    const char *keys[] = {"LK_Auto_E1", "LK_Auto_E2", "LK_Auto_E3", "OSDSYS_Skip_Disc", "Pad_Delay", "OSDSYS_Skip_Logo"};
+    for (int k = 0; k < 6; k++) {
+        char *p = strstr(b, keys[k]); char v[48] = "-";
+        if (p) { p = strchr(p, '='); if (p) { p++; while (*p == ' ') p++; int L = 0; while (p[L] && p[L] != '\r' && p[L] != '\n' && p[L] != '"' && p[L] != '\\' && L < 46) L++; snprintf(v, sizeof v, "%.*s", L, p); } }
+        if (k == 3) { char lm[200]; snprintf(lm, sizeof lm, "fmcb: %s", fmcb_info); nlog(lm); }   // registro em 2 linhas curtas (o registro corta linha longa)
+        w += snprintf(fmcb_info + w, sizeof fmcb_info - w, "%s%s=%s", k ? " | " : "", keys[k] + (k < 3 ? 8 : 0), v);
+    }
+    w += snprintf(fmcb_info + w, sizeof fmcb_info - w, " | mc athena=%d elf=%d | pendrive elf=%d", file_exists("mc0:/PS2CONSOLE/athena.elf"), file_exists("mc0:/PS2CONSOLE/ps2console.elf"), file_exists(APPDIR "ps2console.elf"));
+    { char *q = strstr(fmcb_info, "Skip_Disc"); char lm[200]; snprintf(lm, sizeof lm, "fmcb2: %s", q ? q : fmcb_info); nlog(lm); }
+#endif
+}
 static void fix_fmcb(void) {
 #ifndef DEMO
     const char *CNF = "mc0:/SYS-CONF/FREEMCB.CNF", *MASS = "mass:/APPS/PS2Console/ps2console.elf", *MC = "mc?:/PS2CONSOLE/athena.elf";
@@ -1700,17 +1722,13 @@ static void info_box(const char *title, const char **ln, int n) {
     }
 }
 static const char *NEWS34[] = {
-    "- Capa grande na tela ao abrir um jogo",
-    "- Aviso quando o controle desconecta",
-    "- Ajustes: desligar sozinho parado",
-    "- Ajustes: fundo preto, mais leve",
-    "- Temperatura do PS2 no Teste de hardware",
-    "- Disco: copias e PS1 aparecem na lista como Disco na bandeja",
-    "- Letras e contorno da capa mais finos",
-    "- Nome da musica rola quando e longo",
-    "- Aviso de manutencao nao abre mais o jogo",
-    "3.3: Ponto seguro, limpeza e disco na lista"};
-#define NNEWS34 10
+    "- Nota de 1 a 5 estrelas no ... de cada jogo",
+    "- Ordem dos jogos por nota (Ajustes)",
+    "- Copia que o leitor nao le sai da lista, so avisa",
+    "- Confere o boot direto do FreeMcBoot (so le)",
+    "3.4: capa ao abrir jogo, temperatura, fundo preto",
+    "3.4: desligar sozinho parado, aviso de controle"};
+#define NNEWS34 6
 static void news_box(void) { info_box("Novidades da versao " VERSION, NEWS34, NNEWS34); }
 static int mbox(const char *title, const char *sub, const char **opt, int n) {
     int sel = 0; u32 old = 0xFFFF;
@@ -1940,8 +1958,8 @@ static void outline_gleam(float x, float y, float s, float r) {
     }
 }
 static const char *GSM_NAME[] = {"original", "480p", "480p (compativel)", "1080i", "1080i (compativel)"};
-static const char *OPT[] = {"Jogar", "", "", "", "Renomear", "", "Abrir no OPL", "Recarregar jogos e capas", "Fechar"};
-#define NOPT 9
+static const char *OPT[] = {"Jogar", "", "", "", "Renomear", "", "Abrir no OPL", "Recarregar jogos e capas", "", "Fechar"};
+#define NOPT 10
 static void overlays(void);
 static void control_center(void);
 static void draw_media(void);
@@ -2073,7 +2091,7 @@ static void draw_games(void) {
     }
     char t[132]; fit(t, g->title, CW - 96, 1);
     text(48, 172, t, 1, RGBA(255, 255, 255, 0x80));
-    char sub[64]; if (is_disc(g)) snprintf(sub, sizeof sub, "PS2  -  Disco na bandeja"); else snprintf(sub, sizeof sub, "PS2  -  %s  -  %.1f GB", g->folder, g->gb);
+    char sub[64]; if (is_disc(g)) snprintf(sub, sizeof sub, "PS2  -  Disco na bandeja"); else if (g->nota) snprintf(sub, sizeof sub, "PS2  -  %s  -  %.1f GB  -  %.*s", g->folder, g->gb, g->nota, "*****"); else snprintf(sub, sizeof sub, "PS2  -  %s  -  %.1f GB", g->folder, g->gb);
     text(48, 172 + line_h(1) + 2, sub, 0, RGBA(184, 194, 224, 0x80));
     // pilula "Jogar" (pontas perfeitamente redondas) + botao redondo de opcoes
     // botoes e cartoes menores (0.9), como no PS5
@@ -2119,6 +2137,7 @@ static void draw_games(void) {
             if (i == 2) lab = games[sel_g].fav ? "Tirar dos favoritos" : "Favoritar";
             if (i == 3) lab = games[sel_g].hid ? "Mostrar na lista" : "Esconder da lista";
             if (i == 5) { snprintf(vl, sizeof vl, "Compatibilidade: %s", GC_NAME[games[sel_g].gc % NGC]); lab = vl; }
+            if (i == 8) { int nt = games[sel_g].nota; if (nt) snprintf(vl, sizeof vl, "Nota: %.*s%.*s", nt, "*****", 5 - nt, "....."); else snprintf(vl, sizeof vl, "Nota: sem nota"); lab = vl; }   // 3.5
             char ft[132]; fit(ft, lab, mw - 44, 0); lab = ft;
             text(mx + 26, y + (rh - 4) / 2 - line_h(0) / 2, lab, 0, i == opt_sel ? RGBA(16, 24, 40, 0x80) : RGBA(235, 240, 255, 0x80));
         }
@@ -2267,7 +2286,7 @@ static void frame(void) {
         const char *l[NSET]; for (int i = 0; i < NSET; i++) l[i] = SET[i]; l[0] = v; l[2] = nt; l[10] = mu; l[11] = pn; l[12] = pf; l[13] = ck; l[15] = hj;
         static char lp[64], al[64]; if (man_p == -2) { man_p = man_days(APPDIR "manut_poeira.txt"); man_a = man_days(APPDIR "manut_almofada.txt"); man_label(lp, sizeof lp, "Limpeza de poeira", man_p); man_label(al, sizeof al, "Almofada termica", man_a); } l[26] = lp; l[27] = al;
         static char dl[100], sk[80]; static int dl_st = -1;
-        if (dl_st != disc_state) { dl_st = disc_state; if (disc_nav && !disc_boot[0]) snprintf(dl, sizeof dl, "Jogo do disco: %s (abre pelo navegador)", disc_nav == 2 ? "disco de PS1" : "copia na bandeja"); else if (disc_boot[0]) snprintf(dl, sizeof dl, "Jogo do disco: %.50s (%s)", disc_title(), disc_test); else snprintf(dl, sizeof dl, "Jogo do disco: nenhum disco de PS2 na bandeja"); }
+        if (dl_st != disc_state) { dl_st = disc_state; if (disc_nav && !disc_boot[0]) snprintf(dl, sizeof dl, "Jogo do disco: %s", disc_nav == 2 ? "disco de PS1 (nao abre aqui)" : "o leitor nao le este disco"); else if (disc_boot[0]) snprintf(dl, sizeof dl, "Jogo do disco: %.50s (%s)", disc_title(), disc_test); else snprintf(dl, sizeof dl, "Jogo do disco: nenhum disco de PS2 na bandeja"); }
         if (skip_disc == -2) { skip_disc = skip_disc_read(); snprintf(sk, sizeof sk, "Disco na bandeja ao ligar: %s", skip_disc < 0 ? "FreeMcBoot nao encontrado" : skip_disc ? "abre o PS2 Console" : "abre o jogo"); }
         l[28] = dl; l[29] = sk;
         if (auto_off < 0) { char b[8] = ""; auto_off = read_file(APPDIR "desligar_sozinho.txt", b, sizeof b - 1) > 0 ? atoi(b) : 0; }
@@ -2581,10 +2600,10 @@ static void diag_build(void) {   // 3.1 (3.3: tambem enviado sozinho depois de u
                     snprintf(diag_buf, sizeof diag_buf,
                         "{\"versao\":\"" VERSION "\",\"imagem\":\"%s\",\"qps\":%d,\"perdidos\":%u,\"capa_ms\":%u,\"print_ms\":%u,\"fila\":%d,"
                         "\"cpu\":%d,\"gs\":%d,\"leitor\":%d,\"texturas_kb\":%u,\"vram_livre_kb\":%u,"
-                        "\"trocas\":%u,\"da_memoria\":%u,\"capa_max_ms\":%u,\"print_max_ms\":%u,\"jogos\":%d,\"fotos\":%d,\"modo_leve\":%d,\"painel\":%d,\"temp_bruto\":\"%s\",\"temp_c10\":%d,\"disco\":\"%s %s\"}",
+                        "\"trocas\":%u,\"da_memoria\":%u,\"capa_max_ms\":%u,\"print_max_ms\":%u,\"jogos\":%d,\"fotos\":%d,\"modo_leve\":%d,\"painel\":%d,\"temp_bruto\":\"%s\",\"temp_c10\":%d,\"fmcb\":\"%s\",\"disco\":\"%s %s\"}",
                         hd ? "1080i" : "480i", (int)(fps_now + 0.5f), (unsigned)fr_lost, pf_cov_ms, pf_snap_ms, q,
                         pm_cpu_pct, pm_gs_pct, pm_wk_pct, pm_tex_kb, vram_free_kb,
-                        tr_n, tr_cache, tr_cov_max, tr_snap_max, ngames, nphotos, lite_on(), perf_on, temp_raw, temp_c10, disc_dbg, disc_test);
+                        tr_n, tr_cache, tr_cov_max, tr_snap_max, ngames, nphotos, lite_on(), perf_on, temp_raw, temp_c10, fmcb_info, disc_dbg, disc_test);
 }
 static void input(u32 p) {
     if (name_mode) {
@@ -2651,6 +2670,8 @@ static void input(u32 p) {
             if (opt_sel == 4) { name_open_game(&games[sel_g]); }
             if (opt_sel == 5) { Game *g = &games[sel_g]; char f[160], v[8]; snprintf(f, sizeof f, "%s", g->file); g->gc = (g->gc + 1) % NGC;
                 snprintf(v, sizeof v, "%d", g->gc); line_put(GC_FILE, base_name(f), ' ', g->gc ? v : ""); toast(g->gc ? "Se o jogo travar ou ficar com tela preta, teste outro modo" : "Compatibilidade desligada"); opt_open = 1; }
+            if (opt_sel == 8 && !is_disc(&games[sel_g])) { Game *g = &games[sel_g]; char f[160], v[8]; snprintf(f, sizeof f, "%s", g->file); g->nota = (g->nota + 1) % 6;   // 3.5: nota 1 a 5 (X de novo troca)
+                snprintf(v, sizeof v, "%d", g->nota); line_put(NOTA_FILE, base_name(f), ' ', g->nota ? v : ""); opt_open = 1; }
             if (opt_sel == 6) { if (file_exists("mass0:/APPS/OPL/OPNPS2LD.ELF")) launch("mass0:/APPS/OPL/OPNPS2LD.ELF", 0, NULL); else toast("OPL nao encontrado em APPS/OPL"); }
             if (opt_sel == 7) { art_reset(); scan_all(); sel_g = sel_a = 0; focus = 0; char t[64]; snprintf(t, sizeof t, "%d jogos, %d apps", ngames, napps); toast(t); }
         }
@@ -2722,7 +2743,7 @@ static void input(u32 p) {
             if (sel_s == 13) { clk12 = !clk12; if (clk12) write_file(APPDIR "relogio_12h.txt", "1\n", 0); else fileXioRemove(APPDIR "relogio_12h.txt"); }
             if (sel_s == 14) { hw_run(); return; }
             if (sel_s == 16) {   // 2.8: nome, tamanho ou ultimos jogados (favoritos sempre no comeco)
-                sort_mode = ((sort_mode < 0 ? 0 : sort_mode) + 1) % 3; char b[8]; snprintf(b, sizeof b, "%d\n", sort_mode); write_file(ORD_FILE, b, 0);
+                sort_mode = ((sort_mode < 0 ? 0 : sort_mode) + 1) % 4; char b[8]; snprintf(b, sizeof b, "%d\n", sort_mode); write_file(ORD_FILE, b, 0);
                 reload_games(ngames ? games[sel_g].file : NULL); tab = 2;
                 char t[64]; snprintf(t, sizeof t, "Jogos por %s", ORD_NAME[sort_mode]); toast(t);
             }
@@ -3131,7 +3152,7 @@ int main(void) {
             char lm[80]; snprintf(lm, sizeof lm, "disco: tipo %02x", k); nlog(lm); if (m) toast(m);
         }
         if (disc_fail == 1) { disc_fail = 2; char lm[110]; snprintf(lm, sizeof lm, "disco nao leu: %s", disc_dbg); nlog(lm); toast("O disco nao foi lido. Tire e coloque de novo, ou mande o diagnostico"); }
-        if (disc_state == 1) { disc_state = 2; { char lm[120]; snprintf(lm, sizeof lm, "disco %s: %d KB/s, %d erros", disc_id, disc_kbps, disc_err); nlog(lm); } char m[96]; if (disc_nav && !disc_boot[0]) snprintf(m, sizeof m, "%s: por enquanto abre pelo navegador do PS2", disc_nav == 2 ? "Disco de PS1" : "Copia na bandeja"); else snprintf(m, sizeof m, "Disco inserido: %.50s (%s)", disc_title(), disc_test); toast(m); }
+        if (disc_state == 1) { disc_state = 2; { char lm[120]; snprintf(lm, sizeof lm, "disco %s: %d KB/s, %d erros", disc_id, disc_kbps, disc_err); nlog(lm); } char m[96]; if (disc_nav && !disc_boot[0]) snprintf(m, sizeof m, "%s", disc_nav == 2 ? "Disco de PS1: o PS2 Console so abre jogos de PS2" : "O leitor nao le este disco. Use a ISO no pendrive"); else snprintf(m, sizeof m, "Disco inserido: %.50s (%s)", disc_title(), disc_test); toast(m); }
         if (ana_drift == 1) { ana_drift = 2; nlog("analogico mexendo sozinho"); toast("O analogico parece mexer sozinho: pode ser desgaste do controle"); }
 #ifndef DEMO
         if (auto_diag && net_state == 2 && !diag_req) { auto_diag = 0; diag_build(); diag_done = 0; diag_req = 1; }   // 3.3: aviso de travada
@@ -3175,7 +3196,7 @@ int main(void) {
         if (t == 1500) { const char *o[] = {"Menos de 6 meses", "Entre 6 meses e 1 ano", "Mais de 1 ano", "Nao sei"}; mbox("Manutencao do PS2", "Quando foi a ultima limpeza de poeira?", o, 4); }   // so para a foto do emulador
 #endif
 #ifndef DEMO
-        if (t == 180) { mark_ok(); fix_fmcb(); }
+        if (t == 180) { mark_ok(); fmcb_report(); fix_fmcb(); }
         if (t == 300) { char b[16] = ""; read_file(APPDIR "versao_vista.txt", b, sizeof b - 1); b[strcspn(b, "\r\n")] = 0;
             if (strcmp(b, VERSION)) { write_file(APPDIR "versao_vista.txt", VERSION "\n", 0); if (b[0] || file_exists(PREV_VER)) news_box(); } }   // 3.4: novidades na 1a vez de cada versao
         if (t == 420) maint_check();
