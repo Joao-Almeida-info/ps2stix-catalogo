@@ -1,0 +1,2 @@
+OPL oficial (github.com/ps2homebrew/Open-PS2-Loader, licenca AFL-3.0), release latest de 2026-12-11T09:01:09Z, master
+arquivo original: ./x_OPNPS2LD.7z/OPNPS2LD/OPNPS2LD-v1.2.0-Beta-2271-b3a2199.ELF
