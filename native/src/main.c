@@ -2211,17 +2211,18 @@ static void draw_vinyl(float x, float cy, GSTEXTURE *ct) {
         rrect(tx + b * 5, cy - 4 - h, 3, h, 1.5f, RGBA(235, 240, 255, ta));
     }
     TS = 0.66f; text(tx + 19, cy - line_h(0) - 1, "Tocando agora", 0, RGBA(154, 166, 200, ta));
-    {   // nome da musica: diminui ate caber inteiro antes da borda (a TV corta as pontas da imagem)
-        const char *mn = mus_name[0] ? mus_name : "Musica do jogo"; float maxw = CW - tx - 150;   // 3.4: folga maior (a TV corta a borda)
-        TS = 0.62f; while (TS > 0.50f && text_w(mn, 1) > maxw) TS -= 0.04f;
-        char nm[132]; snprintf(nm, sizeof nm, "%s", mn);
-        if (text_w(nm, 1) > maxw) {   // 3.3.1: nome longo rola devagar (para no comeco e no fim) em vez de cortar com "..."
-            int L = strlen(mn), last = 0; while (last < L && text_w(mn + last, 1) > maxw) last++;
-            int cyc = 120 + last * 9 + 120, f = (int)(anim_t % (unsigned)cyc);
-            int o = f < 120 ? 0 : (f < 120 + last * 9 ? (f - 120) / 9 : last);
-            snprintf(nm, sizeof nm, "%s", mn + o); int n = strlen(nm); while (n > 0 && text_w(nm, 1) > maxw) nm[--n] = 0;
+    {   // 3.7: nome da musica sempre inteiro: letra menor e, se precisar, em 2 linhas (sem rolar e sem cortar)
+        const char *mn = mus_name[0] ? mus_name : "Musica do jogo"; float maxw = CW - tx - 56;   // a TV corta a borda
+        char a[96], b[96]; snprintf(a, sizeof a, "%s", mn); b[0] = 0;
+        TS = 0.82f;
+        if (text_w(a, 0) > maxw) {   // quebra no espaco mais perto do meio
+            int L = strlen(mn), best = -1; for (int k = 1; k < L; k++) if (mn[k] == ' ' && (best < 0 || abs(k - L / 2) < abs(best - L / 2))) best = k;
+            if (best > 0) { snprintf(a, sizeof a, "%.*s", best, mn); snprintf(b, sizeof b, "%s", mn + best + 1); }
+            while (TS > 0.56f && (text_w(a, 0) > maxw || text_w(b, 0) > maxw)) TS -= 0.04f;
         }
-        text(tx, cy + 1, nm, 1, RGBA(255, 255, 255, ta)); TS = 1;
+        text(tx, cy + 1, a, 0, RGBA(255, 255, 255, ta));
+        if (b[0]) text(tx, cy + 1 + line_h(0), b, 0, RGBA(255, 255, 255, ta));
+        TS = 1;
     }
 }
 static void draw_games(void) {

@@ -1,6 +1,7 @@
 // 3.7: lancador pequeno do PS2 Console (fica no memory card no lugar da copia inteira de ~2,3 MB).
 // O FreeMcBoot (boot direto) e a volta do jogo pelo OPL abrem este arquivo; ele liga o pendrive e abre
 // mass0:/APPS/PS2Console/ps2console.elf. Sem pendrive, volta para o menu do PS2.
+#define NEWLIB_PORT_AWARE   // fileXio direto (pendrive mass0:)
 #include <kernel.h>
 #include <sifrpc.h>
 #include <loadfile.h>
@@ -10,6 +11,7 @@
 #include <fileXio_rpc.h>
 #include <elf-loader.h>
 #include <unistd.h>
+extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char *partition, int argc, char *argv[]);
 
 #define IRX(n) extern unsigned char n##_irx[]; extern unsigned int size_##n##_irx;
 IRX(iomanX) IRX(fileXio) IRX(usbd) IRX(bdm) IRX(bdmfs_fatfs) IRX(usbmass_bd)
