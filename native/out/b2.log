@@ -72,11 +72,11 @@ src/main.c:2931:36: note: ...this statement, but the latter is misleadingly inde
  2931 |     if (fa >= 0) fileXioClose(fa); if (fb >= 0) fileXioClose(fb);
       |                                    ^~
 src/main.c: In function 'main':
-src/main.c:3813:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
- 3813 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+src/main.c:3814:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+ 3814 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
       |             ^~
-src/main.c:3813:43: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
- 3813 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+src/main.c:3814:43: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+ 3814 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
       |                                           ^~
 src/main.c:3621:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
  3621 |     int usb = 0;
@@ -205,8 +205,8 @@ src/main.c:41:16: warning: '%s' directive output may be truncated writing up to 
 src/main.c:273:50: note: in expansion of macro 'APPDIR'
   273 |         char f[96], b[64]; snprintf(f, sizeof f, APPDIR "musica/%s.txt", mp_ids[i]);
       |                                                  ^~~~~~
-src/main.c:3796:72: note: format string is defined here
- 3796 |         if (logs_sent == 1) { logs_sent = 2; write_file(APPDIR "pending_logs.txt", "", 0); }
+src/main.c:3797:72: note: format string is defined here
+ 3797 |         if (logs_sent == 1) { logs_sent = 2; write_file(APPDIR "pending_logs.txt", "", 0); }
       |                                                                        ^~
 src/main.c:273:28: note: 'snprintf' output between 35 and 674 bytes into a destination of size 96
   273 |         char f[96], b[64]; snprintf(f, sizeof f, APPDIR "musica/%s.txt", mp_ids[i]);
@@ -405,11 +405,11 @@ src/main.c:2931:36: note: ...this statement, but the latter is misleadingly inde
  2931 |     if (fa >= 0) fileXioClose(fa); if (fb >= 0) fileXioClose(fb);
       |                                    ^~
 src/main.c: In function 'main':
-src/main.c:3813:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
- 3813 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+src/main.c:3814:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+ 3814 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
       |             ^~
-src/main.c:3813:43: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
- 3813 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+src/main.c:3814:43: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+ 3814 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
       |                                           ^~
 src/main.c:3621:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
  3621 |     int usb = 0;
@@ -538,8 +538,8 @@ src/main.c:41:16: warning: '%s' directive output may be truncated writing up to 
 src/main.c:273:50: note: in expansion of macro 'APPDIR'
   273 |         char f[96], b[64]; snprintf(f, sizeof f, APPDIR "musica/%s.txt", mp_ids[i]);
       |                                                  ^~~~~~
-src/main.c:3796:72: note: format string is defined here
- 3796 |         if (logs_sent == 1) { logs_sent = 2; write_file(APPDIR "pending_logs.txt", "", 0); }
+src/main.c:3797:72: note: format string is defined here
+ 3797 |         if (logs_sent == 1) { logs_sent = 2; write_file(APPDIR "pending_logs.txt", "", 0); }
       |                                                                        ^~
 src/main.c:273:28: note: 'snprintf' output between 35 and 674 bytes into a destination of size 96
   273 |         char f[96], b[64]; snprintf(f, sizeof f, APPDIR "musica/%s.txt", mp_ids[i]);
