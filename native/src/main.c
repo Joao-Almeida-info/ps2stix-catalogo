@@ -1906,6 +1906,7 @@ static void saves_box(void) {
     fileXioDclose(fd);
     long pk = 0, ok_ = 0; for (int i = 0; i < nsy; i++) { char d[64]; snprintf(d, sizeof d, "mc0:/%s", sy[i]); long k = dir_kb(d); if (!strcasecmp(sy[i], "PS2CONSOLE")) pk += k; else ok_ += k; }   // 3.7
     for (int i = 0; i < ns; i++) { char d[64]; snprintf(d, sizeof d, "mc0:/%s", sv[i].name); sv[i].kb = dir_kb(d); tot += sv[i].kb; }
+    { char m[80]; snprintf(m, sizeof m, "saves: %d pastas de save, %d do sistema", ns, nsy); nlog(m); }
     for (int i = 0; i < ns; i++) for (int j = i + 1; j < ns; j++) if (sv[j].kb > sv[i].kb) { Sv t = sv[i]; sv[i] = sv[j]; sv[j] = t; }
     { long fr = 8000 - tot - pk - ok_; if (fr < 0) fr = 0; snprintf(ln[n], 72, "Livre: cerca de %ld KB de 8000 KB", fr); lp[n] = ln[n]; n++; }   // 3.7
     snprintf(ln[n], 72, "Saves: %d, %ld KB. PS2 Console: %ld KB. Outros: %ld KB", ns, tot, pk, ok_); lp[n] = ln[n]; n++;
@@ -3353,7 +3354,10 @@ static void input(u32 p) {
             }
             if (sel_s == 31) { if (black_on()) { fileXioRemove(APPDIR "fundo_preto.txt"); black_f = 0; } else { write_file(APPDIR "fundo_preto.txt", "1\n", 0); black_f = 1; } }
             if (sel_s == 32) news_box();
-            if (sel_s == 33) saves_box();   // 3.6
+            if (sel_s == 33) {   // 3.6; 3.9: o despachante (musica, capas) para enquanto le o memory card, e o log marca cada passo
+                busy("Lendo o memory card..."); nlog("saves: lendo o memory card"); wk_park();
+                saves_box(); wk_resume(); nlog("saves: fechou");
+            }
             if (sel_s == 36) boot_fix();
             // 3.7
             if (sel_s == 37) toast(opl_ready() ? "Para abrir um jogo pelo Neutrino: triangulo > Abrir com" : "O OPL ainda esta baixando: ate la, os jogos abrem pelo Neutrino");
