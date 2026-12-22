@@ -1867,7 +1867,7 @@ static void info_box(const char *title, const char **ln, int n) {
     for (int f = 0; f < 60 * 120; f++) {
         u32 now = pad_read(), p = now & ~old; old = now;
 #ifdef DEMO
-        p = f == 600 ? PAD_CROSS : 0;
+        p = f == 7000 ? PAD_CROSS : 0;
 #endif
         if (p & (PAD_CROSS | PAD_CIRCLE)) { for (int k = 0; k < 90 && pad_read(); k++) { background(); topbar(); present(); } mbox_eat = 1; return; }
         background(); topbar();
@@ -3738,18 +3738,15 @@ int main(void) {
         if (press) input(press);
 #ifdef DEMO
         {   // 3.8: passeio para as fotos do emulador (uma tela por foto: 8, 15, 25, 40, 60, 90, 120, 180, 240, 300 s)
-            static int st = -1; int k = t < 450 ? 0 : t < 960 ? 1 : t < 1710 ? 2 : t < 2760 ? 3 : t < 4260 ? 4 : t < 6060 ? 5 : t < 8760 ? 6 : t < 13860 ? 7 : t < 16860 ? 8 : 9;
-            if (k != st) { st = k; tab_fade = 0; cc_open = 0; set_cat = -1; med_sec = 0;
+            static int st = -1; int k = t < 450 ? 0 : t < 960 ? 1 : t < 1710 ? 2 : t < 2760 ? 3 : t < 4260 ? 4 : t < 6060 ? 5 : 6;
+            if (k != st) { st = k; tab_fade = 0; perf_on = k == 0; cc_open = 0; set_cat = -1; med_sec = 0;
                 if (k == 0) tab = 0;
                 if (k == 1) { tab = 2; set_gi = 0; }
                 if (k == 2) { tab = 2; set_cat = 1; set_ci = 0; }
                 if (k == 3) { tab = 4; snprintf(sr_q, sizeof sr_q, "go"); kb_r = 1; kb_c = 4; sr_focus = 0; search_run(); }
                 if (k == 4) { tab = 3; med_sec = 1; med_ms = 0; }
                 if (k == 5) { tab = 0; cc_build(); cc_open = 1; cc_sel = 2; }
-                if (k == 6) { tab = 2; set_cat = 3; set_ci = 0; }
-                if (k == 7) tab = 1;
-                if (k == 8) { tab = 0; ficha_box(&games[sel_g]); }
-                if (k == 9) { tab = 0; news_box(); }
+                if (k == 6) { tab = 0; ficha_box(&games[sel_g]); }   // fica aberta ate o fim
             }
         }
 #else
