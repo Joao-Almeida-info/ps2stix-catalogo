@@ -3,7 +3,7 @@ name: Notas da critica do PS2 Console
 on:
   schedule:
     - cron: "53 */6 * * *"   # a cada 6 h: pega os pedidos de nota que o PS2 mandou
-  push:   # TESTE (tirar antes do main): roda com 3 jogos conhecidos
+  push:   # TESTE (tirar antes do main): roda com 3 jogos conhecidos.
     branches: [v37]
     paths: [.github/workflows/notas.yml]
   workflow_dispatch:
