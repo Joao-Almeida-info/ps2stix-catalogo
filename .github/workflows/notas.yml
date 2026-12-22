@@ -1,0 +1,42 @@
+name: Notas da critica do PS2 Console
+
+on:
+  schedule:
+    - cron: "53 */6 * * *"   # a cada 6 h: pega os pedidos de nota que o PS2 mandou
+  workflow_dispatch:
+    inputs:
+      ids:
+        description: "Codigos extras separados por espaco (ex: SLUS_205.00 SCES_532.02)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: notas
+  cancel-in-progress: false
+
+jobs:
+  notas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Buscar notas
+        env:
+          # chave publica (anon) do Supabase ps2-console; so chama a funcao igdb-nota
+          SUPABASE_ANON: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNyb2VtdG1wZWFkaWhqZ2tqamdzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxMzIzNDYsImV4cCI6MjExMjcwODM0Nn0.IonVqZ2rbGzZZbLyS6BKFotzvnzHb-GWJXOcBsd0Sgs
+        run: python3 tools/notas.py ${{ github.event.inputs.ids }}
+      - name: Salvar notas novas
+        run: |
+          git config user.name "ps2stix-bot"
+          git config user.email "ps2stix-bot@users.noreply.github.com"
+          [ -f console/notas.txt ] || exit 0
+          git add console/notas.txt
+          if git diff --cached --quiet; then echo "nada novo"; exit 0; fi
+          git commit -m "Notas da critica atualizadas automaticamente"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push

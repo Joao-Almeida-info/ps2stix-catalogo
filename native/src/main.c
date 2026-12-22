@@ -37,7 +37,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "3.6"
+#define VERSION "3.7"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define PREV_ELF APPDIR "ps2console_anterior.elf"   // 3.3: Ponto seguro
 #define PREV_VER APPDIR "anterior_versao.txt"
@@ -390,7 +390,7 @@ static float shoulder(float x, float cy, const char *k) {
 
 // ---------------------------------------------------------------- jogos e apps
 #define MAXG 300
-typedef struct { char title[96]; char file[160]; char arg[200]; char folder[12]; char id[16]; int idTried; float gb; u8 r, g, b; char ini[3]; GSTEXTURE thumb; int thumbState; int gsm; int noCover; int fav, hid; int rec, gc; int nota; } Game;
+typedef struct { char title[96]; char file[160]; char arg[200]; char folder[12]; char id[16]; int idTried; float gb; u8 r, g, b; char ini[3]; GSTEXTURE thumb; int thumbState; int gsm; int noCover; int fav, hid; int rec, gc; int nota; int crit, critv; } Game;
 static Game games[MAXG]; static int ngames;
 static volatile int disc_state;   // 3.2: disco na bandeja. 0 nenhum, 1 novo (a tela avisa), 2 ja avisado
 static char disc_boot[64], disc_id[16], disc_test[24];
@@ -568,12 +568,32 @@ static const char *ORD_NAME[] = {"nome", "tamanho", "ultimos jogados", "nota"};
 static const char *GC_ARG[] = {"", "0", "2", "3", "5", "7", "23"};
 static const char *GC_NAME[] = {"desligada", "0 (leitura rapida)", "2 (leitura sincrona)", "3 (sem ganchos)", "5 (DVD de 2 camadas)", "7 (corrige buffer)", "2 e 3 juntos"};
 #define NGC 7
+// 3.7: nota da critica (IGDB, 1 a 100) guardada em notas_criticas.txt; crit_get: 0 = ainda nao tem, -1 = sem nota
+#define CRIT_FILE APPDIR "notas_criticas.txt"
+static char crit_buf[16384]; static int crit_ver = 1, crit_loaded, crit_seen, crit_asked;
+static void crit_load(void) { if (!crit_loaded) { crit_loaded = 1; int r = read_file(CRIT_FILE, crit_buf, sizeof crit_buf - 1); crit_buf[r > 0 ? r : 0] = 0; } }
+static int crit_get(Game *g) {
+    if (!g->id[0]) return 0;
+    if (g->critv == crit_ver) return g->crit;
+    crit_load();
+    int v = 0, n = strlen(g->id);
+    for (const char *l = crit_buf; l && *l; ) {
+        if (!strncmp(l, g->id, n) && l[n] == ' ') { v = atoi(l + n + 1); if (v < 1 || v > 100) v = -1; break; }
+        l = strchr(l, '\n'); if (l) l++;
+    }
+    g->crit = v; g->critv = crit_ver; return v;
+}
+static int stars_of(Game *g) {   // estrelas cheias: a critica arredondada (87 -> 4), ou a nota dele se nao tem
+    int c = crit_get(g); if (c > 0) { int s = (c + 10) / 20; return s < 1 ? 1 : s > 5 ? 5 : s; }
+    return g->nota;
+}
 static int cmp_fav(const void *a, const void *b) {
     const Game *x = a, *y = b;
     if (x->fav != y->fav) return y->fav - x->fav;   // favoritos primeiro
     if (sort_mode == 1 && x->gb != y->gb) return x->gb > y->gb ? -1 : 1;   // maiores primeiro
     if (sort_mode == 2 && x->rec != y->rec) return x->rec - y->rec;       // jogado por ultimo primeiro
-    if (sort_mode == 3 && x->nota != y->nota) return y->nota - x->nota;   // 3.5: maior nota primeiro
+    if (sort_mode == 3) { int cx = crit_get((Game *)x), cy = crit_get((Game *)y);   // 3.7: critica primeiro, a dele (x20) se nao tem
+        int kx = cx > 0 ? cx : x->nota * 20, ky = cy > 0 ? cy : y->nota * 20; if (kx != ky) return ky - kx; }
     return strcasecmp(x->title, y->title);
 }
 static void recent_push(const char *n) {   // poe o jogo no topo da lista de recentes (ate 60)
@@ -1678,6 +1698,7 @@ static void residue_clean(void) {
 // Volta -1 se ele apertar O (pergunta de novo daqui a 30 dias).
 static void background(void); static void topbar(void);
 static void tri(float x0, float y0, float x1, float y1, float x2, float y2, u64 c);
+static float stars(float x, float cy, float r, int n, u64 on, u64 off);
 static int mbox_eat;   // 3.3.1: o loop principal ignora o controle ate todos os botoes soltarem
 static void background(void); static void topbar(void);
 static void game_splash(Game *g) {
@@ -1765,6 +1786,7 @@ static void storage_box(void) {
     info_box("Armazenamento dos jogos", lp, n);
 }
 static const char *NEWS34[] = {
+    "- Nota da critica (IGDB) em estrelas de verdade",
     "- Ajustes: saves no memory card, com o tamanho",
     "- Ajustes: armazenamento dos jogos no pendrive",
     "- Ajustes: alarme de 15 min, 30 min ou 1 h",
@@ -1772,7 +1794,7 @@ static const char *NEWS34[] = {
     "3.5: nota em estrelas e ordem por nota",
     "3.5: copia que o leitor nao le sai da lista",
     "3.4: capa ao abrir jogo, temperatura, fundo preto"};
-#define NNEWS34 7
+#define NNEWS34 8
 static void news_box(void) { info_box("Novidades da versao " VERSION, NEWS34, NNEWS34); }
 static int mbox(const char *title, const char *sub, const char **opt, int n) {
     int sel = 0; u32 old = 0xFFFF;
@@ -2135,8 +2157,9 @@ static void draw_games(void) {
     }
     char t[132]; fit(t, g->title, CW - 96, 1);
     text(48, 172, t, 1, RGBA(255, 255, 255, 0x80));
-    char sub[64]; if (is_disc(g)) snprintf(sub, sizeof sub, "PS2  -  Disco na bandeja"); else if (g->nota) snprintf(sub, sizeof sub, "PS2  -  %s  -  %.1f GB  -  %.*s", g->folder, g->gb, g->nota, "*****"); else snprintf(sub, sizeof sub, "PS2  -  %s  -  %.1f GB", g->folder, g->gb);
-    text(48, 172 + line_h(1) + 2, sub, 0, RGBA(184, 194, 224, 0x80));
+    char sub[64]; int ns = is_disc(g) ? 0 : stars_of(g); if (is_disc(g)) snprintf(sub, sizeof sub, "PS2  -  Disco na bandeja"); else snprintf(sub, sizeof sub, "PS2  -  %s  -  %.1f GB%s", g->folder, g->gb, ns ? "  -" : "");
+    { float sy = 172 + line_h(1) + 2; text(48, sy, sub, 0, RGBA(184, 194, 224, 0x80));
+      if (ns) stars(48 + text_w(sub, 0) + 8, sy + line_h(0) / 2, 6.5f, ns, RGBA(240, 244, 255, 0x80), RGBA(150, 160, 190, 0x80)); }   // 3.7: estrelas de verdade
     // pilula "Jogar" (pontas perfeitamente redondas) + botao redondo de opcoes
     // botoes e cartoes menores (0.9), como no PS5
     float ph = 36, pw = 124, py = CH * 0.62f + 30 - ph - 18;   // logo acima dos cartoes (nao encosta no texto)
@@ -2181,9 +2204,11 @@ static void draw_games(void) {
             if (i == 2) lab = games[sel_g].fav ? "Tirar dos favoritos" : "Favoritar";
             if (i == 3) lab = games[sel_g].hid ? "Mostrar na lista" : "Esconder da lista";
             if (i == 5) { snprintf(vl, sizeof vl, "Compatibilidade: %s", GC_NAME[games[sel_g].gc % NGC]); lab = vl; }
-            if (i == 8) { int nt = games[sel_g].nota; if (nt) snprintf(vl, sizeof vl, "Nota: %.*s%.*s", nt, "*****", 5 - nt, "....."); else snprintf(vl, sizeof vl, "Nota: sem nota"); lab = vl; }   // 3.5
+            int mn = 0; if (i == 8) { mn = games[sel_g].nota; snprintf(vl, sizeof vl, "%s", mn ? "Minha nota:" : "Minha nota: sem nota"); lab = vl; }   // 3.5 (3.7: estrelas)
             char ft[132]; fit(ft, lab, mw - 44, 0); lab = ft;
-            text(mx + 26, y + (rh - 4) / 2 - line_h(0) / 2, lab, 0, i == opt_sel ? RGBA(16, 24, 40, 0x80) : RGBA(235, 240, 255, 0x80));
+            u64 tc = i == opt_sel ? RGBA(16, 24, 40, 0x80) : RGBA(235, 240, 255, 0x80);
+            text(mx + 26, y + (rh - 4) / 2 - line_h(0) / 2, lab, 0, tc);
+            if (mn) stars(mx + 26 + text_w(lab, 0) + 8, y + (rh - 4) / 2, 6.5f, mn, tc, i == opt_sel ? RGBA(90, 100, 120, 0x80) : RGBA(150, 160, 190, 0x80));
         }
     }
 }
@@ -2537,6 +2562,17 @@ static void seg(float x0, float y0, float x1, float y1, float w, u64 c) {
     tri(x0 + nx, y0 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny, c);
     circle(x0, y0, w / 2, c); circle(x1, y1, w / 2, c);
 }
+// 3.7: 5 estrelas de 10 pontas (cheias = n, o resto so o contorno); volta a largura usada
+static float stars(float x, float cy, float r, int n, u64 on, u64 off) {
+    float gap = r * 0.55f;
+    for (int s = 0; s < 5; s++) {
+        float cx = x + r + s * (2 * r + gap), px[11], py[11];
+        for (int k = 0; k <= 10; k++) { float a = -1.5707963f + k * 0.6283185f, rr = (k & 1) ? r * 0.42f : r; px[k] = cx + cosf(a) * rr; py[k] = cy + sinf(a) * rr; }
+        if (s < n) for (int k = 0; k < 10; k++) tri(cx, cy, px[k], py[k], px[k + 1], py[k + 1], on);
+        else for (int k = 0; k < 10; k++) seg(px[k], py[k], px[k + 1], py[k + 1], 1.2f, off);
+    }
+    return 5 * 2 * r + 4 * gap;
+}
 static void arc(float cx, float cy, float r, float w, float a0, float a1, u64 c) {   // angulos em graus, 0 = direita, sentido horario
     int n = (int)((a1 - a0) / 15) + 1; float px = 0, py = 0;
     for (int i = 0; i <= n; i++) {
@@ -2621,6 +2657,20 @@ static int covers_missing(int manual) {
     if (cv_post) { char b[1610]; snprintf(b, sizeof b, "%s\n", ids); write_file(APPDIR "capas_pedidas.txt", b, 0); }
     snprintf(cv_ids, sizeof cv_ids, "%s", ids); cv_manual = manual; cv_state = 1; cv_req = 1;
     return n;
+}
+// 3.7: IDs sem nota da critica: avisa o GitHub (uma vez por vez que liga, so se a lista mudou)
+static void notas_missing(void) {
+    for (int i = 0; i < ngames; i++) if (!games[i].thumbState || games[i].thumbState == 3) return;   // ainda lendo os IDs
+    crit_asked = 1;
+    char ids[1600]; int n = 0, len = 0; ids[0] = 0;
+    for (int i = 0; i < ngames; i++) { Game *g = &games[i]; if (!g->id[0] || is_disc(g) || crit_get(g) != 0 || strstr(ids, g->id)) continue;
+        if (len + 20 >= (int)sizeof ids) break; len += snprintf(ids + len, sizeof ids - len, "%s\"%s\"", n ? "," : "", g->id); n++; }
+    if (!n) return;
+    char old[1600]; int r = read_file(APPDIR "notas_pedidas.txt", old, sizeof old - 1); old[r > 0 ? r : 0] = 0;
+    char *e = strchr(old, '\n'); if (e) *e = 0;
+    if (!strcmp(old, ids)) return;
+    char b[1610]; snprintf(b, sizeof b, "%s\n", ids); write_file(APPDIR "notas_pedidas.txt", b, 0);
+    snprintf(crit_ids, sizeof crit_ids, "%s", ids); crit_post = 1;
 }
 static int saver_on; static unsigned idle_f;
 static void saver(void) {   // tela quase toda preta com o relogio andando devagar
@@ -3211,6 +3261,9 @@ int main(void) {
         if (off_req && upd_state != 1) { busy("Desligando..."); net_quiet(); poweroffShutdown(); }
         if (pk_state == 1) pk_write();
         if (!cv_auto_done && net_state == 2 && ngames && clock_frame % 60 == 0 && covers_missing(0) >= 0) cv_auto_done = 1;   // uma vez por vez que liga
+        if (crit_seq != crit_seen) { crit_seen = crit_seq; crit_load();   // 3.7: notas novas da critica
+            if (strcmp(crit_net, crit_buf)) { snprintf(crit_buf, sizeof crit_buf, "%s", crit_net); write_file(CRIT_FILE, crit_buf, 0); crit_ver++; } }
+        if (!crit_asked && crit_seen && net_state == 2 && ngames && clock_frame % 60 == 30) notas_missing();
         { static int seen; if ((disc_state != 0) != seen) { seen = disc_state != 0; reload_games(sel_g < ngames && !is_disc(&games[sel_g]) ? games[sel_g].file : NULL); } }   // 3.3: disco entra/sai da lista
         if (alarm_at && clock_frame % 60 == 0 && (long)time(NULL) >= alarm_at) { alarm_at = 0; rumble(40); toast("Alarme: deu a hora"); nlog("alarme tocou"); }   // 3.6
         if (pad_lost == 1) { pad_lost = 2; toast("Controle desconectado: confira o cabo na porta 1"); }   // 3.4

@@ -392,6 +392,15 @@ static char cv_ids[1600];                  // "ID1","ID2",... (a tela monta; so 
 static volatile int cv_req, cv_post;       // cv_req: baixar agora; cv_post: avisar o GitHub (lista mudou ou foi pedido)
 static volatile int cv_state, cv_got, cv_want;   // 1 procurando, 2 terminou
 static char news_txt[240]; static volatile int news_seq, news_req;
+// 3.7: nota da critica (IGDB). O GitHub guarda console/notas.txt ("ID nota", -1 = sem nota); a rede so baixa o texto
+// e a tela grava e usa. IDs que ainda nao estao no arquivo vao para o topico de log ("notas faltando").
+static char crit_net[16384], crit_ids[1600]; static volatile int crit_seq, crit_post;
+static void crit_poll(void) {
+    char *o; int ol; int st = http("raw.githack.com", "/" NET_REPO "/main/console/notas.txt", NULL, 0, &o, &ol, 16 * 1024 - 1, NULL);
+    if (st == 200 && o) { int n = ol < (int)sizeof crit_net - 1 ? ol : (int)sizeof crit_net - 1; memcpy(crit_net, o, n); crit_net[n] = 0; crit_seq++; }
+    else if (st == 404) { crit_net[0] = 0; crit_seq++; }   // ainda sem arquivo: a tela pode pedir as notas
+    if (o) free(o);
+}
 static void covers_sync(void) {
     cv_state = 1; cv_got = 0; cv_want = 0;
     char ids[1600]; snprintf(ids, sizeof ids, "%s", cv_ids);
@@ -486,12 +495,15 @@ static void net_thread(void *arg) {
     if (mus_auto && upd_state == 0 && last_commit[0]) { mus_auto = 0; install_pkg("musica", APPDIR "musica/"); }
     // 2d) novidades (de novo a cada ~5 min)
     news_poll();
+    crit_poll();   // 3.7: notas da critica (de novo a cada ~1 h)
     // 3) controle remoto a cada ~15 s
     for (int round = 1;; round++) {
         if (net_stop_req) { net_busy = 0; for (;;) SleepThread(); }
         ctl_poll();
         if (news_req || round % 20 == 0) { news_req = 0; news_poll(); }
         if (cv_req) { cv_req = 0; covers_sync(); }
+        if (crit_post) { char *d = malloc(1700); if (d) { snprintf(d, 1700, "{\"ids\":[%s]}", crit_ids); post_log("notas faltando", d); free(d); } crit_post = 0; }   // 3.7
+        if (round % 240 == 0) crit_poll();
         if (diag_req) { diag_done = post_log("diagnostico", diag_buf) == 200 ? 1 : 2; diag_req = 0; }   // 3.1
         if (art_req) { art_req = 0; if (upd_state == 0 && last_commit[0]) install_pkg("art", APPDIR); }   // 3.1: "Recarregar capas e prints" (antes so valia ao ligar)
         if (upd_req) { upd_req = 0; if (upd_state == 0 || upd_state == 3) { upd_state = 0; upd_manual = 1; check_update(); } }
@@ -560,6 +572,7 @@ static char upd_ver[16], rmsg[240], ctl_play[96], net_ip[20], st_line[200];
 static char upd_skip[16];
 static char *upd_buf; static int upd_len;
 static char cv_ids[1600], news_txt[240]; static volatile int cv_req, cv_post, cv_state, cv_got, cv_want, news_seq, news_req;
+static char crit_net[16384] = "SLUS_216.78 87\n", crit_ids[1600]; static volatile int crit_seq = 1, crit_post;   // DEMO: nota de exemplo
 static void net_start(void) {}
 static void net_quiet(void) {}
 #endif
