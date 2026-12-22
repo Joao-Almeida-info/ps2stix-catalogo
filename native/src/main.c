@@ -37,7 +37,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "3.8"
+#define VERSION "3.9"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define PREV_ELF APPDIR "ps2console_anterior.elf"   // 3.3: Ponto seguro
 #define PREV_VER APPDIR "anterior_versao.txt"
@@ -503,7 +503,7 @@ static void scan_apps(void) {
     iox_dirent_t e;
     while (fileXioDread(fd, &e) > 0 && napps < 64) {
         if (!(e.stat.mode & FIO_S_IFDIR) || e.name[0] == '.') continue;
-        if (!strcasecmp(e.name, "PS2Console") || !strcasecmp(e.name, "neutrino")) continue;
+        if (!strcasecmp(e.name, "PS2Console") || !strcasecmp(e.name, "neutrino") || !strcasecmp(e.name, "AthenaTeste")) continue;   // 3.9: Athena teste fora da lista
         char d[160]; snprintf(d, sizeof d, "mass0:/APPS/%s/", e.name);
         int fd2 = fileXioDopen(d);
         if (fd2 < 0) continue;
@@ -2483,10 +2483,10 @@ static void cc_build(void) {
 
 // 3.8: Ajustes em categorias (grade com icones, como no PS5); os numeros sao as linhas de SET
 static const char *SCAT_NAME[] = {"Sistema", "Tela e som", "Acessibilidade", "Armazenamento", "Jogos", "Manutencao", "Usuarios"};
-static const char *SCAT_SUB[] = {"Atualizacao, versoes, informacoes e energia", "Imagem, tema, sons, clima e relogio", "Texto maior e alto contraste",
+static const char *SCAT_SUB[] = {"Atualizacao, informacoes e energia", "Imagem, tema, sons, clima e relogio", "Texto maior e alto contraste",
     "Memory card, saves, jogos e capas", "Ordem, escondidos, limite de tempo e disco", "Poeira, almofada termica e teste", "Perfis, nome, foto e senha"};
 static const signed char SCAT[7][16] = {
-    {1, 18, 32, 3, 2, 25, 44, 36, 6, 7, 5, 8, -1},
+    {1, 3, 2, 25, 44, 6, 7, 8, -1},   // 3.9: sem Novidades, Novidades das versoes, Consertar boot direto e PS2 Console antigo
     {0, 19, 31, 21, 13, 45, 10, 22, 23, 24, -1},
     {40, 41, -1},
     {33, 43, 34, 4, 17, 20, -1},
