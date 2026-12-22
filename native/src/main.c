@@ -37,7 +37,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "3.7"
+#define VERSION "3.8"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define PREV_ELF APPDIR "ps2console_anterior.elf"   // 3.3: Ponto seguro
 #define PREV_VER APPDIR "anterior_versao.txt"
@@ -263,12 +263,16 @@ static float ease(float k) { float r = 1 - k, p = r; for (u32 i = 1; i < fdt; i+
 // 3.0: modo leve (sem o contorno girando e sem a capa "respirando"), painel de desempenho e vibracao ao abrir jogo
 static int lite_f = -1, perf_on, rum_off = -1, rum_n;
 // 3.7: app Musica: toca as trilhas que o PS2 Console ja tem (musica/*.pcm) uma depois da outra, em qualquer aba
-static int mp_on, mp_i, mp_n, mp_seen; static char mp_ids[40][16]; static volatile int mus_loops;
+static int mp_on, mp_i, mp_n, mp_seen; static char mp_ids[40][16], mp_names[40][48]; static volatile int mus_loops;
 static void mp_scan(void) {
     mp_n = 0; int fd = fileXioDopen(APPDIR "musica/"); if (fd < 0) return;
     iox_dirent_t e;
     while (fileXioDread(fd, &e) > 0 && mp_n < 40) { int L = strlen(e.name); if (L > 4 && L - 4 < 16 && !strcasecmp(e.name + L - 4, ".pcm")) { memcpy(mp_ids[mp_n], e.name, L - 4); mp_ids[mp_n][L - 4] = 0; mp_n++; } }
     fileXioDclose(fd);
+    for (int i = 0; i < mp_n; i++) {   // 3.8: nome de cada musica (1a linha do .txt), para a aba Midia e a Busca
+        char f[96], b[64]; snprintf(f, sizeof f, APPDIR "musica/%s.txt", mp_ids[i]);
+        if (read_file(f, b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; snprintf(mp_names[i], 48, "%s", b); } else snprintf(mp_names[i], 48, "%s", mp_ids[i]);
+    }
 }
 static int lite_auto;   // 3.7: ligado sozinho quando a memoria aperta (so ate desligar)
 static int lite_on(void) { if (lite_f < 0) lite_f = file_exists(APPDIR "modo_leve.txt"); return lite_f || lite_auto; }
@@ -1645,8 +1649,8 @@ static void play(Game *g) {
 }
 
 // ---------------------------------------------------------------- tela
-static const char *TABS[] = {"Jogos", "Apps", "Ajustes", "Midia"};
-#define NTABS 4
+static const char *TABS[] = {"Jogos", "Apps", "Ajustes", "Midia", "Busca"};   // 3.8: Busca com teclado
+#define NTABS 5
 // Midia: fotos .jpg/.png do pendrive (pasta FOTOS e raiz)
 #define MAXP 200
 static char photos[MAXP][160]; static int nphotos, sel_p, photos_scanned, view_open; static GSTEXTURE ptex; static int ptex_ok, ptex_for = -1;
@@ -1914,6 +1918,9 @@ static void storage_box(void) {
     info_box("Armazenamento dos jogos", lp, n);
 }
 static const char *NEWS34[] = {
+    "3.8: Ajustes em categorias, como no PS5",
+    "3.8: Busca em aba propria, com teclado na tela",
+    "3.8: Musica na aba Midia; pastas no quadrado da aba Jogos",
     "- Jogos abrem pelo OPL e voltam (L1+L2+R1+R2+SELECT+START)",
     "- Tempo jogado, limite por dia, ficha do jogo e pastas",
     "- Musica em todo o console, clima, busca e 3 perfis",
@@ -2463,14 +2470,35 @@ static void cc_build(void) {
     for (int i = 0; i < NCC_ALL; i++) if (!(cc_fav & (1 << i))) cc_map[NCC++] = i;
 }
 
+// 3.8: Ajustes em categorias (grade com icones, como no PS5); os numeros sao as linhas de SET
+static const char *SCAT_NAME[] = {"Sistema", "Tela e som", "Acessibilidade", "Armazenamento", "Jogos", "Manutencao", "Usuarios"};
+static const char *SCAT_SUB[] = {"Atualizacao, versoes, informacoes e energia", "Imagem, tema, sons, clima e relogio", "Texto maior e alto contraste",
+    "Memory card, saves, jogos e capas", "Ordem, escondidos, limite de tempo e disco", "Poeira, almofada termica e teste", "Perfis, nome, foto e senha"};
+static const signed char SCAT[7][16] = {
+    {1, 18, 32, 3, 2, 25, 44, 36, 6, 7, 5, 8, -1},
+    {0, 19, 31, 21, 13, 45, 10, 22, 23, 24, -1},
+    {40, 41, -1},
+    {33, 43, 34, 4, 17, 20, -1},
+    {16, 15, 38, 37, 28, 29, -1},
+    {26, 27, 14, 30, -1},
+    {42, 11, 12, 9, -1}};
+#define NSCAT 7
+static int set_cat = -1, set_gi, set_ci, med_sec;
+
+static void set_grid(void); static void draw_search(void);
 static void hints_(int kind);
 static void hints(int kind) { TS = 0.78f; hints_(kind); TS = 1; }   // dicas menores, como no PS5
 static void hints_(int kind) {
     float y = CH - 24, x = 48;
     if (kind == 0 && opt_open) { x = btn(x, y, B_CROSS, "Escolher"); x = btn(x, y, B_CIRCLE, "Fechar"); return; }
+    if (kind == 3) { x = btn(x, y, B_CROSS, "Digitar"); x = btn(x, y, B_SQUARE, "Apagar"); x = btn(x, y, B_TRI, "Espaco"); x = shoulder(x, y, "L1"); x = shoulder(x, y, "R1"); text(x + 2, y - line_h(0) / 2, "Abas", 0, RGBA(235, 240, 255, 0x80)); return; }   // 3.8
+    if (kind == 4) { x = btn(x, y, B_CROSS, "Abrir"); x = shoulder(x, y, "L1"); x = shoulder(x, y, "R1"); text(x + 2, y - line_h(0) / 2, "Abas", 0, RGBA(235, 240, 255, 0x80)); return; }
+    if (kind == 5) { x = btn(x, y, B_CROSS, med_sec ? "Tocar" : "Abrir"); x = btn(x, y, B_SQUARE, med_sec ? "Fotos" : "Musica"); x = shoulder(x, y, "L1"); x = shoulder(x, y, "R1"); text(x + 2, y - line_h(0) / 2, "Abas", 0, RGBA(235, 240, 255, 0x80)); return; }
+    if (kind == 6) { x = btn(x, y, B_CROSS, "Escolher"); x = btn(x, y, B_CIRCLE, "Voltar"); return; }
     x = btn(x, y, B_CROSS, kind == 0 ? (focus == 1 && fbtn == 1 ? "Opcoes" : "Jogar") : (kind == 1 ? "Abrir" : "Escolher"));
     if (kind == 0 && !(focus == 1 && fbtn == 1)) x = btn(x, y, B_TRI, "Opcoes");
     if (kind == 0 && focus == 1) x = btn(x, y, B_CIRCLE, "Voltar");
+    if (kind == 0 && focus == 0) x = btn(x, y, B_SQUARE, "Pasta");   // 3.8
     x = shoulder(x, y, "L1"); x = shoulder(x, y, "R1");
     text(x + 2, y - line_h(0) / 2, "Abas", 0, RGBA(235, 240, 255, 0x80)); x += text_w("Abas", 0) + 26;
     x = shoulder(x, y, "SEL"); text(x + 2, y - line_h(0) / 2, "Central", 0, RGBA(235, 240, 255, 0x80)); return;
@@ -2490,7 +2518,12 @@ static void frame(void) {
         hints(1);
     } else if (tab == 3) {
         draw_media();
-        if (!view_open) hints(1);
+        if (!view_open) hints(5);
+    } else if (tab == 4) {
+        draw_search(); hints(3);
+    } else if (set_cat < 0 && !info_open && !hw_open && !name_mode && !pin_mode) {   // 3.8: Ajustes em grade, como no PS5
+        set_grid(); hints(4);
+        text_r(CW - 48, CH - 26 - line_h(0) / 2, "PS2 Console " VERSION, 0, RGBA(120, 132, 170, 0x80));
     } else {
         char v[64]; snprintf(v, sizeof v, "Imagem: %s", hd ? "1080i (como o OPL)" : "480i");
         if (offl < 0) offl = file_exists(APPDIR "offline.txt");
@@ -2530,7 +2563,11 @@ static void frame(void) {
         char pr[48]; snprintf(pr, sizeof pr, "Perfil %d de 3: %s (X troca)", prof_slot + 1, prof_name); l[42] = pr;
         l[45] = file_exists(APPDIR "clima_off.txt") ? "Clima no topo: escondido" : "Clima no topo: aparecendo";
         l[46] = "Central de controle: SELECT abre, quadrado marca favorito";
-        draw_list(l, NSET, sel_s);
+        if (set_cat >= 0) {   // 3.8: a lista da categoria escolhida
+            const char *sl[16]; int n = 0; for (int i = 0; i < 16 && SCAT[set_cat][i] >= 0; i++) sl[n++] = l[SCAT[set_cat][i]];
+            TS = 0.7f; text(48, 56, SCAT_NAME[set_cat], 0, RGBA(154, 166, 200, 0x80)); TS = 1;
+            draw_list(sl, n, set_ci); hints(6);
+        } else draw_list(l, NSET, sel_s);
         text_r(CW - 48, CH - 26 - line_h(0) / 2, "PS2 Console " VERSION, 0, RGBA(120, 132, 170, 0x80));
         if (pin_mode) {
             rect(0, 0, CW, CH, RGBA(0, 0, 0, 0x50));
@@ -2690,7 +2727,24 @@ static void overlays(void) {
     }
 }
 
+static int med_ms;
+static void media_chips(void) {   // 3.8: Fotos | Musica (quadrado troca)
+    const char *c[2] = {"Fotos", "Musica"}; float x = 48;
+    TS = 0.8f;
+    for (int i = 0; i < 2; i++) { float w = text_w(c[i], 0) + 28; pill(x, 45, w, 22, i == med_sec ? RGBA(255, 255, 255, 0x80) : RGBA(44, 44, 56, 0x70));
+        text(x + 14, 56 - line_h(0) / 2, c[i], 0, i == med_sec ? RGBA(16, 24, 40, 0x80) : RGBA(220, 226, 245, 0x80)); x += w + 10; }
+    TS = 1;
+}
 static void draw_media(void) {
+    if (!view_open) media_chips();
+    if (med_sec) {
+        if (!mp_n) mp_scan();
+        if (!mp_n) { text(48, 150, "Nenhuma musica ainda", 1, RGBA(255, 255, 255, 0x80)); text(48, 200, "As trilhas dos jogos chegam pelas atualizacoes", 0, RGBA(184, 194, 224, 0x80)); return; }
+        static char lb[40][64]; const char *l[40];
+        for (int i = 0; i < mp_n; i++) { snprintf(lb[i], 64, "%s%s", mp_on && mp_i == i ? "Tocando: " : "", mp_names[i]); l[i] = lb[i]; }
+        draw_list(l, mp_n, med_ms % mp_n);
+        return;
+    }
     if (!photos_scanned) scan_photos();
     if (!nphotos) {
         text(48, 150, "Nenhuma foto encontrada", 1, RGBA(255, 255, 255, 0x80));
@@ -2955,6 +3009,115 @@ static void saves_backup(void) {   // 3.7: copia as pastas de save do memory car
     char t[96]; snprintf(t, sizeof t, fail ? "%d saves copiados, %d arquivos falharam" : "%d saves copiados para SAVES_BACKUP no pendrive", ns, fail); toast(t);
     char m[80]; snprintf(m, sizeof m, "backup dos saves: %d pastas, %d arquivos, %d falhas", ns, files, fail); nlog(m);
 }
+// 3.8: icones das categorias dos Ajustes
+static void set_icon(int k, float cx, float cy, u64 fg, u64 bg) {
+    if (k == 0) {   // Sistema: engrenagem
+        for (int i = 0; i < 8; i++) { float a = i * 0.785398f, c = cosf(a), s2 = sinf(a); seg(cx + c * 8, cy + s2 * 8, cx + c * 13, cy + s2 * 13, 4.5f, fg); }
+        circle(cx, cy, 10, fg); circle(cx, cy, 4, bg);
+    } else if (k == 1) cc_icon(1, cx, cy, fg, bg);   // Tela e som: TV
+    else if (k == 2) {   // Acessibilidade: pessoa de bracos abertos
+        circle(cx, cy - 10, 3.6f, fg); seg(cx - 11, cy - 4, cx + 11, cy - 4, 3, fg); seg(cx, cy - 4, cx, cy + 4, 3.5f, fg);
+        seg(cx, cy + 4, cx - 6, cy + 13, 3, fg); seg(cx, cy + 4, cx + 6, cy + 13, 3, fg);
+    } else if (k == 3) {   // Armazenamento: 3 gavetas
+        for (int i = 0; i < 3; i++) { rrect(cx - 13, cy - 12 + i * 8.5f, 26, 7, 2.5f, fg); circle(cx + 8, cy - 8.5f + i * 8.5f, 1.4f, bg); }
+    } else if (k == 4) cc_icon(0, cx, cy, fg, bg);   // Jogos: controle
+    else if (k == 5) {   // Manutencao: chave inglesa
+        seg(cx - 9, cy + 9, cx + 3, cy - 3, 4.5f, fg); circle(cx + 6, cy - 6, 6.5f, fg); circle(cx + 9, cy - 9, 3, bg);
+    } else {   // Usuarios: busto
+        circle(cx, cy - 6, 5.5f, fg); pill(cx - 11, cy + 2, 22, 12, fg);
+    }
+}
+static void set_grid(void) {
+    float tw = 124, th = 104, gap = 14, x0 = (CW - (4 * tw + 3 * gap)) / 2, y0 = 70;
+    static float hx = -1, hy;
+    for (int k = 0; k < NSCAT; k++) {
+        int r = k / 4, c = k % 4; float rx = x0 + c * (tw + gap) + (r ? (tw + gap) / 2 : 0), ry = y0 + r * (th + gap);
+        int on = k == set_gi;
+        if (on) { if (hx < 0) { hx = rx; hy = ry; } hx += (rx - hx) * 0.35f; hy += (ry - hy) * 0.35f; }
+        rrect(rx, ry, tw, th, 18, RGBA(40, 42, 54, 0x70));
+        if (on) { rrect(hx - 3, hy - 3, tw + 6, th + 6, 21, RGBA(255, 255, 255, 0x80)); rrect(hx, hy, tw, th, 18, RGBA(250, 250, 255, 0x80)); }
+        float cx = rx + tw / 2, cy = ry + 38;
+        circle(cx, cy, 24, on ? RGBA(20, 28, 48, 0x80) : RGBA(64, 66, 82, 0x80));
+        set_icon(k, cx, cy, RGBA(255, 255, 255, 0x80), on ? RGBA(20, 28, 48, 0x80) : RGBA(64, 66, 82, 0x80));
+        TS = 0.8f; text_c(cx, ry + 74, SCAT_NAME[k], 0, on ? RGBA(16, 24, 40, 0x80) : RGBA(230, 234, 250, 0x80)); TS = 1;
+    }
+    TS = 0.8f; text_c(CW / 2, y0 + 2 * (th + gap) + 8, SCAT_SUB[set_gi % NSCAT], 0, RGBA(154, 166, 200, 0x80)); TS = 1;
+}
+// 3.8: Busca em aba propria, com teclado na tela; os resultados aparecem enquanto digita
+static const char *KB_ROWS[4] = {"ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ0123", "456789-':&"};
+static int kb_r, kb_c, sr_focus, sr_sel, sr_n; static char sr_q[25];
+typedef struct { int kind, idx; char label[64]; } SRes; static SRes sr[8];
+static void search_run(void) {
+    sr_n = 0; if (!sr_q[0]) return;
+    for (int i = 0; i < ngames && sr_n < 8; i++) if (has_ci(games[i].title, sr_q)) { sr[sr_n].kind = 0; sr[sr_n].idx = i; snprintf(sr[sr_n].label, 64, "%s", games[i].title); sr_n++; }
+    for (int i = 0; i < napps && sr_n < 8; i++) if (has_ci(apps[i].title, sr_q)) { sr[sr_n].kind = 1; sr[sr_n].idx = i; snprintf(sr[sr_n].label, 64, "%s", apps[i].title); sr_n++; }
+    if (!mp_n) mp_scan();
+    for (int i = 0; i < mp_n && sr_n < 8; i++) if (has_ci(mp_names[i], sr_q)) { sr[sr_n].kind = 2; sr[sr_n].idx = i; snprintf(sr[sr_n].label, 64, "%s", mp_names[i]); sr_n++; }
+    if (sr_sel >= sr_n) sr_sel = 0;
+}
+static void search_open(int k) {
+    SRes *r = &sr[k];
+    if (r->kind == 0) { tab = 0; sel_g = r->idx; focus = 0; tab_fade = 14; tab_dir = -1; }
+    else if (r->kind == 1) { tab = 1; sel_a = r->idx; tab_fade = 14; tab_dir = -1; }
+    else { mp_on = 1; mp_i = r->idx; mp_seen = mus_loops; toast("Musica tocando em todo o PS2 Console"); }
+    sr_focus = 0;
+}
+static void search_input(u32 p) {
+    int L = strlen(sr_q);
+    if (sr_focus) {
+        if (p & PAD_DOWN) sr_sel = (sr_sel + 1) % sr_n;
+        if (p & PAD_UP) sr_sel = (sr_sel + sr_n - 1) % sr_n;
+        if (p & (PAD_LEFT | PAD_CIRCLE)) sr_focus = 0;
+        if ((p & PAD_CROSS) && sr_n) search_open(sr_sel);
+        return;
+    }
+    if (p & PAD_RIGHT) {   // na ultima coluna, a seta para a direita vai para os resultados
+        int edge = kb_r < 4 ? kb_c == 9 : kb_c >= 5;
+        if (edge && sr_n) { sr_focus = 1; sr_sel = 0; return; }
+        kb_c = kb_r == 4 ? 5 : (kb_c + 1) % 10;
+    }
+    if (p & PAD_LEFT) kb_c = kb_r == 4 ? (kb_c >= 5 ? 0 : kb_c) : (kb_c + 9) % 10;
+    if (p & PAD_DOWN) kb_r = (kb_r + 1) % 5;
+    if (p & PAD_UP) kb_r = (kb_r + 4) % 5;
+    int ch = 0, del = 0;
+    if (p & PAD_CROSS) { if (kb_r < 4) ch = KB_ROWS[kb_r][kb_c]; else if (kb_c < 5) ch = ' '; else del = 1; }
+    if (p & PAD_TRIANGLE) ch = ' ';
+    if (p & PAD_SQUARE) del = 1;
+    if (p & PAD_START) { if (sr_n) search_open(0); return; }
+    if (ch && L < 24 && !(ch == ' ' && (!L || sr_q[L - 1] == ' '))) { sr_q[L] = ch; sr_q[L + 1] = 0; search_run(); nav_click(); }
+    if (del && L) { sr_q[L - 1] = 0; search_run(); }
+}
+static void draw_search(void) {
+    float fx = 40, fy = 64, fw = 344;
+    rrect(fx, fy, fw, 36, 14, RGBA(28, 30, 40, 0x80)); rrect(fx + 1, fy + 1, fw - 2, 34, 13, RGBA(44, 46, 60, 0x70));
+    arc(fx + 20, fy + 16, 6, 2.2f, -180, 180, RGBA(170, 180, 210, 0x80)); seg(fx + 24, fy + 20, fx + 29, fy + 25, 2.4f, RGBA(170, 180, 210, 0x80));
+    TS = 0.9f;
+    if (sr_q[0]) { char t[40]; snprintf(t, sizeof t, "%s%s", sr_q, (anim_t / 30) % 2 ? "|" : ""); text(fx + 40, fy + 18 - line_h(0) / 2, t, 0, RGBA(255, 255, 255, 0x80)); }
+    else text(fx + 40, fy + 18 - line_h(0) / 2, "Jogo, app ou musica", 0, RGBA(120, 130, 160, 0x80));
+    TS = 1;
+    float kx = 40, ky = 114, kw = 31, kh = 30, g = 3.4f;
+    for (int r = 0; r < 5; r++) for (int c = 0; c < (r < 4 ? 10 : 2); c++) {
+        float x = kx + (r < 4 ? c * (kw + g) : c * 5 * (kw + g)), w = r < 4 ? kw : 5 * kw + 4 * g, y = ky + r * (kh + g);
+        int on = !sr_focus && kb_r == r && (r < 4 ? kb_c == c : (kb_c < 5 ? c == 0 : c == 1));
+        rrect(x, y, w, kh, 8, on ? RGBA(255, 255, 255, 0x80) : RGBA(46, 48, 62, 0x78));
+        char t[8]; if (r < 4) { t[0] = KB_ROWS[r][c]; t[1] = 0; } else snprintf(t, sizeof t, "%s", c ? "Apagar" : "Espaco");
+        TS = 0.82f; text_c(x + w / 2, y + kh / 2 - line_h(0) / 2, t, 0, on ? RGBA(16, 24, 40, 0x80) : RGBA(235, 240, 255, 0x80)); TS = 1;
+    }
+    float rx = 404, ry = 64, rw = CW - 404 - 44, rh = 5 * (kh + g) + 50 - 2;
+    rrect(rx, ry, rw, rh, 16, RGBA(30, 32, 42, 0x78));
+    TS = 0.72f; text(rx + 14, ry + 10, "Resultados", 0, RGBA(154, 166, 200, 0x80));
+    float ly = ry + 32, lh = 28;
+    if (!sr_q[0]) text(rx + 14, ly + 4, "Aparecem enquanto voce digita", 0, RGBA(120, 130, 160, 0x80));
+    else if (!sr_n) text(rx + 14, ly + 4, "Nada encontrado", 0, RGBA(120, 130, 160, 0x80));
+    for (int i = 0; i < sr_n; i++) {
+        float y = ly + i * lh; int on = sr_focus && sr_sel == i;
+        if (on) pill(rx + 6, y - 2, rw - 12, lh - 2, RGBA(255, 255, 255, 0x80));
+        u64 dot = sr[i].kind == 0 ? RGBA(110, 160, 255, 0x80) : sr[i].kind == 1 ? RGBA(110, 220, 150, 0x80) : RGBA(255, 130, 190, 0x80);
+        circle(rx + 18, y + lh / 2 - 1, 4, dot);
+        char t[132]; fit(t, sr[i].label, rw - 44, 0); text(rx + 30, y + lh / 2 - 1 - line_h(0) / 2, t, 0, on ? RGBA(16, 24, 40, 0x80) : RGBA(235, 240, 255, 0x80));
+    }
+    TS = 1;
+}
 static void input(u32 p) {
     if (name_mode) {
 #ifdef DEMO
@@ -3011,7 +3174,7 @@ static void input(u32 p) {
             if (it == 5) mp_toggle();
             if (it == 6) { if (!mp_on) mp_toggle(); else if (mp_n) { mp_i = (mp_i + 1) % mp_n; } }
             if (it == 7) alarm_cycle();
-            if (it == 8) name_open_search();
+            if (it == 8) { tab = 4; tab_fade = 14; tab_dir = 1; }   // 3.8: Busca tem aba propria
         }
         return;
     }
@@ -3044,6 +3207,13 @@ static void input(u32 p) {
         }
         return;
     }
+    if (tab == 0 && (p & PAD_SQUARE) && !opt_open) {   // 3.8: pasta (genero) como filtro da aba Jogos
+        int k = 0; if (pasta[0] && pasta[0] != '?') { while (k < ngen && strcmp(gen_list[k], pasta)) k++; k++; } else k = 0;
+        if (k >= ngen) pasta[0] = 0; else snprintf(pasta, sizeof pasta, "%s", gen_list[k]);
+        if (pasta[0]) { char b[32]; snprintf(b, sizeof b, "%s\n", pasta); write_file(APPDIR "pasta.txt", b, 0); } else fileXioRemove(APPDIR "pasta.txt");
+        reload_games(NULL); { char t[48]; snprintf(t, sizeof t, "Pasta: %s", pasta[0] ? pasta : "todos os jogos"); toast(ngen ? t : "As pastas aparecem quando as fichas dos jogos chegarem"); }
+        return;
+    }
     if (tab == 0 && ngames) {
         int old = sel_g;
         if (p & PAD_TRIANGLE) { opt_open = 1; opt_sel = 0; return; }
@@ -3064,6 +3234,15 @@ static void input(u32 p) {
             if (file_exists("mass0:/APPS/neutrino/neutrino.elf")) { press_f = 0; press_g = sel_g; rumble(14); }   // brilho primeiro, o jogo abre no fim dele
             else toast("Neutrino nao encontrado em APPS/neutrino");
         }
+    } else if (tab == 3 && !view_open && ((p & PAD_SQUARE) || med_sec)) {   // 3.8: Musica na aba Midia
+        if (p & PAD_SQUARE) { med_sec = !med_sec; if (med_sec && !mp_n) mp_scan(); return; }
+        if (mp_n) {
+            static int ms; if (ms >= mp_n) ms = 0;
+            if (p & PAD_DOWN) ms = (ms + 1) % mp_n;
+            if (p & PAD_UP) ms = (ms + mp_n - 1) % mp_n;
+            if (p & PAD_CROSS) { if (mp_on && mp_i == ms) { mp_on = 0; toast("Musica parada"); } else { mp_on = 1; mp_i = ms; mp_seen = mus_loops; toast("Musica tocando em todo o PS2 Console"); } }
+            med_ms = ms;
+        }
     } else if (tab == 3 && nphotos) {
         if (view_open) {
             if (p & (PAD_RIGHT | PAD_R2)) sel_p = (sel_p + 1) % nphotos;
@@ -3079,9 +3258,25 @@ static void input(u32 p) {
         if (p & PAD_DOWN) sel_a = (sel_a + 1) % napps;
         if (p & PAD_UP) sel_a = (sel_a + napps - 1) % napps;
         if (p & PAD_CROSS) launch(apps[sel_a].path, 0, NULL);
+    } else if (tab == 4) {
+        search_input(p);
     } else if (tab == 2) {
-        if (p & PAD_DOWN) sel_s = (sel_s + 1) % NSET;
-        if (p & PAD_UP) sel_s = (sel_s + NSET - 1) % NSET;
+        if (set_cat < 0 && !info_open && !hw_open && !pin_mode) {   // 3.8: grade de categorias (4 em cima, 3 embaixo)
+            if (p & PAD_RIGHT) set_gi = (set_gi + 1) % NSCAT;
+            if (p & PAD_LEFT) set_gi = (set_gi + NSCAT - 1) % NSCAT;
+            if (p & PAD_DOWN) set_gi = set_gi < 4 ? (set_gi + 4 < NSCAT ? set_gi + 4 : NSCAT - 1) : set_gi;
+            if (p & PAD_UP) set_gi = set_gi >= 4 ? set_gi - 4 : set_gi;
+            if (p & PAD_CROSS) { set_cat = set_gi; set_ci = 0; sel_s = SCAT[set_cat][0]; nav_click(); }
+            return;
+        }
+        if (set_cat >= 0 && !info_open && !hw_open && !pin_mode) {
+            int n = 0; while (n < 16 && SCAT[set_cat][n] >= 0) n++;
+            if (p & PAD_CIRCLE) { set_cat = -1; return; }
+            if (p & PAD_DOWN) set_ci = (set_ci + 1) % n;
+            if (p & PAD_UP) set_ci = (set_ci + n - 1) % n;
+            sel_s = SCAT[set_cat][set_ci];
+            if (p & (PAD_DOWN | PAD_UP)) return;
+        }
         if (info_open) { if (p & (PAD_CROSS | PAD_CIRCLE)) info_open = 0; return; }
         if (hw_open) { if (p & (PAD_CROSS | PAD_CIRCLE)) hw_open = 0; if (p & PAD_TRIANGLE) hw_run(); return; }
         if (pin_mode) {   // gravando a senha: 4 botoes (X O triangulo quadrado); SELECT apaga a senha
@@ -3534,7 +3729,7 @@ int main(void) {
 #ifdef DEMO
         press_f = tab == 0 ? PRESS_UP : -1;   // so para a foto do emulador: mostra o brilho no ponto mais forte
         { static int lt = -1, mv; if (tab == 3 && lt != 3) { mv++; cc_sel = mv % NCC; } cc_open = tab == 3 && mv >= 2; lt = tab; }   // 2.8: nas fotos da aba Midia, o menu do SELECT com os icones
-        { static int last_tab = -1, vis; if (tab == 2 && last_tab != 2) { vis++; if (vis == 1) hw_run(); else sel_s = NSET - 3; } last_tab = tab; }   // 1a visita aos Ajustes: editor do nome; depois: lista no fim, com nome e foto do perfil
+        { static int last_tab = -1, vis; if (tab == 2 && last_tab != 2) { vis++; if (vis == 1) hw_run(); else { set_cat = vis % 2 ? 1 : -1; set_ci = 0; } } last_tab = tab; }   // 1a visita aos Ajustes: editor do nome; depois: lista no fim, com nome e foto do perfil
 #else
         if (press_f >= 0 && ++press_f >= PRESS_LEN) { press_f = -1; play(&games[press_g]); }
 #endif
