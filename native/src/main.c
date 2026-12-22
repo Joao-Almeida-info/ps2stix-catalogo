@@ -2833,7 +2833,7 @@ static void control_center(void) {
     float k = cc_k, off = (1 - k) * 160;
     rect(0, 0, CW, CH, RGBA(0, 0, 0, (int)(0x50 * k)));
     // cartoes
-    float cw = 230, chh = 110, y = CH - 240 + off, x0 = 48;
+    float cw = 160, chh = 110, y = CH - 240 + off, x0 = 48;
     char a[3][64], b[3][64];
     snprintf(a[0], 64, "Jogo"); snprintf(b[0], 64, "%s", ngames ? games[sel_g].title : "Nenhum");
     snprintf(a[1], 64, "Internet"); snprintf(b[1], 64, "%s", net_state == 2 ? net_ip : (net_state == 1 ? "Conectando" : "Desligada"));
@@ -2847,9 +2847,9 @@ static void control_center(void) {
     }
     // barra de icones
     float by = CH - 110 + off;
-    rrect(36, by, CW - 72, 74, 20, RGBA(28, 28, 36, 0x80));
+    rrect(40, by, CW - 120, 74, 20, RGBA(28, 28, 36, 0x80));
     for (int i = 0; i < NCC; i++) {
-        float stp = NCC > 1 ? (CW - 196) / (NCC - 1) : 0; if (stp > 120) stp = 120;
+        float stp = NCC > 1 ? (CW - 236) / (NCC - 1) : 0;   // 3.8: tudo dentro da area que a TV mostra if (stp > 120) stp = 120;
         float cx = 48 + 50 + i * stp, cy = by + 30;
         int on = i == cc_sel;
         if (on) circle(cx, cy, 24, RGBA(255, 255, 255, 0x80));
@@ -3103,7 +3103,7 @@ static void draw_search(void) {
         char t[8]; if (r < 4) { t[0] = KB_ROWS[r][c]; t[1] = 0; } else snprintf(t, sizeof t, "%s", c ? "Apagar" : "Espaco");
         TS = 0.82f; text_c(x + w / 2, y + kh / 2 - line_h(0) / 2, t, 0, on ? RGBA(16, 24, 40, 0x80) : RGBA(235, 240, 255, 0x80)); TS = 1;
     }
-    float rx = 404, ry = 64, rw = CW - 404 - 44, rh = 5 * (kh + g) + 50 - 2;
+    float rx = 396, ry = 64, rw = CW - 396 - 80, rh = 5 * (kh + g) + 50 - 2;
     rrect(rx, ry, rw, rh, 16, RGBA(30, 32, 42, 0x78));
     TS = 0.72f; text(rx + 14, ry + 10, "Resultados", 0, RGBA(154, 166, 200, 0x80));
     float ly = ry + 32, lh = 28;
