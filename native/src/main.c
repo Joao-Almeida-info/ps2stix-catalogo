@@ -2341,7 +2341,7 @@ static void draw_games(void) {
     float cy = CH * 0.62f + 30, cw = 170, chh = 56;
     const char *lab[3] = {"Abre com", "Pasta", "Jogo"};
     char val[3][32];
-    snprintf(val[0], 32, "%s", is_disc(g) ? (disc_nav && !disc_boot[0] ? "Navegador" : "Leitor") : (!g->neu && opl_ready() ? "OPL (com volta)" : "Neutrino")); snprintf(val[1], 32, "%s", g->folder); snprintf(val[2], 32, "%d de %d", sel_g + 1, ngames);
+    snprintf(val[0], 32, "%s", is_disc(g) ? (disc_nav && !disc_boot[0] ? "Navegador" : "Leitor") : (!g->neu && opl_ready() ? "OPL" : "Neutrino")); snprintf(val[1], 32, "%s", g->folder); snprintf(val[2], 32, "%d de %d", sel_g + 1, ngames);
     for (int k = 0; k < 3; k++) {
         float x = 48 + k * (cw + 12);
         rrect(x, cy, cw, chh, 12, RGBA(40, 44, 58, 0x58));   // cartoes translucidos (como no PS5)
@@ -2363,7 +2363,7 @@ static void draw_games(void) {
             if (i == 2) lab = games[sel_g].fav ? "Tirar dos favoritos" : "Favoritar";
             if (i == 3) lab = games[sel_g].hid ? "Mostrar na lista" : "Esconder da lista";
             if (i == 5) { snprintf(vl, sizeof vl, "Compatibilidade: %s", GC_NAME[games[sel_g].gc % NGC]); lab = vl; }
-            if (i == 6) lab = games[sel_g].neu ? "Abrir com: Neutrino (sem volta)" : "Abrir com: OPL (volta ao PS2 Console)";   // 3.7
+            if (i == 6) lab = games[sel_g].neu ? "Abrir com: Neutrino" : "Abrir com: OPL";   // 3.7
             int mn = 0; if (i == 8) { mn = games[sel_g].nota; snprintf(vl, sizeof vl, "%s", mn ? "Minha nota:" : "Minha nota: sem nota"); lab = vl; }   // 3.5 (3.7: estrelas)
             char ft[132]; fit(ft, lab, mw - 44, 0); lab = ft;
             u64 tc = i == opt_sel ? RGBA(16, 24, 40, 0x80) : RGBA(235, 240, 255, 0x80);
