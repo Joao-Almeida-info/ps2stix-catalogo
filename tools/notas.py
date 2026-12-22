@@ -8,7 +8,7 @@
 
 Tambem aceita codigos pela linha de comando: python3 tools/notas.py SLUS_205.00 SCES_532.02
 """
-import json, os, re, sys, urllib.request
+import json, os, re, sys, urllib.error, urllib.request
 
 LOG_TOPIC = "https://ntfy.sh/ps2console-jp-7f3k9q2m/json?poll=1&since=48h"
 GAMEINDEX = "https://raw.githubusercontent.com/PCSX2/pcsx2/master/bin/resources/GameIndex.yaml"
@@ -87,6 +87,9 @@ def main():
         body = json.dumps({"jogos": jogos[k:k + 40]}).encode()
         try:
             r = json.loads(get(FUNC, body, {"Content-Type": "application/json", "Authorization": "Bearer " + ANON, "apikey": ANON}))
+        except urllib.error.HTTPError as e:
+            print("funcao falhou:", e.code, e.read()[:300])
+            sys.exit(1)
         except Exception as e:
             print("funcao falhou:", e)
             sys.exit(1)
