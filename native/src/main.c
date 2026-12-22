@@ -2159,7 +2159,7 @@ static void draw_games(void) {
     text(48, 172, t, 1, RGBA(255, 255, 255, 0x80));
     char sub[64]; int ns = is_disc(g) ? 0 : stars_of(g); if (is_disc(g)) snprintf(sub, sizeof sub, "PS2  -  Disco na bandeja"); else snprintf(sub, sizeof sub, "PS2  -  %s  -  %.1f GB%s", g->folder, g->gb, ns ? "  -" : "");
     { float sy = 172 + line_h(1) + 2; text(48, sy, sub, 0, RGBA(184, 194, 224, 0x80));
-      if (ns) stars(48 + text_w(sub, 0) + 8, sy + line_h(0) / 2, 6.5f, ns, RGBA(240, 244, 255, 0x80), RGBA(150, 160, 190, 0x80)); }   // 3.7: estrelas de verdade
+      if (ns) stars(48 + text_w(sub, 0) + 8, sy + line_h(0) / 2, 7.5f, ns, RGBA(240, 244, 255, 0x80), RGBA(150, 160, 190, 0x80)); }   // 3.7: estrelas de verdade
     // pilula "Jogar" (pontas perfeitamente redondas) + botao redondo de opcoes
     // botoes e cartoes menores (0.9), como no PS5
     float ph = 36, pw = 124, py = CH * 0.62f + 30 - ph - 18;   // logo acima dos cartoes (nao encosta no texto)
