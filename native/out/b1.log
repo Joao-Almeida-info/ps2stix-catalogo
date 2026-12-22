@@ -118,11 +118,11 @@ src/main.c:2942:36: note: ...this statement, but the latter is misleadingly inde
  2942 |     if (fa >= 0) fileXioClose(fa); if (fb >= 0) fileXioClose(fb);
       |                                    ^~
 src/main.c: In function 'main':
-src/main.c:3836:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
- 3836 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+src/main.c:3833:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+ 3833 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
       |             ^~
-src/main.c:3836:43: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
- 3836 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+src/main.c:3833:43: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+ 3833 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
       |                                           ^~
 src/main.c: At top level:
 src/main.c:2401:13: warning: 'name_open_search' defined but not used [-Wunused-function]
@@ -490,7 +490,7 @@ src/main.c:1829:57: warning: '%s' directive output may be truncated writing up t
       |                                                         ^~   ~~~~~~
 In function 'residue_clean',
     inlined from 'mark_ok' at src/main.c:1588:5,
-    inlined from 'main' at src/main.c:3843:25:
+    inlined from 'main' at src/main.c:3840:25:
 src/main.c:1829:33: note: 'snprintf' output between 1 and 256 bytes into a destination of size 64
  1829 |             if (junk && k < 32) snprintf(del[k++], 64, "%s", e.name);
       |                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -499,7 +499,7 @@ src/main.c:1519:95: warning: '%s' directive output may be truncated writing up t
  1519 |     { char *q = strstr(fmcb_info, "Skip_Disc"); char lm[200]; snprintf(lm, sizeof lm, "fmcb2: %s", q ? q : fmcb_info); nlog(lm); }
       |                                                                                               ^~
 In function 'fmcb_report',
-    inlined from 'main' at src/main.c:3843:36:
+    inlined from 'main' at src/main.c:3840:36:
 src/main.c:1519:63: note: 'snprintf' output between 8 and 427 bytes into a destination of size 200
  1519 |     { char *q = strstr(fmcb_info, "Skip_Disc"); char lm[200]; snprintf(lm, sizeof lm, "fmcb2: %s", q ? q : fmcb_info); nlog(lm); }
       |                                                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -508,7 +508,7 @@ src/main.c:1515:68: warning: '%s' directive output may be truncated writing up t
  1515 |         if (k == 3) { char lm[200]; snprintf(lm, sizeof lm, "fmcb: %s", fmcb_info); nlog(lm); }   // registro em 2 linhas curtas (o registro corta linha longa)
       |                                                                    ^~   ~~~~~~~~~
 In function 'fmcb_report',
-    inlined from 'main' at src/main.c:3843:36:
+    inlined from 'main' at src/main.c:3840:36:
 src/main.c:1515:37: note: 'snprintf' output between 7 and 426 bytes into a destination of size 200
  1515 |         if (k == 3) { char lm[200]; snprintf(lm, sizeof lm, "fmcb: %s", fmcb_info); nlog(lm); }   // registro em 2 linhas curtas (o registro corta linha longa)
       |                                     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
