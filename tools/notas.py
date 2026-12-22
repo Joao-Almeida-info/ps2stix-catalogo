@@ -4,7 +4,7 @@
 1. Le no ntfy os pedidos "notas faltando" que o PS2 manda (codigos dos jogos sem nota).
 2. Acha o nome de cada codigo na lista de jogos do PCSX2 (GameIndex.yaml).
 3. Pede a nota ao Supabase (funcao igdb-nota, que busca no IGDB uma vez por jogo e guarda).
-4. Grava console/notas.txt ("ID nota" por linha, -1 = sem nota), que o PS2 baixa e usa.
+4. Grava console/notas.txt ("ID nota|ano|genero|jogadores" por linha, -1 = sem nota), que o PS2 baixa e usa.
 
 Tambem aceita codigos pela linha de comando: python3 tools/notas.py SLUS_205.00 SCES_532.02
 """
@@ -68,20 +68,22 @@ def names(wanted):
 
 
 def main():
-    have = {}
+    have, old = {}, set()
     if os.path.exists(OUT):
         for line in open(OUT, encoding="utf-8"):
-            p = line.split()
+            p = line.rstrip("\n").split(" ", 1)
             if len(p) == 2 and ID_RE.match(p[0]):
-                have[p[0]] = int(p[1])
-    wanted = (wanted_from_ntfy() | {a for a in sys.argv[1:] if ID_RE.match(a)}) - set(have)
+                have[p[0]] = p[1]
+                if "|" not in p[1]:
+                    old.add(p[0])   # linha da 1a versao (so a nota): busca a ficha
+    wanted = ((wanted_from_ntfy() | {a for a in sys.argv[1:] if ID_RE.match(a)}) - set(have)) | old
     print("pedidos novos:", sorted(wanted))
     if not wanted:
         return
     nm = names(wanted)
     for i in sorted(wanted - set(nm)):
         print("sem nome no GameIndex:", i)
-        have[i] = -1
+        have[i] = "-1|||"
     jogos = [{"serial": k, "nome": v} for k, v in sorted(nm.items())]
     for k in range(0, len(jogos), 40):
         body = json.dumps({"jogos": jogos[k:k + 40]}).encode()
@@ -93,9 +95,13 @@ def main():
         except Exception as e:
             print("funcao falhou:", e)
             sys.exit(1)
+        fichas = r.get("fichas") or {}
         for s, n in (r.get("notas") or {}).items():
             if ID_RE.match(s):
-                have[s] = int(n) if isinstance(n, (int, float)) and 1 <= n <= 100 else -1
+                f = fichas.get(s) or {}
+                clean = lambda v: re.sub(r"[^A-Za-z0-9 .,'-]", "", str(v)) if v is not None else ""
+                nota = int(n) if isinstance(n, (int, float)) and 1 <= n <= 100 else -1
+                have[s] = "%d|%s|%s|%s" % (nota, clean(f.get("ano")), clean(f.get("genero")), clean(f.get("jogadores")))
                 print(s, nm.get(s), have[s])
     with open(OUT, "w", encoding="utf-8") as f:
         for s in sorted(have):

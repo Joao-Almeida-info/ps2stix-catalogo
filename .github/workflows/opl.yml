@@ -1,0 +1,54 @@
+name: OPL para o PS2 Console
+
+# 3.7: os jogos abrem por uma copia propria do OPL oficial (ps2homebrew/Open-PS2-Loader),
+# que volta ao PS2 Console no meio do jogo (L1+L2+R1+R2+SELECT+START). Esta tarefa baixa a
+# versao "latest" (feita do codigo atual, que abre o jogo direto pelos argumentos) e prepara o pacote.
+on:
+  push:
+    branches: [v37]
+    paths: [.github/workflows/opl.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  opl:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Baixar o OPL oficial
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p /tmp/opl && cd /tmp/opl
+          gh release view latest --repo ps2homebrew/Open-PS2-Loader --json tagName,name,publishedAt,assets -q '.tagName, .name, .publishedAt, (.assets[].name)'
+          gh release download latest --repo ps2homebrew/Open-PS2-Loader --pattern '*.7z' --pattern '*.zip' || true
+          ls -la
+          for f in *.7z *.zip; do [ -f "$f" ] && 7z x -y -o"x_$f" "$f" > /dev/null; done
+          find . -iname '*.elf' -printf '%s %p\n' | sort -k2 | head -40
+          ELF=$(find . -iname 'OPNPS2LD*.ELF' | grep -viE 'PS2LOGO|DTL|VMC|LANG|RTL|DEBUG|IGS|PADEMU|MX4SIO|EESIO|TTY' | awk '{print length, $0}' | sort -n | head -1 | cut -d' ' -f2-)
+          echo "escolhido: $ELF"
+          [ -n "$ELF" ] && [ -f "$ELF" ]
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p console/opl/pkg
+          cp "/tmp/opl/$ELF" console/opl/pkg/OPNPS2LD.ELF
+          SZ=$(stat -c %s console/opl/pkg/OPNPS2LD.ELF)
+          printf '%s OPNPS2LD.ELF\n' "$SZ" > console/opl/manifest.txt
+          gh release view latest --repo ps2homebrew/Open-PS2-Loader --json tagName,publishedAt,targetCommitish -q '"OPL oficial (github.com/ps2homebrew/Open-PS2-Loader, licenca AFL-3.0), release \(.tagName) de \(.publishedAt), \(.targetCommitish)"' > console/opl/LEIAME.txt
+          echo "arquivo original: $ELF" >> console/opl/LEIAME.txt
+          cat console/opl/manifest.txt console/opl/LEIAME.txt
+          python3 tools/b64.py
+      - name: Salvar
+        run: |
+          git config user.name "ps2stix-bot"
+          git config user.email "ps2stix-bot@users.noreply.github.com"
+          git add console/opl bin64/console/opl
+          if git diff --cached --quiet; then echo "nada novo"; exit 0; fi
+          git commit -m "OPL oficial para o PS2 Console"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push

@@ -225,7 +225,7 @@ static void check_update(void) {
     free(o);
     if (!ver[0] || size < 100000 || !strcmp(ver, VERSION)) return;
     if (upd_skip[0] && !strcmp(ver, upd_skip) && !upd_manual) return;   // 3.3
-    upd_manual = 0;
+    int man = upd_manual; upd_manual = 0;   // 3.7: achada sozinha -> pergunta antes de instalar
     snprintf(upd_ver, sizeof upd_ver, "%s", ver);
     upd_total = size; upd_prog = 0; upd_state = 1;
     // o githack so entrega texto por HTTP (binario vira HTTPS): baixa a copia em base64, em pedacos de 256 KB
@@ -243,7 +243,7 @@ static void check_update(void) {
         if (n <= 0) { code = -2; break; }
         got += n; upd_prog = got;
     }
-    if (code == 200 && got == size && !memcmp(buf, "\x7f" "ELF", 4)) { upd_buf = buf; upd_len = got; upd_state = 2; return; }
+    if (code == 200 && got == size && !memcmp(buf, "\x7f" "ELF", 4)) { upd_buf = buf; upd_len = got; upd_state = man ? 2 : 5; return; }
     free(buf); ol = got;
     if (o) free(o);
     char d[96]; snprintf(d, sizeof d, "{\"http\":%d,\"bytes\":%d,\"esperado\":%d}", code, ol, size);
@@ -395,6 +395,14 @@ static char news_txt[240]; static volatile int news_seq, news_req;
 // 3.7: nota da critica (IGDB). O GitHub guarda console/notas.txt ("ID nota", -1 = sem nota); a rede so baixa o texto
 // e a tela grava e usa. IDs que ainda nao estao no arquivo vao para o topico de log ("notas faltando").
 static char crit_net[16384], crit_ids[1600]; static volatile int crit_seq, crit_post;
+static void wx_poll(void) {   // 3.7: clima (wttr.in pelo IP; responde texto puro por HTTP)
+    char *o; int ol;
+    if (http("wttr.in", "/?format=%t", NULL, 0, &o, &ol, 256, NULL) == 200 && o) {
+        int i = 0; while (i < ol && o[i] != '-' && !isdigit((unsigned char)o[i])) i++;
+        if (i < ol) { int v = atoi(o + i); if (v > -60 && v < 70) snprintf(wx_txt, sizeof wx_txt, "%d", v); }
+    }
+    if (o) free(o);
+}
 static void crit_poll(void) {
     char *o; int ol; int st = http("raw.githack.com", "/" NET_REPO "/main/console/notas.txt", NULL, 0, &o, &ol, 16 * 1024 - 1, NULL);
     if (st == 200 && o) { int n = ol < (int)sizeof crit_net - 1 ? ol : (int)sizeof crit_net - 1; memcpy(crit_net, o, n); crit_net[n] = 0; crit_seq++; }
@@ -496,6 +504,9 @@ static void net_thread(void *arg) {
     // 2d) novidades (de novo a cada ~5 min)
     news_poll();
     crit_poll();   // 3.7: notas da critica (de novo a cada ~1 h)
+    wx_poll();
+    // 3.7: OPL oficial (para os jogos voltarem ao PS2 Console): uma vez so
+    if (opl_auto && upd_state == 0 && last_commit[0]) { opl_auto = 0; install_pkg("opl", APPDIR "opl/"); }
     // 3) controle remoto a cada ~15 s
     for (int round = 1;; round++) {
         if (net_stop_req) { net_busy = 0; for (;;) SleepThread(); }
@@ -503,7 +514,8 @@ static void net_thread(void *arg) {
         if (news_req || round % 20 == 0) { news_req = 0; news_poll(); }
         if (cv_req) { cv_req = 0; covers_sync(); }
         if (crit_post) { char *d = malloc(1700); if (d) { snprintf(d, 1700, "{\"ids\":[%s]}", crit_ids); post_log("notas faltando", d); free(d); } crit_post = 0; }   // 3.7
-        if (round % 240 == 0) crit_poll();
+        if (round % 240 == 0) { crit_poll(); wx_poll(); }
+        if (vf_req) { vf_req = 0; if (upd_state == 0 && last_commit[0]) { install_pkg("opl", APPDIR "opl/"); install_pkg("musica", APPDIR "musica/"); install_pkg("art", APPDIR); } }   // 3.7
         if (diag_req) { diag_done = post_log("diagnostico", diag_buf) == 200 ? 1 : 2; diag_req = 0; }   // 3.1
         if (art_req) { art_req = 0; if (upd_state == 0 && last_commit[0]) install_pkg("art", APPDIR); }   // 3.1: "Recarregar capas e prints" (antes so valia ao ligar)
         if (upd_req) { upd_req = 0; if (upd_state == 0 || upd_state == 3) { upd_state = 0; upd_manual = 1; check_update(); } }
