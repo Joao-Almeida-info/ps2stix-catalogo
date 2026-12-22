@@ -262,6 +262,14 @@ static u32 fdt = 1, fr_lost;   // 3.0: quadros da TV desde o ultimo desenho (1 =
 static float ease(float k) { float r = 1 - k, p = r; for (u32 i = 1; i < fdt; i++) p *= r; return 1 - p; }
 // 3.0: modo leve (sem o contorno girando e sem a capa "respirando"), painel de desempenho e vibracao ao abrir jogo
 static int lite_f = -1, perf_on, rum_off = -1, rum_n;
+// 3.7: app Musica: toca as trilhas que o PS2 Console ja tem (musica/*.pcm) uma depois da outra, em qualquer aba
+static int mp_on, mp_i, mp_n, mp_seen; static char mp_ids[40][16]; static volatile int mus_loops;
+static void mp_scan(void) {
+    mp_n = 0; int fd = fileXioDopen(APPDIR "musica/"); if (fd < 0) return;
+    iox_dirent_t e;
+    while (fileXioDread(fd, &e) > 0 && mp_n < 40) { int L = strlen(e.name); if (L > 4 && L - 4 < 16 && !strcasecmp(e.name + L - 4, ".pcm")) { memcpy(mp_ids[mp_n], e.name, L - 4); mp_ids[mp_n][L - 4] = 0; mp_n++; } }
+    fileXioDclose(fd);
+}
 static int lite_auto;   // 3.7: ligado sozinho quando a memoria aperta (so ate desligar)
 static int lite_on(void) { if (lite_f < 0) lite_f = file_exists(APPDIR "modo_leve.txt"); return lite_f || lite_auto; }
 // 3.7: acessibilidade (texto_maior.txt, alto_contraste.txt) e perfis (perfil_atual.txt = 1, 2 ou 3)
@@ -956,14 +964,6 @@ static void mus_thread(void *arg) {
         }
         usleep(10 * 1000);
     }
-}
-// 3.7: app Musica: toca as trilhas que o PS2 Console ja tem (musica/*.pcm) uma depois da outra, em qualquer aba
-static int mp_on, mp_i, mp_n, mp_seen; static char mp_ids[40][16]; static volatile int mus_loops;
-static void mp_scan(void) {
-    mp_n = 0; int fd = fileXioDopen(APPDIR "musica/"); if (fd < 0) return;
-    iox_dirent_t e;
-    while (fileXioDread(fd, &e) > 0 && mp_n < 40) { int L = strlen(e.name); if (L > 4 && L - 4 < 16 && !strcasecmp(e.name + L - 4, ".pcm")) { memcpy(mp_ids[mp_n], e.name, L - 4); mp_ids[mp_n][L - 4] = 0; mp_n++; } }
-    fileXioDclose(fd);
 }
 static void mus_drop(void) { if (mus_th >= 0) mus_flush = 1; else mus_rd = mus_wr; }   // joga fora o que estava na reserva
 #endif
