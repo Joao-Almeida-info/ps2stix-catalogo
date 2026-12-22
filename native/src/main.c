@@ -1581,14 +1581,17 @@ static void disc_launch(void);
 static long fsize(const char *p); static int copy_file(const char *src, const char *dst);
 static void toast(const char *s);
 static int mbox(const char *title, const char *sub, const char **opt, int n);
+// 3.7: no memory card fica so o lancador pequeno (abre o PS2 Console do pendrive) no lugar da copia inteira
+extern unsigned char lancador_elf[]; extern unsigned int size_lancador_elf;
+static int write_all(const char *p, const char *b, int n);
+static int mc_loader_ok(void) { return fsize(IGR_ELF) == (long)size_lancador_elf; }
+static int mc_loader_put(void) {
+    fileXioMkdir("mc0:/PS2CONSOLE", 0777);
+    return write_all(IGR_ELF, (const char *)lancador_elf, size_lancador_elf) == 0 && mc_loader_ok();
+}
 static int opl_ready(void) { static int ok = -1; static unsigned at; if (ok < 0 || clock_frame - at > 1800) { ok = fsize(OPL_ELF) > 100000; at = clock_frame; } return ok; }   // olha o pendrive no maximo a cada ~30 s
 static int igr_prepare(void) {
-    long me = fsize(APPDIR "ps2console.elf");
-    if (me > 0 && fsize(IGR_ELF) != me) {   // a copia do memory card e a que volta do jogo: igual a do pendrive
-        busy("Preparando a volta do jogo (so desta vez)...");
-        fileXioMkdir("mc0:/PS2CONSOLE", 0777);
-        if (copy_file(APPDIR "ps2console.elf", IGR_ELF) != 0 || fsize(IGR_ELF) != me) { nlog("volta: nao gravou a copia no memory card"); return 0; }
-    }
+    if (!mc_loader_ok() && !mc_loader_put()) { nlog("volta: nao gravou o lancador no memory card"); return 0; }   // a volta do jogo abre o lancador
     const char *cf = file_exists("mc0:/OPL/conf_opl.cfg") ? "mc0:/OPL/conf_opl.cfg" : "mass0:/OPL/conf_opl.cfg";
     static char b[8192]; int r = read_file(cf, b, sizeof b); if (r < 0) r = 0;
     if (strstr(b, "exit_path=" IGR_ELF)) return 1;
@@ -1874,7 +1877,7 @@ static long dir_kb(const char *d) {
 }
 static void saves_box(void) {
     static char ln[14][72]; static const char *lp[14]; int n = 0;
-    typedef struct { char name[40]; long kb; } Sv; static Sv sv[64]; int ns = 0; long tot = 0;
+    typedef struct { char name[40]; long kb; } Sv; static Sv sv[64]; int ns = 0; long tot = 0; static char sy[16][40]; int nsy = 0;
     int fd = fileXioDopen("mc0:/");
     if (fd < 0) { lp[0] = "Memory card 1 nao encontrado"; info_box("Saves no memory card", lp, 1); return; }
     iox_dirent_t e;
@@ -1882,20 +1885,22 @@ static void saves_box(void) {
         if (!(e.stat.mode & FIO_S_IFDIR) || e.name[0] == '.') continue;
         const char *sys[] = {"BOOT", "SYS-CONF", "PS2CONSOLE", "OPL", "APPS", "BAEXEC", "BEEXEC", "BIEXEC", "BCEXEC", "BXEXEC", "B?EXEC", "FORTUNA", "PS2BBL"};
         int skip = 0; for (int k = 0; k < 13; k++) if (!strncasecmp(e.name, sys[k], strlen(sys[k]))) skip = 1;
-        if (skip) continue;
+        if (skip) { if (nsy < 16) snprintf(sy[nsy++], 40, "%s", e.name); continue; }
         snprintf(sv[ns].name, sizeof sv[ns].name, "%s", e.name); ns++;
     }
     fileXioDclose(fd);
+    long pk = 0, ok_ = 0; for (int i = 0; i < nsy; i++) { char d[64]; snprintf(d, sizeof d, "mc0:/%s", sy[i]); long k = dir_kb(d); if (!strcasecmp(sy[i], "PS2CONSOLE")) pk += k; else ok_ += k; }   // 3.7
     for (int i = 0; i < ns; i++) { char d[64]; snprintf(d, sizeof d, "mc0:/%s", sv[i].name); sv[i].kb = dir_kb(d); tot += sv[i].kb; }
     for (int i = 0; i < ns; i++) for (int j = i + 1; j < ns; j++) if (sv[j].kb > sv[i].kb) { Sv t = sv[i]; sv[i] = sv[j]; sv[j] = t; }
-    snprintf(ln[n], 72, "%d saves, %ld KB de 8192 KB usados", ns, tot); lp[n] = ln[n]; n++;
-    for (int i = 0; i < ns && n < 12; i++) {
+    { long fr = 8000 - tot - pk - ok_; if (fr < 0) fr = 0; snprintf(ln[n], 72, "Livre: cerca de %ld KB de 8000 KB", fr); lp[n] = ln[n]; n++; }   // 3.7
+    snprintf(ln[n], 72, "Saves: %d, %ld KB. PS2 Console: %ld KB. Outros: %ld KB", ns, tot, pk, ok_); lp[n] = ln[n]; n++;
+    for (int i = 0; i < ns && n < 11; i++) {
         const char *nm = sv[i].name; char id[16] = "";   // pasta tipo BASLUS-21678...: acha o nome do jogo pelo codigo
         if (strlen(nm) >= 12) snprintf(id, sizeof id, "%.4s_%.3s.%.2s", nm + 2, nm + 7, nm + 10);
         for (int g = 0; g < ngames && id[0]; g++) if (!strcasecmp(games[g].id, id)) { nm = games[g].title; break; }
         snprintf(ln[n], 72, "- %.48s: %ld KB", nm, sv[i].kb); lp[n] = ln[n]; n++;
     }
-    if (ns > 11) { snprintf(ln[n], 72, "e mais %d", ns - 11); lp[n] = ln[n]; n++; }
+    if (ns > 9) { snprintf(ln[n], 72, "e mais %d", ns - 9); lp[n] = ln[n]; n++; }
     info_box("Saves no memory card", lp, n);
 }
 // 3.6: armazenamento: os jogos que mais ocupam o pendrive
@@ -1920,7 +1925,7 @@ static const char *NEWS34[] = {
     "- Ajustes: consertar boot direto do FreeMcBoot",
     "3.5: nota em estrelas e ordem por nota",
     "3.5: copia que o leitor nao le sai da lista",
-    "3.4: capa ao abrir jogo, temperatura, fundo preto"};
+    "- Memory card: so um lancador pequeno, mais espaco para saves"};
 #define NNEWS34 12
 static void news_box(void) { info_box("Novidades da versao " VERSION, NEWS34, NNEWS34); }
 static int mbox(const char *title, const char *sub, const char **opt, int n) {
@@ -2855,7 +2860,8 @@ static int copy_file(const char *src, const char *dst);
 static long fsize(const char *p) { int fd = fileXioOpen(p, 1); if (fd < 0) return -1; long n = fileXioLseek(fd, 0, 2); fileXioClose(fd); return n; }
 // 3.6: o FreeMcBoot abre primeiro a copia do memory card (E1). Se ela ficou pela metade (card cheio ao atualizar),
 // ele desiste e mostra o menu. Ele aperta em Ajustes para regravar a copia a partir do pendrive (so esse arquivo).
-static int mc_elf_ok(void) {
+static int mc_elf_ok(void) { return mc_loader_ok(); }   // 3.7: no memory card fica o lancador
+static __attribute__((unused)) int mc_elf_ok_old(void) {
     long a = fsize("mc0:/PS2CONSOLE/ps2console.elf"), b = fsize(APPDIR "ps2console.elf");
     if (a < 0 || b <= 0 || a != b) return 0;
     int fa = fileXioOpen("mc0:/PS2CONSOLE/ps2console.elf", 1), fb = fileXioOpen(APPDIR "ps2console.elf", 1); int same = fa >= 0 && fb >= 0;
@@ -2868,8 +2874,7 @@ static void boot_fix(void) {
     busy("Conferindo a copia do memory card...");
     if (mc_elf_ok()) { toast("A copia do memory card esta igual a do pendrive"); nlog("boot direto: copia do mc ja estava certa"); return; }
     busy("Gravando a copia no memory card (pode levar 1 minuto)...");
-    int r = copy_file(APPDIR "ps2console.elf", "mc0:/PS2CONSOLE/ps2console.elf");
-    int ok = r == 0 && mc_elf_ok();
+    int ok = mc_loader_put();   // 3.7: grava o lancador pequeno
     char m[96]; snprintf(m, sizeof m, "boot direto: copia do mc regravada %s (mc %ld, pendrive %ld)", ok ? "ok" : "FALHOU", fsize("mc0:/PS2CONSOLE/ps2console.elf"), fsize(APPDIR "ps2console.elf")); nlog(m);
     toast(ok ? "Pronto: desligue e ligue para testar o boot direto" : "Nao consegui gravar: o memory card pode estar cheio");
 }
@@ -3267,7 +3272,6 @@ static void safe_check(void) {
     char pv[16] = ""; int hp = read_file(PREV_VER, pv, sizeof pv - 1) > 0; pv[strcspn(pv, "\r\n")] = 0;
     if (n >= 2 && hp && pv[0] && strcmp(pv, VERSION) && file_exists(PREV_ELF)) {   // abriu e nao chegou a rodar bem: volta
         if (copy_file(PREV_ELF, APPDIR "ps2console.elf") == 0) {
-            if (file_exists("mc0:/PS2CONSOLE/ps2console.elf")) copy_file(PREV_ELF, "mc0:/PS2CONSOLE/ps2console.elf");
             char w[24]; snprintf(w, sizeof w, "%s\n", VERSION); write_file(BAD_FILE, w, 0);
             snprintf(w, sizeof w, "%s\n", pv); write_file(APPDIR "native_version.txt", w, 0);
             snprintf(w, sizeof w, "%s\n", VERSION); write_file(APPDIR "ponto_seguro_voltou.txt", w, 0);
@@ -3292,9 +3296,7 @@ static void install_update(void) {
     { char v[24]; snprintf(v, sizeof v, "%s\n", upd_ver); write_file(APPDIR "native_version.txt", v, 0); }
     write_file(APPDIR "native_ok.txt", "", 0);
     { char w[24]; snprintf(w, sizeof w, "%s 0\n", upd_ver); write_file(TRY_FILE, w, 0); }   // 3.3: a nova ainda vai provar que abre
-    // copia do memory card (boot direto do FreeMcBoot) tambem fica nova
-    int fd = fileXioOpen("mc0:/PS2CONSOLE/ps2console.elf", 1);
-    if (fd >= 0) { fileXioClose(fd); if (write_all("mc0:/PS2CONSOLE/ps2console.elf", upd_buf, upd_len)) nlog("copia do memory card nao atualizou"); }
+    // 3.7: o memory card tem so o lancador (abre a versao do pendrive): nada a regravar la
     snprintf(m, sizeof m, "atualizado sozinho pela internet: %s -> %s", VERSION, upd_ver); nlog(m);
     relaunch_self();
 }
@@ -3473,6 +3475,13 @@ int main(void) {
         for (int i = 0; i < ngames; i++) if (games[i].rec == 0) { sel_g = i; break; }   // continuar jogando: o ultimo jogo ja vem escolhido
     }
     cc_build();
+#ifndef DEMO
+    if (file_exists(IGR_ELF) && !mc_loader_ok()) {   // 3.7: copia inteira (~2,3 MB) no memory card -> lancador pequeno
+        long was = fsize(IGR_ELF);
+        if (mc_loader_put()) { char m[120]; snprintf(m, sizeof m, "memory card: copia de %ld KB trocada pelo lancador de %u KB", was / 1024, size_lancador_elf / 1024); nlog(m); toast("Liberei espaco no memory card para os saves"); }
+        else nlog("memory card: nao consegui gravar o lancador");
+    }
+#endif
     clock_read();
 #ifndef DEMO
     { char m[80]; snprintf(m, sizeof m, "abriu: %d jogos, %d apps, %s", ngames, napps, hd ? "1080i" : "480i"); nlog(m); }

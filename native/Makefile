@@ -9,7 +9,7 @@ ifeq ($(DEMO),hd)
 EE_BIN = ps2console_demohd.elf
 EE_CFLAGS += -DDEMO -DDEMO_HD
 endif
-EE_OBJS = src/main.o irx.o
+EE_OBJS = src/main.o irx.o lancador.o
 ifneq ($(DEMO),)
 EE_OBJS += demo_art.o   # 3.0: capa, miniatura e print de exemplo (.psz) embutidos, para testar no emulador
 endif
@@ -21,6 +21,12 @@ EE_CFLAGS += -O2 -Wall
 all: $(EE_BIN)
 
 irx.o: irx.c
+
+# 3.7: o lancador pequeno vai embutido (o PS2 Console grava ele no memory card)
+lancador.o: lancador.c
+lancador.c:
+	$(MAKE) -C lancador
+	bin2c lancador/lancador.elf lancador.c lancador_elf
 
 demo_art.c: demo/cov.psz demo/snap.psz demo/th.psz
 	rm -f demo_art.c
@@ -35,7 +41,7 @@ irx.c:
 	for m in $(IRXS); do bin2c $(PS2SDK)/iop/irx/$$m.irx $$m.c $${m}_irx && cat $$m.c >> irx.c && rm $$m.c; done
 
 clean:
-	rm -f src/*.o irx.o irx.c demo_art.o demo_art.c *.elf
+	rm -f src/*.o irx.o irx.c demo_art.o demo_art.c lancador.o lancador.c *.elf; $(MAKE) -C lancador clean
 
 include $(PS2SDK)/samples/Makefile.pref
 include $(PS2SDK)/samples/Makefile.eeglobal
