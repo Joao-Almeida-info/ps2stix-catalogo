@@ -100,7 +100,7 @@ static void nlog(const char *m) {
 }
 
 // capas e prints melhorados pela IA (Real-ESRGAN, no GitHub): o console baixa sozinho uma vez
-#define ART_VER "ps3b"   // 3.0: capas, miniaturas e prints no formato do PS2 (.psz). 3.1: prints com pontilhado
+#define ART_VER "ps3c"   // 3.8: capa do Bomba Patch 2026 enviada pelo dono   // 3.0: capas, miniaturas e prints no formato do PS2 (.psz). 3.1: prints com pontilhado
 #define ART_MARK APPDIR "art_ver.txt"
 static volatile int art_auto, art_req;   // art_req: 3.1, pedido pelo Ajustes
 #define MUS_VER "m2"   // trocar quando o pacote de musicas mudar: o PS2 baixa de novo uma vez
@@ -3788,7 +3788,8 @@ int main(void) {
         { static int was; if (inst_state == 2 && was != 2) {
             if (!strcmp(inst_name, "musica")) { mus_for = -2; write_file(MUS_MARK, MUS_VER "\n", 0); toast("Musicas novas prontas"); }
             else if (!strcmp(inst_name, "opl")) { write_file(OPL_MARK, OPL_VER "\n", 0); toast("OPL pronto: no jogo, L1+L2+R1+R2+SELECT+START volta ao PS2 Console"); }   // 3.7
-            else if (!strcmp(inst_name, "art")) { art_reset(); write_file(ART_MARK, ART_VER "\n", 0); toast("Capas e prints em alta definicao prontos"); }
+            else if (!strcmp(inst_name, "art")) { fileXioRemove(APPDIR "snaps3/SLPM_663.74_1.psz"); fileXioRemove(APPDIR "snaps3/SLPM_663.74_2.psz");   // 3.8: prints do Winning Eleven 10 saem (o jogo e o Bomba Patch 2026)
+                art_reset(); write_file(ART_MARK, ART_VER "\n", 0); toast("Capas e prints em alta definicao prontos"); }
             else { scan_all(); toast("Instalador do FreeMcBoot pronto em Apps"); } } was = inst_state; }
         {   // pedido remoto de pasta/arquivo
             static int seen; if (fs_req_seq != seen && !fs_out_ready) { seen = fs_req_seq; fs_run(); }

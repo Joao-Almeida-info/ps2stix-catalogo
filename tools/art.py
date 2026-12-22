@@ -14,8 +14,18 @@ GAMES = {
     "SLES_527.25": "need for speed underground 2",
     "SLUS_205.00": "red dead revolver",
     "SCES_532.02": "tekken 5",
-    "SLPM_663.74": "winning eleven 10",
+    "SLPM_663.74": "winning eleven 10",   # e o Bomba Patch 2026: capa enviada pelo dono (custom/)
 }
+
+# 3.8: imagens que o dono mandou (console/art/custom/<ID>_capa.png e <ID>_print1.png...) valem mais que o acervo;
+# jogos em SEM_ACERVO (patch feito em cima de outro jogo) nao usam o acervo
+CUSTOM = os.path.join(ROOT, "console", "art", "custom")
+SEM_ACERVO = {"SLPM_663.74"}   # Bomba Patch 2026 (em cima do Winning Eleven 10)
+def custom(gid, kind):
+    for ext in (".png", ".jpg", ".jpeg"):
+        p = os.path.join(CUSTOM, gid + "_" + kind + ext)
+        if os.path.exists(p): return Image.open(p).convert("RGB")
+    return None
 
 def tree(folder):
     out = subprocess.check_output(["gh", "api", f"repos/{REPO}/git/trees/master?recursive=1"]).decode()
@@ -94,9 +104,18 @@ if __name__ == "__main__":
     tit = [p for p in paths if p.startswith("Named_Titles/")]
     man = []
     for gid, words in GAMES.items():
-        b = best(box, words)
-        if b:
+        c = custom(gid, "capa"); b = None if (c or gid in SEM_ACERVO) else best(box, words)
+        if c: bake_cover(c, gid); print(gid, "capa (enviada)", c.size)
+        elif b:
             im = get(b); bake_cover(im, gid); print(gid, "capa", b, im.size)
+        mine = [custom(gid, "print%d" % k) for k in (1, 2)]
+        if any(mine) or gid in SEM_ACERVO:
+            for k in (1, 2):
+                p = os.path.join(OUT, "snaps3", "%s_%d.psz" % (gid, k))
+                if os.path.exists(p): os.remove(p)
+            for k, im in enumerate(mine):
+                if im: bake_snap(im, gid, k + 1); print(gid, "print (enviado)", k + 1)
+            continue
         for k, src in enumerate([best(snp, words), best(tit, words)]):
             if not src: continue
             im = get(src); print(gid, "print", src, im.size); bake_snap(upscale(im), gid, k + 1)
