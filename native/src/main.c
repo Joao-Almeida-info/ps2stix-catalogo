@@ -2068,7 +2068,7 @@ static void topbar(void) {
         u64 c = i == tab ? RGBA(255, 255, 255, 0x80) : RGBA(154, 166, 200, 0x80);
         text(x, 20, TABS[i], 0, c);
         if (i == tab) { tx = x; tw = text_w(TABS[i], 0); }
-        x += text_w(TABS[i], 0) + 30;
+        x += text_w(TABS[i], 0) + 24;   // 3.8: 5 abas (cabe o clima)
     }
     {   // tracinho embaixo da aba desliza ate a aba nova
         static float ux = -1, uw;
@@ -3028,7 +3028,7 @@ static void set_icon(int k, float cx, float cy, u64 fg, u64 bg) {
     }
 }
 static void set_grid(void) {
-    float tw = 124, th = 104, gap = 14, x0 = (CW - (4 * tw + 3 * gap)) / 2, y0 = 70;
+    float tw = 112, th = 100, gap = 12, x0 = 48 + (CW - 96 - (4 * tw + 3 * gap)) / 2, y0 = 70;
     static float hx = -1, hy;
     for (int k = 0; k < NSCAT; k++) {
         int r = k / 4, c = k % 4; float rx = x0 + c * (tw + gap) + (r ? (tw + gap) / 2 : 0), ry = y0 + r * (th + gap);
