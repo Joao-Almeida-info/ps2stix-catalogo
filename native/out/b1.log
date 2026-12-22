@@ -53,18 +53,18 @@ src/net.h:367:37: note: ...this statement, but the latter is misleadingly indent
   367 |                     if (o) free(o); pk_buf = NULL;
       |                                     ^~~~~~
 src/main.c: In function 'img_load':
-src/main.c:745:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
-  745 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
+src/main.c:753:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+  753 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
       |         ^~
-src/main.c:745:35: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
-  745 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
+src/main.c:753:35: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+  753 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
       |                                   ^~
 src/main.c: In function 'av_shrink':
-src/main.c:798:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
-  798 |         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
+src/main.c:806:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+  806 |         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
       |         ^~
-src/main.c:798:36: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
-  798 |         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
+src/main.c:806:36: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+  806 |         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
       |                                    ^~
 src/main.c: In function 'snap_load':
 src/main.c:1091:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
@@ -137,11 +137,11 @@ src/main.c:2098:13: warning: 'glow_ring' defined but not used [-Wunused-function
 src/main.c:1543:13: warning: 'fix_ule' defined but not used [-Wunused-function]
  1543 | static void fix_ule(void) {
       |             ^~~~~~~
-src/main.c:882:13: warning: 'make_blur' defined but not used [-Wunused-function]
-  882 | static void make_blur(void) {
+src/main.c:890:13: warning: 'make_blur' defined but not used [-Wunused-function]
+  890 | static void make_blur(void) {
       |             ^~~~~~~~~
-src/main.c:866:12: warning: 'cover_path' defined but not used [-Wunused-function]
-  866 | static int cover_path(Game *g, char *out, int n) {
+src/main.c:874:12: warning: 'cover_path' defined but not used [-Wunused-function]
+  874 | static int cover_path(Game *g, char *out, int n) {
       |            ^~~~~~~~~~
 src/main.c: In function 'rm_rf':
 src/main.c:3177:124: warning: '%s' directive output may be truncated writing up to 219 bytes into a region of size 160 [-Wformat-truncation=]
@@ -169,43 +169,43 @@ src/net.h:342:17: note: 'snprintf' output between 1 and 240 bytes into a destina
   342 |                 snprintf(fs_req, sizeof fs_req, "%s", m); fs_req_seq++;
       |                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'scan_folder':
-src/main.c:469:9: warning: 'strncpy' output may be truncated copying 95 bytes from a string of length 95 [-Wstringop-truncation]
-  469 |         strncpy(g->title, t, 95);
+src/main.c:477:9: warning: 'strncpy' output may be truncated copying 95 bytes from a string of length 95 [-Wstringop-truncation]
+  477 |         strncpy(g->title, t, 95);
       |         ^~~~~~~~~~~~~~~~~~~~~~~~
-src/main.c:471:46: warning: '%s' directive output may be truncated writing likely 4 or more bytes into a region of size between 1 and 160 [-Wformat-truncation=]
-  471 |         snprintf(g->file, sizeof g->file, "%s%s", path, e.name);
+src/main.c:479:46: warning: '%s' directive output may be truncated writing likely 4 or more bytes into a region of size between 1 and 160 [-Wformat-truncation=]
+  479 |         snprintf(g->file, sizeof g->file, "%s%s", path, e.name);
       |                                              ^~         ~~~~~~
-src/main.c:471:43: note: assuming directive output of 4 bytes
-  471 |         snprintf(g->file, sizeof g->file, "%s%s", path, e.name);
+src/main.c:479:43: note: assuming directive output of 4 bytes
+  479 |         snprintf(g->file, sizeof g->file, "%s%s", path, e.name);
       |                                           ^~~~~~
-src/main.c:471:9: note: 'snprintf' output 1 or more bytes (assuming 164) into a destination of size 160
-  471 |         snprintf(g->file, sizeof g->file, "%s%s", path, e.name);
+src/main.c:479:9: note: 'snprintf' output 1 or more bytes (assuming 164) into a destination of size 160
+  479 |         snprintf(g->file, sizeof g->file, "%s%s", path, e.name);
       |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'scan_apps':
-src/main.c:488:57: warning: '%s' directive output may be truncated writing up to 255 bytes into a region of size 148 [-Wformat-truncation=]
-  488 |         char d[160]; snprintf(d, sizeof d, "mass0:/APPS/%s/", e.name);
+src/main.c:496:57: warning: '%s' directive output may be truncated writing up to 255 bytes into a region of size 148 [-Wformat-truncation=]
+  496 |         char d[160]; snprintf(d, sizeof d, "mass0:/APPS/%s/", e.name);
       |                                                         ^~    ~~~~~~
-src/main.c:488:22: note: 'snprintf' output between 14 and 269 bytes into a destination of size 160
-  488 |         char d[160]; snprintf(d, sizeof d, "mass0:/APPS/%s/", e.name);
+src/main.c:496:22: note: 'snprintf' output between 14 and 269 bytes into a destination of size 160
+  496 |         char d[160]; snprintf(d, sizeof d, "mass0:/APPS/%s/", e.name);
       |                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-src/main.c:495:17: warning: 'strncpy' output may be truncated copying 63 bytes from a string of length 255 [-Wstringop-truncation]
-  495 |                 strncpy(a->title, e.name, 63); a->title[63] = 0;
+src/main.c:503:17: warning: 'strncpy' output may be truncated copying 63 bytes from a string of length 255 [-Wstringop-truncation]
+  503 |                 strncpy(a->title, e.name, 63); a->title[63] = 0;
       |                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'profile_load':
-src/main.c:834:79: warning: '%d' directive output may be truncated writing between 1 and 10 bytes into a region of size 8 [-Wformat-truncation=]
-  834 |     pf(""); if (prof_slot > 0) snprintf(prof_name, sizeof prof_name, "Jogador %d", prof_slot + 1);   // 3.7: perfis 2 e 3 comecam com esse nome
+src/main.c:842:79: warning: '%d' directive output may be truncated writing between 1 and 10 bytes into a region of size 8 [-Wformat-truncation=]
+  842 |     pf(""); if (prof_slot > 0) snprintf(prof_name, sizeof prof_name, "Jogador %d", prof_slot + 1);   // 3.7: perfis 2 e 3 comecam com esse nome
       |                                                                               ^~
-src/main.c:834:70: note: directive argument in the range [2, 2147483647]
-  834 |     pf(""); if (prof_slot > 0) snprintf(prof_name, sizeof prof_name, "Jogador %d", prof_slot + 1);   // 3.7: perfis 2 e 3 comecam com esse nome
+src/main.c:842:70: note: directive argument in the range [2, 2147483647]
+  842 |     pf(""); if (prof_slot > 0) snprintf(prof_name, sizeof prof_name, "Jogador %d", prof_slot + 1);   // 3.7: perfis 2 e 3 comecam com esse nome
       |                                                                      ^~~~~~~~~~~~
-src/main.c:834:32: note: 'snprintf' output between 10 and 19 bytes into a destination of size 16
-  834 |     pf(""); if (prof_slot > 0) snprintf(prof_name, sizeof prof_name, "Jogador %d", prof_slot + 1);   // 3.7: perfis 2 e 3 comecam com esse nome
+src/main.c:842:32: note: 'snprintf' output between 10 and 19 bytes into a destination of size 16
+  842 |     pf(""); if (prof_slot > 0) snprintf(prof_name, sizeof prof_name, "Jogador %d", prof_slot + 1);   // 3.7: perfis 2 e 3 comecam com esse nome
       |                                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-src/main.c:835:145: warning: '%s' directive output may be truncated writing up to 63 bytes into a region of size 16 [-Wformat-truncation=]
-  835 |     char b[64]; if (read_file(pf("perfil.txt"), b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(prof_name, sizeof prof_name, "%s", b); }
+src/main.c:843:145: warning: '%s' directive output may be truncated writing up to 63 bytes into a region of size 16 [-Wformat-truncation=]
+  843 |     char b[64]; if (read_file(pf("perfil.txt"), b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(prof_name, sizeof prof_name, "%s", b); }
       |                                                                                                                                                 ^~   ~
-src/main.c:835:106: note: 'snprintf' output between 1 and 64 bytes into a destination of size 16
-  835 |     char b[64]; if (read_file(pf("perfil.txt"), b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(prof_name, sizeof prof_name, "%s", b); }
+src/main.c:843:106: note: 'snprintf' output between 1 and 64 bytes into a destination of size 16
+  843 |     char b[64]; if (read_file(pf("perfil.txt"), b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(prof_name, sizeof prof_name, "%s", b); }
       |                                                                                                          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'hw_run':
 src/main.c:2386:47: warning: '%s' directive output may be truncated writing up to 63 bytes into a region of size 59 [-Wformat-truncation=]

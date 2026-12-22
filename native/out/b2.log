@@ -7,18 +7,18 @@ src/main.c:95:23: note: ...this statement, but the latter is misleadingly indent
    95 |     if (n < 0) n = 0; buf[n] = 0; return n;
       |                       ^~~
 src/main.c: In function 'img_load':
-src/main.c:745:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
-  745 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
+src/main.c:753:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+  753 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
       |         ^~
-src/main.c:745:35: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
-  745 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
+src/main.c:753:35: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+  753 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
       |                                   ^~
 src/main.c: In function 'av_shrink':
-src/main.c:798:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
-  798 |         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
+src/main.c:806:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+  806 |         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
       |         ^~
-src/main.c:798:36: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
-  798 |         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
+src/main.c:806:36: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+  806 |         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
       |                                    ^~
 src/main.c: In function 'snap_load':
 src/main.c:1091:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
@@ -57,21 +57,6 @@ In file included from /usr/local/ps2dev/ee/mips64r5900el-ps2-elf/include/limits.
 /usr/local/ps2dev/ee/mips64r5900el-ps2-elf/include/sys/syslimits.h:43:9: note: this is the location of the previous definition
    43 | #define NAME_MAX                  255   /* max bytes in a file name */
       |         ^~~~~~~~
-src/main.c: In function 'frame':
-src/main.c:2594:9: error: 'mp_on' undeclared (first use in this function)
- 2594 |     if (mp_on && mp_n && !cc_open) {   // 3.7: mini player (app Musica) em qualquer aba
-      |         ^~~~~
-src/main.c:2594:9: note: each undeclared identifier is reported only once for each function it appears in
-src/main.c:2594:18: error: 'mp_n' undeclared (first use in this function)
- 2594 |     if (mp_on && mp_n && !cc_open) {   // 3.7: mini player (app Musica) em qualquer aba
-      |                  ^~~~
-src/main.c:2595:86: error: 'mp_ids' undeclared (first use in this function); did you mean 'cv_ids'?
- 2595 |         char t[96]; snprintf(t, sizeof t, "Tocando: %.70s", mus_name[0] ? mus_name : mp_ids[mp_i % 40]);
-      |                                                                                      ^~~~~~
-      |                                                                                      cv_ids
-src/main.c:2595:93: error: 'mp_i' undeclared (first use in this function)
- 2595 |         char t[96]; snprintf(t, sizeof t, "Tocando: %.70s", mus_name[0] ? mus_name : mp_ids[mp_i % 40]);
-      |                                                                                             ^~~~
 src/main.c: In function 'notas_missing':
 src/main.c:2829:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
  2829 |         if (len + 20 >= (int)sizeof ids) break; len += snprintf(ids + len, sizeof ids - len, "%s\"%s\"", n ? "," : "", g->id); n++; }
@@ -86,33 +71,6 @@ src/main.c:2864:5: warning: this 'if' clause does not guard... [-Wmisleading-ind
 src/main.c:2864:36: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
  2864 |     if (fa >= 0) fileXioClose(fa); if (fb >= 0) fileXioClose(fb);
       |                                    ^~
-src/main.c: In function 'mp_toggle':
-src/main.c:2920:10: error: 'mp_on' undeclared (first use in this function)
- 2920 |     if (!mp_on) { mp_scan(); if (!mp_n) { toast("Ainda nao ha musicas no PS2 Console"); return; } mp_on = 1; mp_seen = mus_loops; toast("Musica tocando em todo o PS2 Console"); }
-      |          ^~~~~
-src/main.c:2920:19: error: implicit declaration of function 'mp_scan' [-Wimplicit-function-declaration]
- 2920 |     if (!mp_on) { mp_scan(); if (!mp_n) { toast("Ainda nao ha musicas no PS2 Console"); return; } mp_on = 1; mp_seen = mus_loops; toast("Musica tocando em todo o PS2 Console"); }
-      |                   ^~~~~~~
-src/main.c:2920:35: error: 'mp_n' undeclared (first use in this function)
- 2920 |     if (!mp_on) { mp_scan(); if (!mp_n) { toast("Ainda nao ha musicas no PS2 Console"); return; } mp_on = 1; mp_seen = mus_loops; toast("Musica tocando em todo o PS2 Console"); }
-      |                                   ^~~~
-src/main.c:2920:110: error: 'mp_seen' undeclared (first use in this function); did you mean 'pm_seen'?
- 2920 |     if (!mp_on) { mp_scan(); if (!mp_n) { toast("Ainda nao ha musicas no PS2 Console"); return; } mp_on = 1; mp_seen = mus_loops; toast("Musica tocando em todo o PS2 Console"); }
-      |                                                                                                              ^~~~~~~
-      |                                                                                                              pm_seen
-src/main.c:2920:120: error: 'mus_loops' undeclared (first use in this function)
- 2920 |     if (!mp_on) { mp_scan(); if (!mp_n) { toast("Ainda nao ha musicas no PS2 Console"); return; } mp_on = 1; mp_seen = mus_loops; toast("Musica tocando em todo o PS2 Console"); }
-      |                                                                                                                        ^~~~~~~~~
-src/main.c: In function 'input':
-src/main.c:3000:33: error: 'mp_on' undeclared (first use in this function)
- 3000 |             if (it == 6) { if (!mp_on) mp_toggle(); else if (mp_n) { mp_i = (mp_i + 1) % mp_n; } }
-      |                                 ^~~~~
-src/main.c:3000:62: error: 'mp_n' undeclared (first use in this function)
- 3000 |             if (it == 6) { if (!mp_on) mp_toggle(); else if (mp_n) { mp_i = (mp_i + 1) % mp_n; } }
-      |                                                              ^~~~
-src/main.c:3000:70: error: 'mp_i' undeclared (first use in this function)
- 3000 |             if (it == 6) { if (!mp_on) mp_toggle(); else if (mp_n) { mp_i = (mp_i + 1) % mp_n; } }
-      |                                                                      ^~~~
 src/main.c: In function 'main':
 src/main.c:3602:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
  3602 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
@@ -172,56 +130,56 @@ src/main.c:1418:13: warning: 'padbuf' defined but not used [-Wunused-variable]
 src/main.c:1398:12: warning: 'bcd' defined but not used [-Wunused-function]
  1398 | static int bcd(int v) { return (v >> 4) * 10 + (v & 15); }
       |            ^~~
-src/main.c:917:79: warning: 'mus_wfd' defined but not used [-Wunused-variable]
-  917 | static char mus_wname[80]; static GSTEXTURE mus_wart; static int mus_wart_ok, mus_wfd = -1;   // so o despachante mexe
+src/main.c:925:79: warning: 'mus_wfd' defined but not used [-Wunused-variable]
+  925 | static char mus_wname[80]; static GSTEXTURE mus_wart; static int mus_wart_ok, mus_wfd = -1;   // so o despachante mexe
       |                                                                               ^~~~~~~
-src/main.c:917:66: warning: 'mus_wart_ok' defined but not used [-Wunused-variable]
-  917 | static char mus_wname[80]; static GSTEXTURE mus_wart; static int mus_wart_ok, mus_wfd = -1;   // so o despachante mexe
+src/main.c:925:66: warning: 'mus_wart_ok' defined but not used [-Wunused-variable]
+  925 | static char mus_wname[80]; static GSTEXTURE mus_wart; static int mus_wart_ok, mus_wfd = -1;   // so o despachante mexe
       |                                                                  ^~~~~~~~~~~
-src/main.c:917:45: warning: 'mus_wart' defined but not used [-Wunused-variable]
-  917 | static char mus_wname[80]; static GSTEXTURE mus_wart; static int mus_wart_ok, mus_wfd = -1;   // so o despachante mexe
+src/main.c:925:45: warning: 'mus_wart' defined but not used [-Wunused-variable]
+  925 | static char mus_wname[80]; static GSTEXTURE mus_wart; static int mus_wart_ok, mus_wfd = -1;   // so o despachante mexe
       |                                             ^~~~~~~~
-src/main.c:917:13: warning: 'mus_wname' defined but not used [-Wunused-variable]
-  917 | static char mus_wname[80]; static GSTEXTURE mus_wart; static int mus_wart_ok, mus_wfd = -1;   // so o despachante mexe
+src/main.c:925:13: warning: 'mus_wname' defined but not used [-Wunused-variable]
+  925 | static char mus_wname[80]; static GSTEXTURE mus_wart; static int mus_wart_ok, mus_wfd = -1;   // so o despachante mexe
       |             ^~~~~~~~~
-src/main.c:916:12: warning: 'mus_got' defined but not used [-Wunused-variable]
-  916 | static int mus_got;                                                                     // ultimo resultado ja pego pela tela
+src/main.c:924:12: warning: 'mus_got' defined but not used [-Wunused-variable]
+  924 | static int mus_got;                                                                     // ultimo resultado ja pego pela tela
       |            ^~~~~~~
-src/main.c:915:70: warning: 'mus_req_id' defined but not used [-Wunused-variable]
-  915 | static volatile int mus_req_seq, mus_done_seq, mus_live; static char mus_req_id[16];   // pedido da tela -> despachante
+src/main.c:923:70: warning: 'mus_req_id' defined but not used [-Wunused-variable]
+  923 | static volatile int mus_req_seq, mus_done_seq, mus_live; static char mus_req_id[16];   // pedido da tela -> despachante
       |                                                                      ^~~~~~~~~~
-src/main.c:913:97: warning: 'mus_target' defined but not used [-Wunused-variable]
-  913 | static int mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames, mus_target = -1; static volatile float mus_gain; static char mus_name[80]; static float mus_ang;
+src/main.c:921:97: warning: 'mus_target' defined but not used [-Wunused-variable]
+  921 | static int mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames, mus_target = -1; static volatile float mus_gain; static char mus_name[80]; static float mus_ang;
       |                                                                                                 ^~~~~~~~~~
-src/main.c:913:77: warning: 'mus_pending_frames' defined but not used [-Wunused-variable]
-  913 | static int mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames, mus_target = -1; static volatile float mus_gain; static char mus_name[80]; static float mus_ang;
+src/main.c:921:77: warning: 'mus_pending_frames' defined but not used [-Wunused-variable]
+  921 | static int mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames, mus_target = -1; static volatile float mus_gain; static char mus_name[80]; static float mus_ang;
       |                                                                             ^~~~~~~~~~~~~~~~~~
-src/main.c:913:59: warning: 'mus_pending' defined but not used [-Wunused-variable]
-  913 | static int mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames, mus_target = -1; static volatile float mus_gain; static char mus_name[80]; static float mus_ang;
+src/main.c:921:59: warning: 'mus_pending' defined but not used [-Wunused-variable]
+  921 | static int mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames, mus_target = -1; static volatile float mus_gain; static char mus_name[80]; static float mus_ang;
       |                                                           ^~~~~~~~~~~
-src/main.c:913:26: warning: 'mus_ok' defined but not used [-Wunused-variable]
-  913 | static int mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames, mus_target = -1; static volatile float mus_gain; static char mus_name[80]; static float mus_ang;
+src/main.c:921:26: warning: 'mus_ok' defined but not used [-Wunused-variable]
+  921 | static int mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames, mus_target = -1; static volatile float mus_gain; static char mus_name[80]; static float mus_ang;
       |                          ^~~~~~
-src/main.c:882:13: warning: 'make_blur' defined but not used [-Wunused-function]
-  882 | static void make_blur(void) {
+src/main.c:890:13: warning: 'make_blur' defined but not used [-Wunused-function]
+  890 | static void make_blur(void) {
       |             ^~~~~~~~~
-src/main.c:866:12: warning: 'cover_path' defined but not used [-Wunused-function]
-  866 | static int cover_path(Game *g, char *out, int n) {
+src/main.c:874:12: warning: 'cover_path' defined but not used [-Wunused-function]
+  874 | static int cover_path(Game *g, char *out, int n) {
       |            ^~~~~~~~~~
-src/main.c:546:13: warning: 'gsm_load' defined but not used [-Wunused-function]
-  546 | static void gsm_load(void) {
+src/main.c:554:13: warning: 'gsm_load' defined but not used [-Wunused-function]
+  554 | static void gsm_load(void) {
       |             ^~~~~~~~
-src/main.c:536:12: warning: 'wait_usb' defined but not used [-Wunused-function]
-  536 | static int wait_usb(void) {
+src/main.c:544:12: warning: 'wait_usb' defined but not used [-Wunused-function]
+  544 | static int wait_usb(void) {
       |            ^~~~~~~~
-src/main.c:481:13: warning: 'scan_apps' defined but not used [-Wunused-function]
-  481 | static void scan_apps(void) {
+src/main.c:489:13: warning: 'scan_apps' defined but not used [-Wunused-function]
+  489 | static void scan_apps(void) {
       |             ^~~~~~~~~
-src/main.c:479:12: warning: 'cmp_game' defined but not used [-Wunused-function]
-  479 | static int cmp_game(const void *a, const void *b) { return strcasecmp(((const Game *)a)->title, ((const Game *)b)->title); }
+src/main.c:487:12: warning: 'cmp_game' defined but not used [-Wunused-function]
+  487 | static int cmp_game(const void *a, const void *b) { return strcasecmp(((const Game *)a)->title, ((const Game *)b)->title); }
       |            ^~~~~~~~
-src/main.c:455:13: warning: 'scan_folder' defined but not used [-Wunused-function]
-  455 | static void scan_folder(const char *dir) {
+src/main.c:463:13: warning: 'scan_folder' defined but not used [-Wunused-function]
+  463 | static void scan_folder(const char *dir) {
       |             ^~~~~~~~~~~
 In file included from src/main.c:119:
 src/net.h:588:13: warning: 'net_start' defined but not used [-Wunused-function]
@@ -230,7 +188,93 @@ src/net.h:588:13: warning: 'net_start' defined but not used [-Wunused-function]
 src/main.c:53:12: warning: 'aud_loaded' defined but not used [-Wunused-variable]
    53 | static int aud_loaded;   // audsrv carregou de verdade (sem ele, audsrv_init trava para sempre)
       |            ^~~~~~~~~~
-make: *** [/usr/local/ps2dev/ps2sdk/samples/Makefile.eeglobal:65: src/main.o] Error 1
+src/main.c: In function 'rm_rf':
+src/main.c:3177:124: warning: '%s' directive output may be truncated writing up to 219 bytes into a region of size 160 [-Wformat-truncation=]
+ 3177 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+      |                                                                                                                            ^~     ~
+src/main.c:3177:97: note: 'snprintf' output between 1 and 475 bytes into a destination of size 160
+ 3177 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+      |                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'profile_load':
+src/main.c:842:79: warning: '%d' directive output may be truncated writing between 1 and 10 bytes into a region of size 8 [-Wformat-truncation=]
+  842 |     pf(""); if (prof_slot > 0) snprintf(prof_name, sizeof prof_name, "Jogador %d", prof_slot + 1);   // 3.7: perfis 2 e 3 comecam com esse nome
+      |                                                                               ^~
+src/main.c:842:70: note: directive argument in the range [2, 2147483647]
+  842 |     pf(""); if (prof_slot > 0) snprintf(prof_name, sizeof prof_name, "Jogador %d", prof_slot + 1);   // 3.7: perfis 2 e 3 comecam com esse nome
+      |                                                                      ^~~~~~~~~~~~
+src/main.c:842:32: note: 'snprintf' output between 10 and 19 bytes into a destination of size 16
+  842 |     pf(""); if (prof_slot > 0) snprintf(prof_name, sizeof prof_name, "Jogador %d", prof_slot + 1);   // 3.7: perfis 2 e 3 comecam com esse nome
+      |                                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c:843:145: warning: '%s' directive output may be truncated writing up to 63 bytes into a region of size 16 [-Wformat-truncation=]
+  843 |     char b[64]; if (read_file(pf("perfil.txt"), b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(prof_name, sizeof prof_name, "%s", b); }
+      |                                                                                                                                                 ^~   ~
+src/main.c:843:106: note: 'snprintf' output between 1 and 64 bytes into a destination of size 16
+  843 |     char b[64]; if (read_file(pf("perfil.txt"), b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(prof_name, sizeof prof_name, "%s", b); }
+      |                                                                                                          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'play':
+src/main.c:1620:91: warning: '%s' directive output may be truncated writing up to 159 bytes into a region of size 128 [-Wformat-truncation=]
+ 1620 |             { char f[160]; snprintf(f, sizeof f, "%s", g->file); snprintf(fn, sizeof fn, "%s", base_name(f)); }
+      |                                                                                           ^~
+src/main.c:1620:66: note: 'snprintf' output between 1 and 160 bytes into a destination of size 128
+ 1620 |             { char f[160]; snprintf(f, sizeof f, "%s", g->file); snprintf(fn, sizeof fn, "%s", base_name(f)); }
+      |                                                                  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c:1621:76: warning: '%s' directive output may be truncated writing up to 11 bytes into a region of size 4 [-Wformat-truncation=]
+ 1621 |             snprintf(id, sizeof id, "%s", g->id); snprintf(md, sizeof md, "%s", g->folder);
+      |                                                                            ^~
+src/main.c:1621:51: note: 'snprintf' output between 1 and 12 bytes into a destination of size 4
+ 1621 |             snprintf(id, sizeof id, "%s", g->id); snprintf(md, sizeof md, "%s", g->folder);
+      |                                                   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'frame':
+src/main.c:2501:177: warning: 'snprintf' output may be truncated before the last format character [-Wformat-truncation=]
+ 2501 |         char alm[48]; if (alarm_at) { long r = (alarm_at - (long)time(NULL) + 59) / 60; if (r < 0) r = 0; snprintf(alm, sizeof alm, "Alarme: toca em %ld min (aperte para mudar)", r); } else snprintf(alm, sizeof alm, "Alarme: desligado"); l[35] = alm;
+      |                                                                                                                                                                                 ^
+src/main.c:2501:107: note: 'snprintf' output between 42 and 49 bytes into a destination of size 48
+ 2501 |         char alm[48]; if (alarm_at) { long r = (alarm_at - (long)time(NULL) + 59) / 60; if (r < 0) r = 0; snprintf(alm, sizeof alm, "Alarme: toca em %ld min (aperte para mudar)", r); } else snprintf(alm, sizeof alm, "Alarme: desligado"); l[35] = alm;
+      |                                                                                                           ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c:2514:252: warning: '%s' directive output may be truncated writing up to 23 bytes into a region of size 21 [-Wformat-truncation=]
+ 2514 |         char lm[64]; { char d[24]; fmt_dur(d, sizeof d, today_secs()); if (limit_get()) snprintf(lm, sizeof lm, "Limite de tempo por dia: %d h (hoje: %s)", limit_get() / 60, d); else snprintf(lm, sizeof lm, "Limite de tempo por dia: sem limite (hoje: %s)", d); } l[38] = lm;
+      |                                                                                                                                                                                                                                                            ^~    ~
+src/main.c:2514:184: note: 'snprintf' output between 45 and 68 bytes into a destination of size 64
+ 2514 |         char lm[64]; { char d[24]; fmt_dur(d, sizeof d, today_secs()); if (limit_get()) snprintf(lm, sizeof lm, "Limite de tempo por dia: %d h (hoje: %s)", limit_get() / 60, d); else snprintf(lm, sizeof lm, "Limite de tempo por dia: sem limite (hoje: %s)", d); } l[38] = lm;
+      |                                                                                                                                                                                        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c:2514:151: warning: '%s' directive output may be truncated writing up to 23 bytes into a region of size between 20 and 28 [-Wformat-truncation=]
+ 2514 |         char lm[64]; { char d[24]; fmt_dur(d, sizeof d, today_secs()); if (limit_get()) snprintf(lm, sizeof lm, "Limite de tempo por dia: %d h (hoje: %s)", limit_get() / 60, d); else snprintf(lm, sizeof lm, "Limite de tempo por dia: sem limite (hoje: %s)", d); } l[38] = lm;
+      |                                                                                                                                                       ^~                      ~
+src/main.c:2514:89: note: 'snprintf' output between 38 and 69 bytes into a destination of size 64
+ 2514 |         char lm[64]; { char d[24]; fmt_dur(d, sizeof d, today_secs()); if (limit_get()) snprintf(lm, sizeof lm, "Limite de tempo por dia: %d h (hoje: %s)", limit_get() / 60, d); else snprintf(lm, sizeof lm, "Limite de tempo por dia: sem limite (hoje: %s)", d); } l[38] = lm;
+      |                                                                                         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c:2518:65: warning: ' (X troca)' directive output may be truncated writing 10 bytes into a region of size between 8 and 33 [-Wformat-truncation=]
+ 2518 |         char pr[48]; snprintf(pr, sizeof pr, "Perfil %d de 3: %s (X troca)", prof_slot + 1, prof_name); l[42] = pr;
+      |                                                                 ^~~~~~~~~~
+src/main.c:2518:22: note: 'snprintf' output between 26 and 51 bytes into a destination of size 48
+ 2518 |         char pr[48]; snprintf(pr, sizeof pr, "Perfil %d de 3: %s (X troca)", prof_slot + 1, prof_name); l[42] = pr;
+      |                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c:2774:76: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+ 2774 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                                                            ^
+In function 'control_center',
+    inlined from 'frame' at src/main.c:2600:5:
+src/main.c:2774:71: note: directive argument in the range [0, 59]
+ 2774 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                                                       ^~~~~~~~~~~
+src/main.c:2774:47: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+ 2774 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'main':
+src/main.c:3079:69: warning: 'snprintf' output may be truncated before the last format character [-Wformat-truncation=]
+ 3079 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(pf("perfil_senha.txt"), b, 0); pin_mode = 0; toast("Senha salva"); }
+      |                                                                     ^
+In function 'input',
+    inlined from 'main' at src/main.c:3517:20:
+src/main.c:3079:42: note: 'snprintf' output between 2 and 9 bytes into a destination of size 8
+ 3079 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(pf("perfil_senha.txt"), b, 0); pin_mode = 0; toast("Senha salva"); }
+      |                                          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+rm -f demo_art.c
+bin2c demo/cov.psz a.c demo_cov && cat a.c >> demo_art.c
+bin2c demo/snap.psz a.c demo_snap && cat a.c >> demo_art.c
+bin2c demo/th.psz a.c demo_th && cat a.c >> demo_art.c && rm -f a.c
+mips64r5900el-ps2-elf-gcc -D_EE -G0 -O2 -Wall -gdwarf-2 -gz -DDEMO -O2 -Wall -I/usr/local/ps2dev/ps2sdk/ee/include -I/usr/local/ps2dev/ps2sdk/common/include -I. -I/usr/local/ps2dev/gsKit/include -I/usr/local/ps2dev/ps2sdk/ports/include -Isrc -c demo_art.c -o demo_art.o
+mips64r5900el-ps2-elf-gcc -T/usr/local/ps2dev/ps2sdk/ee/startup/linkfile -O2 -o ps2console_demo.elf src/main.o irx.o demo_art.o    -L/usr/local/ps2dev/ps2sdk/ee/lib -Wl,-zmax-page-size=128 -L/usr/local/ps2dev/gsKit/lib -L/usr/local/ps2dev/ps2sdk/ports/lib -s  -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lpatches -lelf-loader -lnetman -lps2ip -lpoweroff -laudsrv -lm -lc
 mips64r5900el-ps2-elf-gcc -D_EE -G0 -O2 -Wall -gdwarf-2 -gz -DDEMO -DDEMO_HD -O2 -Wall -I/usr/local/ps2dev/ps2sdk/ee/include -I/usr/local/ps2dev/ps2sdk/common/include -I. -I/usr/local/ps2dev/gsKit/include -I/usr/local/ps2dev/ps2sdk/ports/include -Isrc -c src/main.c -o src/main.o
 src/main.c: In function 'read_file':
 src/main.c:95:5: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
@@ -240,18 +284,18 @@ src/main.c:95:23: note: ...this statement, but the latter is misleadingly indent
    95 |     if (n < 0) n = 0; buf[n] = 0; return n;
       |                       ^~~
 src/main.c: In function 'img_load':
-src/main.c:745:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
-  745 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
+src/main.c:753:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+  753 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
       |         ^~
-src/main.c:745:35: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
-  745 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
+src/main.c:753:35: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+  753 |         if (t->Mem) free(t->Mem); if (t->Clut) free(t->Clut); memset(t, 0, sizeof *t); return 0;
       |                                   ^~
 src/main.c: In function 'av_shrink':
-src/main.c:798:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
-  798 |         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
+src/main.c:806:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+  806 |         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
       |         ^~
-src/main.c:798:36: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
-  798 |         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
+src/main.c:806:36: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+  806 |         if (bx <= ax) bx = ax + 1; if (by <= ay) by = ay + 1;
       |                                    ^~
 src/main.c: In function 'snap_load':
 src/main.c:1091:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
@@ -290,21 +334,6 @@ In file included from /usr/local/ps2dev/ee/mips64r5900el-ps2-elf/include/limits.
 /usr/local/ps2dev/ee/mips64r5900el-ps2-elf/include/sys/syslimits.h:43:9: note: this is the location of the previous definition
    43 | #define NAME_MAX                  255   /* max bytes in a file name */
       |         ^~~~~~~~
-src/main.c: In function 'frame':
-src/main.c:2594:9: error: 'mp_on' undeclared (first use in this function)
- 2594 |     if (mp_on && mp_n && !cc_open) {   // 3.7: mini player (app Musica) em qualquer aba
-      |         ^~~~~
-src/main.c:2594:9: note: each undeclared identifier is reported only once for each function it appears in
-src/main.c:2594:18: error: 'mp_n' undeclared (first use in this function)
- 2594 |     if (mp_on && mp_n && !cc_open) {   // 3.7: mini player (app Musica) em qualquer aba
-      |                  ^~~~
-src/main.c:2595:86: error: 'mp_ids' undeclared (first use in this function); did you mean 'cv_ids'?
- 2595 |         char t[96]; snprintf(t, sizeof t, "Tocando: %.70s", mus_name[0] ? mus_name : mp_ids[mp_i % 40]);
-      |                                                                                      ^~~~~~
-      |                                                                                      cv_ids
-src/main.c:2595:93: error: 'mp_i' undeclared (first use in this function)
- 2595 |         char t[96]; snprintf(t, sizeof t, "Tocando: %.70s", mus_name[0] ? mus_name : mp_ids[mp_i % 40]);
-      |                                                                                             ^~~~
 src/main.c: In function 'notas_missing':
 src/main.c:2829:9: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
  2829 |         if (len + 20 >= (int)sizeof ids) break; len += snprintf(ids + len, sizeof ids - len, "%s\"%s\"", n ? "," : "", g->id); n++; }
@@ -319,33 +348,6 @@ src/main.c:2864:5: warning: this 'if' clause does not guard... [-Wmisleading-ind
 src/main.c:2864:36: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
  2864 |     if (fa >= 0) fileXioClose(fa); if (fb >= 0) fileXioClose(fb);
       |                                    ^~
-src/main.c: In function 'mp_toggle':
-src/main.c:2920:10: error: 'mp_on' undeclared (first use in this function)
- 2920 |     if (!mp_on) { mp_scan(); if (!mp_n) { toast("Ainda nao ha musicas no PS2 Console"); return; } mp_on = 1; mp_seen = mus_loops; toast("Musica tocando em todo o PS2 Console"); }
-      |          ^~~~~
-src/main.c:2920:19: error: implicit declaration of function 'mp_scan' [-Wimplicit-function-declaration]
- 2920 |     if (!mp_on) { mp_scan(); if (!mp_n) { toast("Ainda nao ha musicas no PS2 Console"); return; } mp_on = 1; mp_seen = mus_loops; toast("Musica tocando em todo o PS2 Console"); }
-      |                   ^~~~~~~
-src/main.c:2920:35: error: 'mp_n' undeclared (first use in this function)
- 2920 |     if (!mp_on) { mp_scan(); if (!mp_n) { toast("Ainda nao ha musicas no PS2 Console"); return; } mp_on = 1; mp_seen = mus_loops; toast("Musica tocando em todo o PS2 Console"); }
-      |                                   ^~~~
-src/main.c:2920:110: error: 'mp_seen' undeclared (first use in this function); did you mean 'pm_seen'?
- 2920 |     if (!mp_on) { mp_scan(); if (!mp_n) { toast("Ainda nao ha musicas no PS2 Console"); return; } mp_on = 1; mp_seen = mus_loops; toast("Musica tocando em todo o PS2 Console"); }
-      |                                                                                                              ^~~~~~~
-      |                                                                                                              pm_seen
-src/main.c:2920:120: error: 'mus_loops' undeclared (first use in this function)
- 2920 |     if (!mp_on) { mp_scan(); if (!mp_n) { toast("Ainda nao ha musicas no PS2 Console"); return; } mp_on = 1; mp_seen = mus_loops; toast("Musica tocando em todo o PS2 Console"); }
-      |                                                                                                                        ^~~~~~~~~
-src/main.c: In function 'input':
-src/main.c:3000:33: error: 'mp_on' undeclared (first use in this function)
- 3000 |             if (it == 6) { if (!mp_on) mp_toggle(); else if (mp_n) { mp_i = (mp_i + 1) % mp_n; } }
-      |                                 ^~~~~
-src/main.c:3000:62: error: 'mp_n' undeclared (first use in this function)
- 3000 |             if (it == 6) { if (!mp_on) mp_toggle(); else if (mp_n) { mp_i = (mp_i + 1) % mp_n; } }
-      |                                                              ^~~~
-src/main.c:3000:70: error: 'mp_i' undeclared (first use in this function)
- 3000 |             if (it == 6) { if (!mp_on) mp_toggle(); else if (mp_n) { mp_i = (mp_i + 1) % mp_n; } }
-      |                                                                      ^~~~
 src/main.c: In function 'main':
 src/main.c:3602:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
  3602 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
@@ -405,56 +407,56 @@ src/main.c:1418:13: warning: 'padbuf' defined but not used [-Wunused-variable]
 src/main.c:1398:12: warning: 'bcd' defined but not used [-Wunused-function]
  1398 | static int bcd(int v) { return (v >> 4) * 10 + (v & 15); }
       |            ^~~
-src/main.c:917:79: warning: 'mus_wfd' defined but not used [-Wunused-variable]
-  917 | static char mus_wname[80]; static GSTEXTURE mus_wart; static int mus_wart_ok, mus_wfd = -1;   // so o despachante mexe
+src/main.c:925:79: warning: 'mus_wfd' defined but not used [-Wunused-variable]
+  925 | static char mus_wname[80]; static GSTEXTURE mus_wart; static int mus_wart_ok, mus_wfd = -1;   // so o despachante mexe
       |                                                                               ^~~~~~~
-src/main.c:917:66: warning: 'mus_wart_ok' defined but not used [-Wunused-variable]
-  917 | static char mus_wname[80]; static GSTEXTURE mus_wart; static int mus_wart_ok, mus_wfd = -1;   // so o despachante mexe
+src/main.c:925:66: warning: 'mus_wart_ok' defined but not used [-Wunused-variable]
+  925 | static char mus_wname[80]; static GSTEXTURE mus_wart; static int mus_wart_ok, mus_wfd = -1;   // so o despachante mexe
       |                                                                  ^~~~~~~~~~~
-src/main.c:917:45: warning: 'mus_wart' defined but not used [-Wunused-variable]
-  917 | static char mus_wname[80]; static GSTEXTURE mus_wart; static int mus_wart_ok, mus_wfd = -1;   // so o despachante mexe
+src/main.c:925:45: warning: 'mus_wart' defined but not used [-Wunused-variable]
+  925 | static char mus_wname[80]; static GSTEXTURE mus_wart; static int mus_wart_ok, mus_wfd = -1;   // so o despachante mexe
       |                                             ^~~~~~~~
-src/main.c:917:13: warning: 'mus_wname' defined but not used [-Wunused-variable]
-  917 | static char mus_wname[80]; static GSTEXTURE mus_wart; static int mus_wart_ok, mus_wfd = -1;   // so o despachante mexe
+src/main.c:925:13: warning: 'mus_wname' defined but not used [-Wunused-variable]
+  925 | static char mus_wname[80]; static GSTEXTURE mus_wart; static int mus_wart_ok, mus_wfd = -1;   // so o despachante mexe
       |             ^~~~~~~~~
-src/main.c:916:12: warning: 'mus_got' defined but not used [-Wunused-variable]
-  916 | static int mus_got;                                                                     // ultimo resultado ja pego pela tela
+src/main.c:924:12: warning: 'mus_got' defined but not used [-Wunused-variable]
+  924 | static int mus_got;                                                                     // ultimo resultado ja pego pela tela
       |            ^~~~~~~
-src/main.c:915:70: warning: 'mus_req_id' defined but not used [-Wunused-variable]
-  915 | static volatile int mus_req_seq, mus_done_seq, mus_live; static char mus_req_id[16];   // pedido da tela -> despachante
+src/main.c:923:70: warning: 'mus_req_id' defined but not used [-Wunused-variable]
+  923 | static volatile int mus_req_seq, mus_done_seq, mus_live; static char mus_req_id[16];   // pedido da tela -> despachante
       |                                                                      ^~~~~~~~~~
-src/main.c:913:97: warning: 'mus_target' defined but not used [-Wunused-variable]
-  913 | static int mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames, mus_target = -1; static volatile float mus_gain; static char mus_name[80]; static float mus_ang;
+src/main.c:921:97: warning: 'mus_target' defined but not used [-Wunused-variable]
+  921 | static int mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames, mus_target = -1; static volatile float mus_gain; static char mus_name[80]; static float mus_ang;
       |                                                                                                 ^~~~~~~~~~
-src/main.c:913:77: warning: 'mus_pending_frames' defined but not used [-Wunused-variable]
-  913 | static int mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames, mus_target = -1; static volatile float mus_gain; static char mus_name[80]; static float mus_ang;
+src/main.c:921:77: warning: 'mus_pending_frames' defined but not used [-Wunused-variable]
+  921 | static int mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames, mus_target = -1; static volatile float mus_gain; static char mus_name[80]; static float mus_ang;
       |                                                                             ^~~~~~~~~~~~~~~~~~
-src/main.c:913:59: warning: 'mus_pending' defined but not used [-Wunused-variable]
-  913 | static int mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames, mus_target = -1; static volatile float mus_gain; static char mus_name[80]; static float mus_ang;
+src/main.c:921:59: warning: 'mus_pending' defined but not used [-Wunused-variable]
+  921 | static int mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames, mus_target = -1; static volatile float mus_gain; static char mus_name[80]; static float mus_ang;
       |                                                           ^~~~~~~~~~~
-src/main.c:913:26: warning: 'mus_ok' defined but not used [-Wunused-variable]
-  913 | static int mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames, mus_target = -1; static volatile float mus_gain; static char mus_name[80]; static float mus_ang;
+src/main.c:921:26: warning: 'mus_ok' defined but not used [-Wunused-variable]
+  921 | static int mus_for = -1, mus_ok, mus_off = -1; static int mus_pending = -2, mus_pending_frames, mus_target = -1; static volatile float mus_gain; static char mus_name[80]; static float mus_ang;
       |                          ^~~~~~
-src/main.c:882:13: warning: 'make_blur' defined but not used [-Wunused-function]
-  882 | static void make_blur(void) {
+src/main.c:890:13: warning: 'make_blur' defined but not used [-Wunused-function]
+  890 | static void make_blur(void) {
       |             ^~~~~~~~~
-src/main.c:866:12: warning: 'cover_path' defined but not used [-Wunused-function]
-  866 | static int cover_path(Game *g, char *out, int n) {
+src/main.c:874:12: warning: 'cover_path' defined but not used [-Wunused-function]
+  874 | static int cover_path(Game *g, char *out, int n) {
       |            ^~~~~~~~~~
-src/main.c:546:13: warning: 'gsm_load' defined but not used [-Wunused-function]
-  546 | static void gsm_load(void) {
+src/main.c:554:13: warning: 'gsm_load' defined but not used [-Wunused-function]
+  554 | static void gsm_load(void) {
       |             ^~~~~~~~
-src/main.c:536:12: warning: 'wait_usb' defined but not used [-Wunused-function]
-  536 | static int wait_usb(void) {
+src/main.c:544:12: warning: 'wait_usb' defined but not used [-Wunused-function]
+  544 | static int wait_usb(void) {
       |            ^~~~~~~~
-src/main.c:481:13: warning: 'scan_apps' defined but not used [-Wunused-function]
-  481 | static void scan_apps(void) {
+src/main.c:489:13: warning: 'scan_apps' defined but not used [-Wunused-function]
+  489 | static void scan_apps(void) {
       |             ^~~~~~~~~
-src/main.c:479:12: warning: 'cmp_game' defined but not used [-Wunused-function]
-  479 | static int cmp_game(const void *a, const void *b) { return strcasecmp(((const Game *)a)->title, ((const Game *)b)->title); }
+src/main.c:487:12: warning: 'cmp_game' defined but not used [-Wunused-function]
+  487 | static int cmp_game(const void *a, const void *b) { return strcasecmp(((const Game *)a)->title, ((const Game *)b)->title); }
       |            ^~~~~~~~
-src/main.c:455:13: warning: 'scan_folder' defined but not used [-Wunused-function]
-  455 | static void scan_folder(const char *dir) {
+src/main.c:463:13: warning: 'scan_folder' defined but not used [-Wunused-function]
+  463 | static void scan_folder(const char *dir) {
       |             ^~~~~~~~~~~
 In file included from src/main.c:119:
 src/net.h:588:13: warning: 'net_start' defined but not used [-Wunused-function]
@@ -463,4 +465,85 @@ src/net.h:588:13: warning: 'net_start' defined but not used [-Wunused-function]
 src/main.c:53:12: warning: 'aud_loaded' defined but not used [-Wunused-variable]
    53 | static int aud_loaded;   // audsrv carregou de verdade (sem ele, audsrv_init trava para sempre)
       |            ^~~~~~~~~~
-make: *** [/usr/local/ps2dev/ps2sdk/samples/Makefile.eeglobal:65: src/main.o] Error 1
+src/main.c: In function 'rm_rf':
+src/main.c:3177:124: warning: '%s' directive output may be truncated writing up to 219 bytes into a region of size 160 [-Wformat-truncation=]
+ 3177 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+      |                                                                                                                            ^~     ~
+src/main.c:3177:97: note: 'snprintf' output between 1 and 475 bytes into a destination of size 160
+ 3177 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+      |                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'profile_load':
+src/main.c:842:79: warning: '%d' directive output may be truncated writing between 1 and 10 bytes into a region of size 8 [-Wformat-truncation=]
+  842 |     pf(""); if (prof_slot > 0) snprintf(prof_name, sizeof prof_name, "Jogador %d", prof_slot + 1);   // 3.7: perfis 2 e 3 comecam com esse nome
+      |                                                                               ^~
+src/main.c:842:70: note: directive argument in the range [2, 2147483647]
+  842 |     pf(""); if (prof_slot > 0) snprintf(prof_name, sizeof prof_name, "Jogador %d", prof_slot + 1);   // 3.7: perfis 2 e 3 comecam com esse nome
+      |                                                                      ^~~~~~~~~~~~
+src/main.c:842:32: note: 'snprintf' output between 10 and 19 bytes into a destination of size 16
+  842 |     pf(""); if (prof_slot > 0) snprintf(prof_name, sizeof prof_name, "Jogador %d", prof_slot + 1);   // 3.7: perfis 2 e 3 comecam com esse nome
+      |                                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c:843:145: warning: '%s' directive output may be truncated writing up to 63 bytes into a region of size 16 [-Wformat-truncation=]
+  843 |     char b[64]; if (read_file(pf("perfil.txt"), b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(prof_name, sizeof prof_name, "%s", b); }
+      |                                                                                                                                                 ^~   ~
+src/main.c:843:106: note: 'snprintf' output between 1 and 64 bytes into a destination of size 16
+  843 |     char b[64]; if (read_file(pf("perfil.txt"), b, sizeof b) > 0) { b[strcspn(b, "\r\n")] = 0; if (b[0]) snprintf(prof_name, sizeof prof_name, "%s", b); }
+      |                                                                                                          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'play':
+src/main.c:1620:91: warning: '%s' directive output may be truncated writing up to 159 bytes into a region of size 128 [-Wformat-truncation=]
+ 1620 |             { char f[160]; snprintf(f, sizeof f, "%s", g->file); snprintf(fn, sizeof fn, "%s", base_name(f)); }
+      |                                                                                           ^~
+src/main.c:1620:66: note: 'snprintf' output between 1 and 160 bytes into a destination of size 128
+ 1620 |             { char f[160]; snprintf(f, sizeof f, "%s", g->file); snprintf(fn, sizeof fn, "%s", base_name(f)); }
+      |                                                                  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c:1621:76: warning: '%s' directive output may be truncated writing up to 11 bytes into a region of size 4 [-Wformat-truncation=]
+ 1621 |             snprintf(id, sizeof id, "%s", g->id); snprintf(md, sizeof md, "%s", g->folder);
+      |                                                                            ^~
+src/main.c:1621:51: note: 'snprintf' output between 1 and 12 bytes into a destination of size 4
+ 1621 |             snprintf(id, sizeof id, "%s", g->id); snprintf(md, sizeof md, "%s", g->folder);
+      |                                                   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'frame':
+src/main.c:2501:177: warning: 'snprintf' output may be truncated before the last format character [-Wformat-truncation=]
+ 2501 |         char alm[48]; if (alarm_at) { long r = (alarm_at - (long)time(NULL) + 59) / 60; if (r < 0) r = 0; snprintf(alm, sizeof alm, "Alarme: toca em %ld min (aperte para mudar)", r); } else snprintf(alm, sizeof alm, "Alarme: desligado"); l[35] = alm;
+      |                                                                                                                                                                                 ^
+src/main.c:2501:107: note: 'snprintf' output between 42 and 49 bytes into a destination of size 48
+ 2501 |         char alm[48]; if (alarm_at) { long r = (alarm_at - (long)time(NULL) + 59) / 60; if (r < 0) r = 0; snprintf(alm, sizeof alm, "Alarme: toca em %ld min (aperte para mudar)", r); } else snprintf(alm, sizeof alm, "Alarme: desligado"); l[35] = alm;
+      |                                                                                                           ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c:2514:252: warning: '%s' directive output may be truncated writing up to 23 bytes into a region of size 21 [-Wformat-truncation=]
+ 2514 |         char lm[64]; { char d[24]; fmt_dur(d, sizeof d, today_secs()); if (limit_get()) snprintf(lm, sizeof lm, "Limite de tempo por dia: %d h (hoje: %s)", limit_get() / 60, d); else snprintf(lm, sizeof lm, "Limite de tempo por dia: sem limite (hoje: %s)", d); } l[38] = lm;
+      |                                                                                                                                                                                                                                                            ^~    ~
+src/main.c:2514:184: note: 'snprintf' output between 45 and 68 bytes into a destination of size 64
+ 2514 |         char lm[64]; { char d[24]; fmt_dur(d, sizeof d, today_secs()); if (limit_get()) snprintf(lm, sizeof lm, "Limite de tempo por dia: %d h (hoje: %s)", limit_get() / 60, d); else snprintf(lm, sizeof lm, "Limite de tempo por dia: sem limite (hoje: %s)", d); } l[38] = lm;
+      |                                                                                                                                                                                        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c:2514:151: warning: '%s' directive output may be truncated writing up to 23 bytes into a region of size between 20 and 28 [-Wformat-truncation=]
+ 2514 |         char lm[64]; { char d[24]; fmt_dur(d, sizeof d, today_secs()); if (limit_get()) snprintf(lm, sizeof lm, "Limite de tempo por dia: %d h (hoje: %s)", limit_get() / 60, d); else snprintf(lm, sizeof lm, "Limite de tempo por dia: sem limite (hoje: %s)", d); } l[38] = lm;
+      |                                                                                                                                                       ^~                      ~
+src/main.c:2514:89: note: 'snprintf' output between 38 and 69 bytes into a destination of size 64
+ 2514 |         char lm[64]; { char d[24]; fmt_dur(d, sizeof d, today_secs()); if (limit_get()) snprintf(lm, sizeof lm, "Limite de tempo por dia: %d h (hoje: %s)", limit_get() / 60, d); else snprintf(lm, sizeof lm, "Limite de tempo por dia: sem limite (hoje: %s)", d); } l[38] = lm;
+      |                                                                                         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c:2518:65: warning: ' (X troca)' directive output may be truncated writing 10 bytes into a region of size between 8 and 33 [-Wformat-truncation=]
+ 2518 |         char pr[48]; snprintf(pr, sizeof pr, "Perfil %d de 3: %s (X troca)", prof_slot + 1, prof_name); l[42] = pr;
+      |                                                                 ^~~~~~~~~~
+src/main.c:2518:22: note: 'snprintf' output between 26 and 51 bytes into a destination of size 48
+ 2518 |         char pr[48]; snprintf(pr, sizeof pr, "Perfil %d de 3: %s (X troca)", prof_slot + 1, prof_name); l[42] = pr;
+      |                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c:2774:76: warning: ':' directive output may be truncated writing 1 byte into a region of size between 0 and 6 [-Wformat-truncation=]
+ 2774 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                                                            ^
+In function 'control_center',
+    inlined from 'frame' at src/main.c:2600:5:
+src/main.c:2774:71: note: directive argument in the range [0, 59]
+ 2774 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                                                       ^~~~~~~~~~~
+src/main.c:2774:47: note: 'snprintf' output between 6 and 12 bytes into a destination of size 8
+ 2774 |     char hc[8] = "--:--"; if (clock_min >= 0) snprintf(hc, sizeof hc, "%02d:%02d", clock_min / 60, clock_min % 60);
+      |                                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/main.c: In function 'main':
+src/main.c:3079:69: warning: 'snprintf' output may be truncated before the last format character [-Wformat-truncation=]
+ 3079 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(pf("perfil_senha.txt"), b, 0); pin_mode = 0; toast("Senha salva"); }
+      |                                                                     ^
+In function 'input',
+    inlined from 'main' at src/main.c:3517:20:
+src/main.c:3079:42: note: 'snprintf' output between 2 and 9 bytes into a destination of size 8
+ 3079 |             if (pin_n == 4) { char b[8]; snprintf(b, sizeof b, "%s\n", pin_buf); write_file(pf("perfil_senha.txt"), b, 0); pin_mode = 0; toast("Senha salva"); }
+      |                                          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+mips64r5900el-ps2-elf-gcc -T/usr/local/ps2dev/ps2sdk/ee/startup/linkfile -O2 -o ps2console_demohd.elf src/main.o irx.o demo_art.o    -L/usr/local/ps2dev/ps2sdk/ee/lib -Wl,-zmax-page-size=128 -L/usr/local/ps2dev/gsKit/lib -L/usr/local/ps2dev/ps2sdk/ports/lib -s  -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lpatches -lelf-loader -lnetman -lps2ip -lpoweroff -laudsrv -lm -lc
