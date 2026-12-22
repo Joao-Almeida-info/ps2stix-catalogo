@@ -1,4 +1,4 @@
-SADE_209.46 -1|||
+SADE_209.46 93|2004|Tiro|1 a 2
 SCES_532.02 90|2005|Luta|1 a 2
 SLES_527.25 79|2004|Corrida|1 a 2
 SLPM_663.74 -1||Esporte|
