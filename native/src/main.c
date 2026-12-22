@@ -3189,7 +3189,7 @@ static void input(u32 p) {
         }
         return;
     }
-    if (p & (PAD_R1 | PAD_L1)) { hw_open = 0; info_open = 0; }
+    if (p & (PAD_R1 | PAD_L1)) { hw_open = 0; info_open = 0; set_cat = -1; }   // 3.9: voltar aos Ajustes mostra a grade de novo
     if (p & PAD_R1) { tab = (tab + 1) % NTABS; opt_open = 0; view_open = 0; tab_fade = 14; tab_dir = 1; return; }
     if (p & PAD_L1) { tab = (tab + NTABS - 1) % NTABS; opt_open = 0; view_open = 0; tab_fade = 14; tab_dir = -1; return; }
     if (tab == 0 && ngames && opt_open) {
