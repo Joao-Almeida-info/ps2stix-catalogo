@@ -18,6 +18,7 @@ ANON = os.environ.get("SUPABASE_ANON", "")
 OUT = os.path.join(os.path.dirname(__file__), "..", "console", "notas.txt")
 ID_RE = re.compile(r"^[A-Z]{4}_\d{3}\.\d{2}$")
 # jogos que o dono contou que sao outros (patch em cima do codigo de outro jogo): ficha fixa, sem buscar no IGDB
+NOMES = {"SADE_209.46": "Grand Theft Auto: San Andreas"}   # codigos que o GameIndex nao tem
 FIXO = {"SLPM_663.74": "-1||Esporte|"}   # Bomba Patch 2026 (feito em cima do Winning Eleven 10): sem nota da critica no IGDB
 
 
@@ -79,6 +80,9 @@ def main():
                 if "|" not in p[1]:
                     old.add(p[0])   # linha da 1a versao (so a nota): busca a ficha
     wanted = ((wanted_from_ntfy() | {a for a in sys.argv[1:] if ID_RE.match(a)}) - set(have)) | old
+    for k in NOMES:
+        if have.get(k, "").startswith("-1||"):
+            wanted.add(k)   # ficou sem nome antes: busca de novo com o nome certo
     for k, v in FIXO.items():
         if have.get(k) != v and (k in have or k in wanted):
             have[k] = v
@@ -90,6 +94,9 @@ def main():
                 f.write(f"{s_} {have[s_]}\n")
         return
     nm = names(wanted)
+    for k in wanted:
+        if k not in nm and k in NOMES:
+            nm[k] = NOMES[k]
     for i in sorted(wanted - set(nm)):
         print("sem nome no GameIndex:", i)
         have[i] = "-1|||"
