@@ -2205,23 +2205,29 @@ static void draw_vinyl(float x, float cy, GSTEXTURE *ct) {
     float t2 = (k - 0.3f) / 0.7f; if (t2 < 0) t2 = 0; t2 = 1 - (1 - t2) * (1 - t2);
     int ta = (int)(0x80 * t2); if (ta < 2) return;
     float tx = x + 54 + 10 + 10 * (1 - t2);
-    // equalizador: 3 barrinhas que pulam
-    for (int b = 0; b < 3; b++) {
-        float h = 3 + 6 * (0.5f + 0.5f * sinf(anim_t * (0.21f + b * 0.07f) + b * 1.9f)) * t2;
-        rrect(tx + b * 5, cy - 4 - h, 3, h, 1.5f, RGBA(235, 240, 255, ta));
-    }
-    TS = 0.66f; text(tx + 19, cy - line_h(0) - 1, "Tocando agora", 0, RGBA(154, 166, 200, ta));
-    {   // 3.7: nome da musica sempre inteiro: letra menor e, se precisar, em 2 linhas (sem rolar e sem cortar)
-        const char *mn = mus_name[0] ? mus_name : "Musica do jogo"; float maxw = CW - tx - 56;   // a TV corta a borda
-        char a[96], b[96]; snprintf(a, sizeof a, "%s", mn); b[0] = 0;
-        TS = 0.82f;
-        if (text_w(a, 0) > maxw) {   // quebra no espaco mais perto do meio
-            int L = strlen(mn), best = -1; for (int k = 1; k < L; k++) if (mn[k] == ' ' && (best < 0 || abs(k - L / 2) < abs(best - L / 2))) best = k;
-            if (best > 0) { snprintf(a, sizeof a, "%.*s", best, mn); snprintf(b, sizeof b, "%s", mn + best + 1); }
-            while (TS > 0.56f && (text_w(a, 0) > maxw || text_w(b, 0) > maxw)) TS -= 0.04f;
+    {   // 3.7: nome da musica sempre inteiro: letra menor e ate 3 linhas (sem rolar e sem cortar); a TV corta a borda direita
+        const char *mn = mus_name[0] ? mus_name : "Musica do jogo"; float maxw = CW - tx - 120;
+        char ln[3][96]; int nl = 0;
+        for (TS = 0.8f; ; TS -= 0.04f) {   // quebra em palavras; diminui a letra ate caber em 3 linhas
+            nl = 0; ln[0][0] = 0; const char *p = mn; int ok = 1;
+            while (*p && ok) {
+                const char *e = strchr(p, ' '); int wl = e ? (int)(e - p) : (int)strlen(p);
+                char t[96]; snprintf(t, sizeof t, "%s%s%.*s", ln[nl], ln[nl][0] ? " " : "", wl, p);
+                if (text_w(t, 0) <= maxw || !ln[nl][0]) snprintf(ln[nl], 96, "%s", t);
+                else if (nl < 2) { nl++; snprintf(ln[nl], 96, "%.*s", wl, p); }
+                else ok = 0;
+                p += wl; while (*p == ' ') p++;
+            }
+            int wide = 0; for (int k = 0; k <= nl; k++) if (text_w(ln[k], 0) > maxw) wide = 1;
+            if ((ok && !wide) || TS <= 0.5f) break;
         }
-        text(tx, cy + 1, a, 0, RGBA(255, 255, 255, ta));
-        if (b[0]) text(tx, cy + 1 + line_h(0), b, 0, RGBA(255, 255, 255, ta));
+        float lh = line_h(0), y0 = cy + 1 - nl * lh * 0.5f;
+        for (int q = 0; q < 3; q++) {   // equalizador: 3 barrinhas que pulam (acompanham o nome)
+            float h = 3 + 6 * (0.5f + 0.5f * sinf(anim_t * (0.21f + q * 0.07f) + q * 1.9f)) * t2;
+            rrect(tx + q * 5, y0 - 5 - h, 3, h, 1.5f, RGBA(235, 240, 255, ta));
+        }
+        float ts = TS; TS = 0.66f; text(tx + 19, y0 - line_h(0) - 2, "Tocando agora", 0, RGBA(154, 166, 200, ta)); TS = ts;
+        for (int k = 0; k <= nl; k++) text(tx, y0 + k * lh, ln[k], 0, RGBA(255, 255, 255, ta));
         TS = 1;
     }
 }
