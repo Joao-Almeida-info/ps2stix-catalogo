@@ -265,6 +265,13 @@ static int lite_f = -1, perf_on, rum_off = -1, rum_n;
 // 3.7: app Musica: toca as trilhas que o PS2 Console ja tem (musica/*.pcm) uma depois da outra, em qualquer aba
 static int mp_on, mp_i, mp_n, mp_seen; static char mp_ids[40][16], mp_names[40][48]; static volatile int mus_loops;
 static void mp_scan(void) {
+#ifdef DEMO
+    {   // 3.8: so para a foto do emulador: lista de musicas de exemplo
+        const char *d[] = {"Cha-La Head-Cha-La (Dragon Ball Z)", "Tekken 5: tema da tela inicial", "God of War II: tema principal", "Gran Turismo 4: menu", "Shadow of the Colossus: o despertar"};
+        for (mp_n = 0; mp_n < 5; mp_n++) { snprintf(mp_ids[mp_n], 16, "m%d", mp_n); snprintf(mp_names[mp_n], 48, "%s", d[mp_n]); }
+        return;
+    }
+#endif
     mp_n = 0; int fd = fileXioDopen(APPDIR "musica/"); if (fd < 0) return;
     iox_dirent_t e;
     while (fileXioDread(fd, &e) > 0 && mp_n < 40) { int L = strlen(e.name); if (L > 4 && L - 4 < 16 && !strcasecmp(e.name + L - 4, ".pcm")) { memcpy(mp_ids[mp_n], e.name, L - 4); mp_ids[mp_n][L - 4] = 0; mp_n++; } }
@@ -609,7 +616,11 @@ static const char *GC_NAME[] = {"desligada", "0 (leitura rapida)", "2 (leitura s
 // 3.7: nota da critica (IGDB, 1 a 100) guardada em notas_criticas.txt; crit_get: 0 = ainda nao tem, -1 = sem nota
 #define CRIT_FILE APPDIR "notas_criticas.txt"
 static char crit_buf[16384]; static int crit_ver = 1, crit_loaded, crit_seen, crit_asked;
-static void crit_load(void) { if (!crit_loaded) { crit_loaded = 1; int r = read_file(CRIT_FILE, crit_buf, sizeof crit_buf - 1); crit_buf[r > 0 ? r : 0] = 0; } }
+static void crit_load(void) {
+#ifdef DEMO
+    if (!crit_loaded) { crit_loaded = 1; snprintf(crit_buf, sizeof crit_buf, "SLUS_216.78 93|2007|Acao|1\n"); } return;   // so para a foto do emulador
+#endif
+    if (!crit_loaded) { crit_loaded = 1; int r = read_file(CRIT_FILE, crit_buf, sizeof crit_buf - 1); crit_buf[r > 0 ? r : 0] = 0; } }
 static int crit_get(Game *g) {
     if (!g->id[0]) return 0;
     if (g->critv == crit_ver) return g->crit;
@@ -3703,8 +3714,7 @@ int main(void) {
     while (1) {
         u32 now = pad_read();
 #ifdef DEMO
-        now = 0;
-        if (t % 40 == 20) now = (t / 40) % 9 == 8 ? PAD_R1 : ((t / 400) % 3 == 0 ? PAD_RIGHT : PAD_DOWN);
+        now = 0;   // 3.8: no emulador o passeio pelas telas e feito direto (abaixo), sem apertar botoes
 #endif
         u32 press = now & ~old;
         if (mbox_eat) { if (now) press = 0; else mbox_eat = 0; }   // 3.3.1
@@ -3727,9 +3737,21 @@ int main(void) {
 #endif
         if (press) input(press);
 #ifdef DEMO
-        press_f = tab == 0 ? PRESS_UP : -1;   // so para a foto do emulador: mostra o brilho no ponto mais forte
-        { static int lt = -1, mv; if (tab == 3 && lt != 3) { mv++; cc_sel = mv % NCC; } cc_open = tab == 3 && mv >= 2; lt = tab; }   // 2.8: nas fotos da aba Midia, o menu do SELECT com os icones
-        { static int last_tab = -1, vis; if (tab == 2 && last_tab != 2) { vis++; if (vis == 1) hw_run(); else { set_cat = vis % 2 ? 1 : -1; set_ci = 0; } } last_tab = tab; }   // 1a visita aos Ajustes: editor do nome; depois: lista no fim, com nome e foto do perfil
+        {   // 3.8: passeio para as fotos do emulador (uma tela por foto: 8, 15, 25, 40, 60, 90, 120, 180, 240, 300 s)
+            static int st = -1; int k = t < 450 ? 0 : t < 960 ? 1 : t < 1710 ? 2 : t < 2760 ? 3 : t < 4260 ? 4 : t < 6060 ? 5 : t < 8760 ? 6 : t < 13860 ? 7 : t < 16860 ? 8 : 9;
+            if (k != st) { st = k; tab_fade = 0; cc_open = 0; set_cat = -1; med_sec = 0;
+                if (k == 0) tab = 0;
+                if (k == 1) { tab = 2; set_gi = 0; }
+                if (k == 2) { tab = 2; set_cat = 1; set_ci = 0; }
+                if (k == 3) { tab = 4; snprintf(sr_q, sizeof sr_q, "go"); kb_r = 1; kb_c = 4; sr_focus = 0; search_run(); }
+                if (k == 4) { tab = 3; med_sec = 1; med_ms = 0; }
+                if (k == 5) { tab = 0; cc_build(); cc_open = 1; cc_sel = 2; }
+                if (k == 6) { tab = 2; set_cat = 3; set_ci = 0; }
+                if (k == 7) tab = 1;
+                if (k == 8) { tab = 0; ficha_box(&games[sel_g]); }
+                if (k == 9) { tab = 0; news_box(); }
+            }
+        }
 #else
         if (press_f >= 0 && ++press_f >= PRESS_LEN) { press_f = -1; play(&games[press_g]); }
 #endif
@@ -3816,9 +3838,6 @@ int main(void) {
             fdt = vb_n ? d : 1; anim_t += fdt - 1;
         }
 #ifdef DEMO
-        if (t == 900) news_box();   // so para a foto do emulador
-        if (t == 2400) storage_box();   // so para a foto do emulador
-        if (t == 1500) { const char *o[] = {"Menos de 6 meses", "Entre 6 meses e 1 ano", "Mais de 1 ano", "Nao sei"}; mbox("Manutencao do PS2", "Quando foi a ultima limpeza de poeira?", o, 4); }   // so para a foto do emulador
 #endif
 #ifndef DEMO
         if (t == 180) { mark_ok(); fmcb_report(); fix_fmcb(); }
