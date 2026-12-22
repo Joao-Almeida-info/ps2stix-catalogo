@@ -2522,7 +2522,7 @@ static void frame(void) {
     background();
     topbar();
     // troca de aba: o conteudo entra deslizando do lado da aba nova (com freada) e aparece por fade
-    if (tab_fade > 0) { float k = tab_fade / 14.0f; DX = tab_dir * 60 * k * k; }
+    if (tab_fade > 0) { float k = tab_fade / 14.0f; DX = tab_dir * 80 * k * k; }
     if (tab == 0) { draw_games(); hints(0); }
     else if (tab == 1) {
         if (!napps) text(48, 150, "Nenhum app em APPS/", 1, RGBA(255, 255, 255, 0x80));
@@ -2840,9 +2840,9 @@ static void cc_icon(int i, float cx, float cy, u64 fg, u64 bg) {
     }
 }
 static void control_center(void) {
-    cc_k += ((cc_open ? 1.0f : 0.0f) - cc_k) * 0.3f;
+    cc_k += ((cc_open ? 1.0f : 0.0f) - cc_k) * 0.2f;   // 3.9: sobe e desce suave
     if (cc_k < 0.02f) return;
-    float k = cc_k, off = (1 - k) * 160;
+    float k = cc_k, off = (1 - k) * (1 - k) * 240;
     rect(0, 0, CW, CH, RGBA(0, 0, 0, (int)(0x50 * k)));
     // cartoes
     float cw = 160, chh = 110, y = CH - 240 + off, x0 = 48;
@@ -2862,7 +2862,7 @@ static void control_center(void) {
     rrect(40, by, CW - 120, 74, 20, RGBA(28, 28, 36, 0x80));
     for (int i = 0; i < NCC; i++) {
         float stp = NCC > 1 ? (CW - 236) / (NCC - 1) : 0;   // 3.8: tudo dentro da area que a TV mostra if (stp > 120) stp = 120;
-        float cx = 48 + 50 + i * stp, cy = by + 30;
+        float cx = 48 + 50 + i * stp, cy = by + 30 + (1 - k) * (1 - k) * (24 + i * 10);   // 3.9: icones chegam um atras do outro
         int on = i == cc_sel;
         if (on) circle(cx, cy, 24, RGBA(255, 255, 255, 0x80));
         circle(cx, cy, 21, on ? RGBA(255, 255, 255, 0x80) : RGBA(60, 60, 72, 0x80));
@@ -3041,15 +3041,17 @@ static void set_icon(int k, float cx, float cy, u64 fg, u64 bg) {
 }
 static void set_grid(void) {
     float tw = 112, th = 100, gap = 12, x0 = 48 + (CW - 96 - (4 * tw + 3 * gap)) / 2, y0 = 70;
-    static float hx = -1, hy;
+    static float hx = -1, hy, gk; static int gl = -1;   // 3.9: gk = quanto o escolhido ja cresceu
+    if (gl != set_gi) { gl = set_gi; gk = 0; } gk += (1 - gk) * 0.22f;
     for (int k = 0; k < NSCAT; k++) {
         int r = k / 4, c = k % 4; float rx = x0 + c * (tw + gap) + (r ? (tw + gap) / 2 : 0), ry = y0 + r * (th + gap);
         int on = k == set_gi;
         if (on) { if (hx < 0) { hx = rx; hy = ry; } hx += (rx - hx) * 0.35f; hy += (ry - hy) * 0.35f; }
         rrect(rx, ry, tw, th, 18, RGBA(40, 42, 54, 0x70));
-        if (on) { rrect(hx - 3, hy - 3, tw + 6, th + 6, 21, RGBA(255, 255, 255, 0x80)); rrect(hx, hy, tw, th, 18, RGBA(250, 250, 255, 0x80)); }
+        if (on) { float e = 5 * gk; rrect(hx - 3 - e, hy - 3 - e, tw + 6 + 2 * e, th + 6 + 2 * e, 21, RGBA(255, 255, 255, 0x80)); rrect(hx - e, hy - e, tw + 2 * e, th + 2 * e, 18, RGBA(250, 250, 255, 0x80)); }
         float cx = rx + tw / 2, cy = ry + 38;
-        circle(cx, cy, 24, on ? RGBA(20, 28, 48, 0x80) : RGBA(64, 66, 82, 0x80));
+        if (on) cy -= 3 * gk;
+        circle(cx, cy, on ? 24 + 3 * gk : 24, on ? RGBA(20, 28, 48, 0x80) : RGBA(64, 66, 82, 0x80));
         set_icon(k, cx, cy, RGBA(255, 255, 255, 0x80), on ? RGBA(20, 28, 48, 0x80) : RGBA(64, 66, 82, 0x80));
         TS = 0.8f; text_c(cx, ry + 74, SCAT_NAME[k], 0, on ? RGBA(16, 24, 40, 0x80) : RGBA(230, 234, 250, 0x80)); TS = 1;
     }
@@ -3057,7 +3059,7 @@ static void set_grid(void) {
 }
 // 3.8: Busca em aba propria, com teclado na tela; os resultados aparecem enquanto digita
 static const char *KB_ROWS[4] = {"ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ0123", "456789-':&"};
-static int kb_r, kb_c, sr_focus, sr_sel, sr_n; static char sr_q[25];
+static int kb_r, kb_c, sr_focus, sr_sel, sr_n, kb_fl, kb_fr, kb_fc; static char sr_q[25];   // 3.9: kb_fl = piscada da tecla apertada
 typedef struct { int kind, idx; char label[64]; } SRes; static SRes sr[8];
 static void search_run(void) {
     sr_n = 0; if (!sr_q[0]) return;
@@ -3096,6 +3098,7 @@ static void search_input(u32 p) {
     if (p & PAD_TRIANGLE) ch = ' ';
     if (p & PAD_SQUARE) del = 1;
     if (p & PAD_START) { if (sr_n) search_open(0); return; }
+    if (ch || del) { kb_fl = 12; kb_fr = kb_r; kb_fc = kb_r < 4 ? kb_c : (kb_c < 5 ? 0 : 1); }
     if (ch && L < 24 && !(ch == ' ' && (!L || sr_q[L - 1] == ' '))) { sr_q[L] = ch; sr_q[L + 1] = 0; search_run(); nav_click(); }
     if (del && L) { sr_q[L - 1] = 0; search_run(); }
 }
@@ -3111,10 +3114,12 @@ static void draw_search(void) {
     for (int r = 0; r < 5; r++) for (int c = 0; c < (r < 4 ? 10 : 2); c++) {
         float x = kx + (r < 4 ? c * (kw + g) : c * 5 * (kw + g)), w = r < 4 ? kw : 5 * kw + 4 * g, y = ky + r * (kh + g);
         int on = !sr_focus && kb_r == r && (r < 4 ? kb_c == c : (kb_c < 5 ? c == 0 : c == 1));
-        rrect(x, y, w, kh, 8, on ? RGBA(255, 255, 255, 0x80) : RGBA(46, 48, 62, 0x78));
+        int fl = kb_fl > 0 && kb_fr == r && kb_fc == c; float e = fl ? kb_fl * 0.25f : 0;
+        rrect(x - e, y - e, w + 2 * e, kh + 2 * e, 8, fl ? RGBA(110 + kb_fl * 10, 160 + kb_fl * 7, 255, 0x80) : on ? RGBA(255, 255, 255, 0x80) : RGBA(46, 48, 62, 0x78));
         char t[8]; if (r < 4) { t[0] = KB_ROWS[r][c]; t[1] = 0; } else snprintf(t, sizeof t, "%s", c ? "Apagar" : "Espaco");
-        TS = 0.82f; text_c(x + w / 2, y + kh / 2 - line_h(0) / 2, t, 0, on ? RGBA(16, 24, 40, 0x80) : RGBA(235, 240, 255, 0x80)); TS = 1;
+        TS = 0.82f; text_c(x + w / 2, y + kh / 2 - line_h(0) / 2, t, 0, on || fl ? RGBA(16, 24, 40, 0x80) : RGBA(235, 240, 255, 0x80)); TS = 1;
     }
+    if (kb_fl > 0) kb_fl--;
     float rx = 396, ry = 64, rw = CW - 396 - 80, rh = 5 * (kh + g) + 50 - 2;
     rrect(rx, ry, rw, rh, 16, RGBA(30, 32, 42, 0x78));
     TS = 0.72f; text(rx + 14, ry + 10, "Resultados", 0, RGBA(154, 166, 200, 0x80));
@@ -3278,12 +3283,12 @@ static void input(u32 p) {
             if (p & PAD_LEFT) set_gi = (set_gi + NSCAT - 1) % NSCAT;
             if (p & PAD_DOWN) set_gi = set_gi < 4 ? (set_gi + 4 < NSCAT ? set_gi + 4 : NSCAT - 1) : set_gi;
             if (p & PAD_UP) set_gi = set_gi >= 4 ? set_gi - 4 : set_gi;
-            if (p & PAD_CROSS) { set_cat = set_gi; set_ci = 0; sel_s = SCAT[set_cat][0]; nav_click(); }
+            if (p & PAD_CROSS) { set_cat = set_gi; set_ci = 0; sel_s = SCAT[set_cat][0]; nav_click(); tab_fade = 14; tab_dir = 1; }   // 3.9: abre deslizando
             return;
         }
         if (set_cat >= 0 && !info_open && !hw_open && !pin_mode) {
             int n = 0; while (n < 16 && SCAT[set_cat][n] >= 0) n++;
-            if (p & PAD_CIRCLE) { set_cat = -1; return; }
+            if (p & PAD_CIRCLE) { set_cat = -1; tab_fade = 14; tab_dir = -1; return; }   // 3.9: volta deslizando
             if (p & PAD_DOWN) set_ci = (set_ci + 1) % n;
             if (p & PAD_UP) set_ci = (set_ci + n - 1) % n;
             sel_s = SCAT[set_cat][set_ci];
