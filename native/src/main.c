@@ -2843,7 +2843,7 @@ static void control_center(void) {
         float x = x0 + i * (cw + 14);
         rrect(x, y, cw, chh, 16, RGBA(40, 40, 52, 0x80));
         text(x + 16, y + 14, a[i], 0, RGBA(154, 166, 200, 0x80));
-        char t[132]; fit(t, b[i], cw - 32, 1); TS = 0.85f; text(x + 16, y + 20 + line_h(0), t, 1, RGBA(255, 255, 255, 0x80)); TS = 1;
+        TS = 0.66f; char t[132]; fit(t, b[i], cw - 30, 1); text(x + 16, y + 20 + line_h(0), t, 1, RGBA(255, 255, 255, 0x80)); TS = 1;   // 3.8: cartoes menores
     }
     // barra de icones
     float by = CH - 110 + off;
