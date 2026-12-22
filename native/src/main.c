@@ -1581,7 +1581,7 @@ static void disc_launch(void);
 static long fsize(const char *p); static int copy_file(const char *src, const char *dst);
 static void toast(const char *s);
 static int mbox(const char *title, const char *sub, const char **opt, int n);
-static int opl_ready(void) { return fsize(OPL_ELF) > 100000; }
+static int opl_ready(void) { static int ok = -1; static unsigned at; if (ok < 0 || clock_frame - at > 1800) { ok = fsize(OPL_ELF) > 100000; at = clock_frame; } return ok; }   // olha o pendrive no maximo a cada ~30 s
 static int igr_prepare(void) {
     long me = fsize(APPDIR "ps2console.elf");
     if (me > 0 && fsize(IGR_ELF) != me) {   // a copia do memory card e a que volta do jogo: igual a do pendrive
