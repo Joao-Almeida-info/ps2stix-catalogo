@@ -2505,7 +2505,7 @@ static void hints_(int kind) {
     if (kind == 3) { x = btn(x, y, B_CROSS, "Digitar"); x = btn(x, y, B_SQUARE, "Apagar"); x = btn(x, y, B_TRI, "Espaco"); x = shoulder(x, y, "L1"); x = shoulder(x, y, "R1"); text(x + 2, y - line_h(0) / 2, "Abas", 0, RGBA(235, 240, 255, 0x80)); return; }   // 3.8
     if (kind == 4) { x = btn(x, y, B_CROSS, "Abrir"); x = shoulder(x, y, "L1"); x = shoulder(x, y, "R1"); text(x + 2, y - line_h(0) / 2, "Abas", 0, RGBA(235, 240, 255, 0x80)); return; }
     if (kind == 5) { x = btn(x, y, B_CROSS, med_sec ? "Tocar" : "Abrir"); x = btn(x, y, B_SQUARE, med_sec ? "Fotos" : "Musica"); x = shoulder(x, y, "L1"); x = shoulder(x, y, "R1"); text(x + 2, y - line_h(0) / 2, "Abas", 0, RGBA(235, 240, 255, 0x80)); return; }
-    if (kind == 6) { x = btn(x, y, B_CROSS, "Escolher"); x = btn(x, y, B_CIRCLE, "Voltar"); return; }
+    if (kind == 6) { x = btn(x, y, B_CROSS, "Escolher"); x = btn(x, y, B_CIRCLE, "Voltar"); x = shoulder(x, y, "L1"); x = shoulder(x, y, "R1"); text(x + 2, y - line_h(0) / 2, "Abas", 0, RGBA(235, 240, 255, 0x80)); return; }
     x = btn(x, y, B_CROSS, kind == 0 ? (focus == 1 && fbtn == 1 ? "Opcoes" : "Jogar") : (kind == 1 ? "Abrir" : "Escolher"));
     if (kind == 0 && !(focus == 1 && fbtn == 1)) x = btn(x, y, B_TRI, "Opcoes");
     if (kind == 0 && focus == 1) x = btn(x, y, B_CIRCLE, "Voltar");
@@ -2641,7 +2641,7 @@ static void frame(void) {
             snprintf(a[4], 64, "Imagem: %s", hd ? "1080i" : "480i");
             for (int i = 0; i < 5; i++) text(x + 24, y + 26 + line_h(1) + i * (line_h(0) + 4), a[i], 0, RGBA(200, 208, 230, 0x80));
         }
-        hints(2);
+        if (set_cat < 0) hints(2);   // 3.9: dentro de uma categoria so as dicas dela (nao desenha uma por cima da outra)
     }
     if (msg_t > 0) {
         msg_t--;
