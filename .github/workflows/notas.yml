@@ -3,9 +3,6 @@ name: Notas da critica do PS2 Console
 on:
   schedule:
     - cron: "53 */6 * * *"   # a cada 6 h: pega os pedidos de nota que o PS2 mandou
-  push:   # TESTE (tirar antes do main): roda com 3 jogos conhecidos.
-    branches: [v37]
-    paths: [.github/workflows/notas.yml]
   workflow_dispatch:
     inputs:
       ids:
@@ -32,7 +29,7 @@ jobs:
         env:
           # chave publica (anon) do Supabase ps2-console; so chama a funcao igdb-nota
           SUPABASE_ANON: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNyb2VtdG1wZWFkaWhqZ2tqamdzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxMzIzNDYsImV4cCI6MjExMjcwODM0Nn0.IonVqZ2rbGzZZbLyS6BKFotzvnzHb-GWJXOcBsd0Sgs
-        run: python3 tools/notas.py ${{ github.event.inputs.ids }} ${{ github.event_name == 'push' && 'SLUS_205.00 SCES_532.02 SLUS_216.78' || '' }}
+        run: python3 tools/notas.py ${{ github.event.inputs.ids }}
       - name: Salvar notas novas
         run: |
           git config user.name "ps2stix-bot"

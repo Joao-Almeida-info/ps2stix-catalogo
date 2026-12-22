@@ -40,8 +40,11 @@ async function db(path: string, init: RequestInit = {}) {
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ erro: "use POST" }, 405);
-  const cid = Deno.env.get("IGDB_CLIENT_ID"), sec = Deno.env.get("IGDB_CLIENT_SECRET");
-  if (!cid || !sec) return json({ erro: "sem chaves IGDB_CLIENT_ID / IGDB_CLIENT_SECRET" }, 503);
+  const cid = Deno.env.get("IGDB_CLIENT_ID"), sec = Deno.env.get("IGDB_CLIENT_SECRET") ?? Deno.env.get("IGDB_CLIENT_SECRECT");   // aceita o nome com a letra trocada
+  if (!cid || !sec) {   // so os NOMES parecidos (nunca os valores), para achar erro de digitacao
+    const nomes = Object.keys(Deno.env.toObject()).filter((k) => /igdb|twitch|client|secret/i.test(k) && !k.startsWith("SUPABASE"));
+    return json({ erro: "sem chaves IGDB_CLIENT_ID / IGDB_CLIENT_SECRET", nomes_parecidos: nomes }, 503);
+  }
   let entrada: { jogos?: { serial?: string; nome?: string }[] };
   try { entrada = await req.json(); } catch { return json({ erro: "json invalido" }, 400); }
   const jogos = (entrada.jogos ?? []).filter((j) => j.serial && ID_RE.test(j.serial) && j.nome).slice(0, 40) as { serial: string; nome: string }[];
