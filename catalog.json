@@ -17,7 +17,7 @@
       "url": "https://raw.githubusercontent.com/Joao-Almeida-info/ps2stix-catalogo/main/dist/WLE.ELF",
       "dest": "mass:/APPS/WLE/BOOT.ELF",
       "category": "Apps",
-      "size": 499780
+      "size": 500500
     },
     {
       "name": "Skyland (GBA)",
