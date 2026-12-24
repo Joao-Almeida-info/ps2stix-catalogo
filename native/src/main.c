@@ -3209,21 +3209,20 @@ static void pad_test(void) {   // cada botao acende quando aperta; analogicos mo
         float x0 = 44, y0 = 62, w = CW - 124;
         rrect(x0, y0, w, CH - 120, 20, RGBA(0, 0, 0, 0x78));
         text(x0 + 22, y0 + 14, "Teste do controle", 1, RGBA(255, 255, 255, 0x80));
-        TS = 0.74f; text(x0 + 22, y0 + 18 + line_h(1) / 0.74f, "Aperte cada botao. Os que ja funcionaram ficam verdes.", 0, RGBA(154, 166, 200, 0x80)); TS = 1;
+        TS = 0.74f; text(x0 + 22, y0 + 18 + line_h(1) / 0.74f, hold ? "Saindo..." : "Aperte cada botao (verde = ja funcionou). Segure START para sair.", 0, RGBA(154, 166, 200, 0x80)); TS = 1;
         float bw = (w - 44 - 3 * 10) / 4, bh = 30, by = y0 + 76;
         for (int i = 0; i < 16; i++) {
             float x = x0 + 22 + (i % 4) * (bw + 10), y = by + (i / 4) * (bh + 8); int on = (now & B[i].m) != 0, ok = (seen & B[i].m) != 0;
             rrect(x, y, bw, bh, 10, on ? RGBA(255, 255, 255, 0x80) : ok ? RGBA(40, 110, 70, 0x80) : RGBA(46, 48, 62, 0x78));
             TS = 0.8f; text_c(x + bw / 2, y + bh / 2 - line_h(0) / 2, B[i].n, 0, on ? RGBA(16, 24, 40, 0x80) : RGBA(235, 240, 255, 0x80)); TS = 1;
         }
-        float ay = by + 4 * (bh + 8) + 44;
+        float ay = by + 4 * (bh + 8) + 36;
         for (int s = 0; s < 2; s++) {   // analogicos
             float cx = x0 + w / 2 + (s ? 70 : -70); int hx = s ? pad_rx : pad_lx, hy = s ? pad_ry : pad_ly;
             circle(cx, ay, 30, RGBA(60, 64, 80, 0x80)); circle(cx, ay, 28, RGBA(30, 32, 42, 0x80));
             circle(cx + (hx - 128) * 22 / 128.0f, ay + (hy - 128) * 22 / 128.0f, 7, RGBA(110, 160, 255, 0x80));
             TS = 0.7f; text_c(cx, ay + 36, s ? "Analogico direito" : "Analogico esquerdo", 0, RGBA(154, 166, 200, 0x80)); TS = 1;
         }
-        TS = 0.74f; text(x0 + 22, y0 + CH - 120 - 26, hold ? "Saindo..." : "Segure START sozinho para sair", 0, RGBA(200, 208, 230, 0x80)); TS = 1;
         present();
     }
     mbox_eat = 1;
