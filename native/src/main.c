@@ -37,7 +37,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "3.9"
+#define VERSION "3.10"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define PREV_ELF APPDIR "ps2console_anterior.elf"   // 3.3: Ponto seguro
 #define PREV_VER APPDIR "anterior_versao.txt"
@@ -241,7 +241,9 @@ static int vb_handler(int cause) { (void)cause; vb_n++; ExitHandler(); return 0;
 // quanto a parte grafica leva para desenhar e receber as imagens (gs) e quanto o leitor do pendrive fica ocupado
 static u32 pm_cpu, pm_gs, pm_t0, pm_tex, pm_texmax; static volatile u32 pm_wk;
 static int pm_cpu_pct, pm_gs_pct = -1, pm_wk_pct; static unsigned pm_tex_kb;
+static int bright_mode, dim_ready; static void dim_draw(void);   // 3.10: brilho da interface
 static void present(void) {
+    if (dim_ready) dim_draw();
     u32 a = ticks(); pm_cpu += a - fr_start;
     if (hd) { wk_kick(); gsKit_hires_sync(gs); gsKit_hires_flip(gs); }
     else { gsKit_queue_exec(gs); pm_gs += ticks() - a; wk_kick(); gsKit_sync_flip(gs); }
@@ -332,6 +334,11 @@ static void tex_rrect(GSTEXTURE *t, float x, float y, float w, float h, float r,
 // retangulo: usa o miolo (opaco) do circulo do atlas, assim tudo passa pelo mesmo caminho de cor
 static void rect(float x, float y, float w, float h, u64 c) { tex_part(&tex_ico, x, y, w, h, 60, 60, 8, 8, c); }
 // circulo perfeito (com borda suave) a partir do circulo de 128 do atlas
+static int clock_min = -1;
+static void dim_draw(void) {   // 0 automatico (22h as 6h mais escuro), 1 100%, 2 80%, 3 60%
+    int a = bright_mode == 2 ? 0x1a : bright_mode == 3 ? 0x33 : (bright_mode == 0 && clock_min >= 0 && (clock_min >= 22 * 60 || clock_min < 6 * 60)) ? 0x22 : 0;
+    if (a) rect(0, 0, CW, CH, RGBA(0, 0, 0, a));
+}
 static void circle(float cx, float cy, float r, u64 c) { tex_part(&tex_ico, cx - r, cy - r, 2 * r, 2 * r, 0, 0, 128, 128, c); }
 // pilula perfeita: pontas sao meios circulos exatos (raio = metade da altura)
 static void pill(float x, float y, float w, float h, u64 c) {
@@ -1409,7 +1416,7 @@ static void art_reset(void) {   // capas novas no pendrive: esquece tudo o que e
 static void wk_resume(void) { if (wk_tid >= 0) { wk_quit = 0; wk_parked = 0; mus_for = -2; art_reset(); } }   // o programa nao abriu: volta
 
 // ---------------------------------------------------------------- relogio (RTC do PS2 fica no horario do Japao)
-static int clock_min = -1; static unsigned clock_frame;
+static unsigned clock_frame;
 static int bcd(int v) { return (v >> 4) * 10 + (v & 15); }
 static void clock_read(void) {
 #ifndef DEMO
@@ -1439,6 +1446,7 @@ static void pad_init(void) {
 #endif
 }
 static int rumble_ok;
+static int pad_lx = 128, pad_ly = 128, pad_rx = 128, pad_ry = 128;   // 3.10: para o teste do controle
 static u32 pad_read(void) {
     if (!pad_ok) return 0;
     int st = padGetState(0, 0);
@@ -1454,6 +1462,7 @@ static u32 pad_read(void) {
     {   // 3.2: analogico mexendo sozinho (o app nao usa o analogico, entao inclinado por 5 s sem botao = drift)
         static int still; extern volatile int ana_drift;
         int dx = b.ljoy_h - 128, dy = b.ljoy_v - 128, rx = b.rjoy_h - 128, ry = b.rjoy_v - 128;
+        if ((b.mode >> 4) == 7) { pad_lx = b.ljoy_h; pad_ly = b.ljoy_v; pad_rx = b.rjoy_h; pad_ry = b.rjoy_v; }
         if ((b.mode >> 4) == 7 && b.btns == 0xffff && (dx * dx + dy * dy > 45 * 45 || rx * rx + ry * ry > 45 * 45)) { if (++still == 300 && !ana_drift) ana_drift = 1; }
         else still = 0;
     }
@@ -2317,7 +2326,7 @@ static void draw_games(void) {
     }
     char t[132]; fit(t, g->title, CW - 96, 1);
     text(48, 172, t, 1, RGBA(255, 255, 255, 0x80));
-    char sub[64]; int ns = is_disc(g) ? 0 : stars_of(g); if (is_disc(g)) snprintf(sub, sizeof sub, "PS2  -  Disco na bandeja"); else snprintf(sub, sizeof sub, "PS2  -  %s  -  %.1f GB%s", g->folder, g->gb, ns ? "  -" : "");
+    char sub[64]; int ns = is_disc(g) ? 0 : stars_of(g); if (is_disc(g)) snprintf(sub, sizeof sub, "PS2  -  Disco na bandeja"); else snprintf(sub, sizeof sub, "%sPS2  -  %s  -  %.1f GB%s", g->rec == 0 ? "Continuar jogando  -  " : "", g->folder, g->gb, ns ? "  -" : "");   // 3.10
     { float sy = 172 + line_h(1) + 2; text(48, sy, sub, 0, RGBA(184, 194, 224, 0x80));
       if (ns) stars(48 + text_w(sub, 0) + 8, sy + line_h(0) / 2, 7.5f, ns, RGBA(240, 244, 255, 0x80), RGBA(150, 160, 190, 0x80)); }   // 3.7: estrelas de verdade
     // pilula "Jogar" (pontas perfeitamente redondas) + botao redondo de opcoes
@@ -2391,8 +2400,8 @@ static void draw_list(const char **labels, int n, int sel) {
     }
 }
 
-static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", "", "", "", "", "Teste de hardware", "", "", "Baixar as capas que faltam", "Novidades", "", "Recarregar capas e prints", "", "", "", "", "Enviar diagnostico", "Limpeza de poeira", "Almofada termica", "Jogo do disco", "Disco na bandeja ao ligar", "", "", "Novidades das versoes", "Saves no memory card", "Armazenamento dos jogos", "", "Consertar boot direto (regrava a copia do memory card)", "", "", "", "", "", "", "Copiar os saves para o pendrive", "Verificar arquivos (baixa de novo o que estragou)", "", ""};
-#define NSET 47
+static const char *SET[] = {"", "Procurar atualizacao agora", "", "Informacoes do sistema", "Recarregar jogos e apps", "Abrir o PS2 Console antigo (Athena)", "Reiniciar o PS2 Console", "Voltar ao navegador do PS2", "Desligar o PS2", "Senha do perfil", "", "", "", "", "Teste de hardware", "", "", "Baixar as capas que faltam", "Novidades", "", "Recarregar capas e prints", "", "", "", "", "Enviar diagnostico", "Limpeza de poeira", "Almofada termica", "Jogo do disco", "Disco na bandeja ao ligar", "", "", "Novidades das versoes", "Saves no memory card", "Armazenamento dos jogos", "", "Consertar boot direto (regrava a copia do memory card)", "", "", "", "", "", "", "Copiar os saves para o pendrive", "Verificar arquivos (baixa de novo o que estragou)", "", "", "Resumo da semana", "Estatistica geral", "Teste do controle", ""};
+#define NSET 51
 static int pin_mode; static char pin_buf[8]; static int pin_n;
 // nome do perfil pelo controle: setas mudam a letra e a posicao
 static const char NCH[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-:.'&!";
@@ -2484,15 +2493,15 @@ static void cc_build(void) {
 
 // 3.8: Ajustes em categorias (grade com icones, como no PS5); os numeros sao as linhas de SET
 static const char *SCAT_NAME[] = {"Sistema", "Tela e som", "Acessibilidade", "Armazenamento", "Jogos", "Manutencao", "Usuarios"};
-static const char *SCAT_SUB[] = {"Atualizacao, informacoes e energia", "Imagem, tema, sons, clima e relogio", "Texto maior e alto contraste",
-    "Memory card, saves, jogos e capas", "Ordem, escondidos, limite de tempo e disco", "Poeira, almofada termica e teste", "Perfis, nome, foto e senha"};
+static const char *SCAT_SUB[] = {"Atualizacao, informacoes e energia", "Imagem, brilho, tema, sons e clima", "Texto maior e alto contraste",
+    "Memory card, saves, jogos e capas", "Resumo, estatistica, ordem e limite de tempo", "Poeira, almofada termica e testes", "Perfis, nome, foto e senha"};
 static const signed char SCAT[7][16] = {
     {1, 3, 2, 25, 44, 6, 7, 8, -1},   // 3.9: sem Novidades, Novidades das versoes, Consertar boot direto e PS2 Console antigo
-    {0, 19, 31, 21, 13, 45, 10, 22, 23, 24, -1},
+    {0, 50, 19, 31, 21, 13, 45, 10, 22, 23, 24, -1},   // 3.10: brilho
     {40, 41, -1},
     {33, 43, 34, 4, 17, 20, -1},
-    {16, 15, 38, 37, 28, 29, -1},
-    {26, 27, 14, 30, -1},
+    {47, 48, 16, 15, 38, 37, 28, 29, -1},   // 3.10: resumo e estatistica
+    {26, 27, 14, 49, 30, -1},   // 3.10: teste do controle
     {42, 11, 12, 9, -1}};
 #define NSCAT 7
 static int set_cat = -1, set_gi, set_ci, med_sec;
@@ -2575,6 +2584,7 @@ static void frame(void) {
         char pr[48]; snprintf(pr, sizeof pr, "Perfil %d de 3: %s (X troca)", prof_slot + 1, prof_name); l[42] = pr;
         l[45] = file_exists(APPDIR "clima_off.txt") ? "Clima no topo: escondido" : "Clima no topo: aparecendo";
         l[46] = "Central de controle: SELECT abre, quadrado marca favorito";
+        static const char *BRN[] = {"Brilho: automatico (mais escuro a noite)", "Brilho: 100%", "Brilho: 80%", "Brilho: 60%"}; l[50] = BRN[bright_mode & 3];   // 3.10
         if (set_cat >= 0) {   // 3.8: a lista da categoria escolhida
             const char *sl[16]; int n = 0; for (int i = 0; i < 16 && SCAT[set_cat][i] >= 0; i++) sl[n++] = l[SCAT[set_cat][i]];
             TS = 0.7f; text(48, 56, SCAT_NAME[set_cat], 0, RGBA(154, 166, 200, 0x80)); TS = 1;
@@ -3135,6 +3145,91 @@ static void draw_search(void) {
     }
     TS = 1;
 }
+// 3.10: resumo da semana, estatistica geral e teste do controle
+static void week_add(const char *nm, long el) {   // semana.txt: "dia segundos nome" (guarda 2 semanas)
+    static char b[8192], o[8192]; int r = read_file(APPDIR "semana.txt", b, sizeof b - 1); b[r > 0 ? r : 0] = 0;
+    long today = (long)(time(NULL) / 86400); int w = 0;
+    for (char *l = b; l && *l; ) { char *nl = strchr(l, '\n'); if (nl) *nl = 0; long d = atol(l);
+        if (d >= today - 13 && *l && w + (int)strlen(l) + 2 < (int)sizeof o - 200) w += snprintf(o + w, sizeof o - w, "%s\n", l); l = nl ? nl + 1 : NULL; }
+    snprintf(o + w, sizeof o - w, "%ld %ld %.150s\n", today, el, nm); write_file(APPDIR "semana.txt", o, 0);
+}
+static void week_box(void) {
+    static char b[8192]; int r = read_file(APPDIR "semana.txt", b, sizeof b - 1); b[r > 0 ? r : 0] = 0;
+    long today = (long)(time(NULL) / 86400), cur = 0, prev = 0; int days = 0; long seen[7] = {0};
+    static char gn[24][64]; static long gt[24]; int ng = 0;
+    for (char *l = b; l && *l; ) { char *nl = strchr(l, '\n'); long d = 0, s = 0; int k = 0; char nm[160] = "";
+        if (sscanf(l, "%ld %ld %n", &d, &s, &k) >= 2) { int L = nl ? (int)(nl - l) - k : (int)strlen(l + k); if (L > 63) L = 63; if (L > 0) { memcpy(nm, l + k, L); nm[L] = 0; }
+            if (d > today - 7 && d <= today) { cur += s; int di = (int)(today - d); if (!seen[di]) { seen[di] = 1; days++; }
+                int g = 0; while (g < ng && strcmp(gn[g], nm)) g++; if (g == ng && ng < 24) { snprintf(gn[ng], 64, "%s", nm); gt[ng++] = 0; } if (g < 24) gt[g] += s; }
+            else if (d > today - 14 && d <= today - 7) prev += s; }
+        l = nl ? nl + 1 : NULL; }
+    static char ln[8][96]; const char *lp[8]; int n = 0; char a[24], c[24];
+    if (!cur) snprintf(ln[n++], 96, "Nenhum jogo nos ultimos 7 dias");
+    else { fmt_dur(a, sizeof a, cur); snprintf(ln[n++], 96, "Ultimos 7 dias: %s, em %d dia%s", a, days, days > 1 ? "s" : ""); }
+    if (prev) { fmt_dur(c, sizeof c, prev); snprintf(ln[n++], 96, "Semana anterior: %s", c); }
+    for (int i = 0; i < ng && n < 7; i++) { int m = i; for (int j = i + 1; j < ng; j++) if (gt[j] > gt[m]) m = j;
+        long t = gt[i]; gt[i] = gt[m]; gt[m] = t; char tn[64]; snprintf(tn, 64, "%s", gn[i]); snprintf(gn[i], 64, "%s", gn[m]); snprintf(gn[m], 64, "%s", tn);
+        if (i < 3) { fmt_dur(a, sizeof a, gt[i]); snprintf(ln[n++], 96, "- %.40s: %s", gn[i], a); } }
+    if (!b[0]) snprintf(ln[n++], 96, "O tempo de cada jogo aparece aqui depois que voce jogar");
+    for (int i = 0; i < n; i++) lp[i] = ln[i];
+    info_box("Resumo da semana", lp, n);
+}
+static void stats_box(void) {
+    static char b[4096]; int r = read_file(APPDIR "tempo_jogado.txt", b, sizeof b - 1); b[r > 0 ? r : 0] = 0;
+    long tot = 0, best = 0; int played = 0; char bn[64] = ""; static char gname[12][24]; static long gtime[12]; int ngn = 0;
+    for (char *l = b; l && *l; ) { char *nl = strchr(l, '\n'); int L = nl ? (int)(nl - l) : (int)strlen(l); char ln_[200]; if (L > 199) L = 199; memcpy(ln_, l, L); ln_[L] = 0;
+        char *sp = strrchr(ln_, ' '); if (sp) { *sp = 0; long s = atol(sp + 1); if (s > 0) { tot += s; played++; if (s > best) { best = s; snprintf(bn, sizeof bn, "%s", ln_); }
+            for (int i = 0; i < ngames; i++) if (!strcmp(games[i].title, ln_)) { char g[24]; if (crit_field(&games[i], 2, g, sizeof g)) { int k = 0; while (k < ngn && strcmp(gname[k], g)) k++;
+                if (k == ngn && ngn < 12) { snprintf(gname[ngn], 24, "%s", g); gtime[ngn++] = 0; } if (k < 12) gtime[k] += s; } break; } } }
+        l = nl ? nl + 1 : NULL; }
+    int nd = 0, nf = 0; for (int i = 0; i < ngames; i++) { if (is_disc(&games[i])) nd++; if (games[i].fav) nf++; }
+    static char ln[8][96]; const char *lp[8]; int n = 0; char a[24];
+    snprintf(ln[n++], 96, "Jogos na lista: %d (favoritos: %d)", ngames - nd, nf);
+    snprintf(ln[n++], 96, "Jogos ja jogados aqui: %d", played);
+    fmt_dur(a, sizeof a, tot); snprintf(ln[n++], 96, "Tempo total jogando: %s", tot ? a : "nada ainda");
+    if (best) { fmt_dur(a, sizeof a, best); snprintf(ln[n++], 96, "Mais jogado: %.36s (%s)", bn, a); }
+    if (ngn) { int m = 0; for (int i = 1; i < ngn; i++) if (gtime[i] > gtime[m]) m = i; snprintf(ln[n++], 96, "Genero que voce mais joga: %s", gname[m]); }
+    { char d[24]; fmt_dur(d, sizeof d, today_secs()); snprintf(ln[n++], 96, "Hoje: %s", today_secs() ? d : "nada ainda"); }
+    for (int i = 0; i < n; i++) lp[i] = ln[i];
+    info_box("Estatistica geral", lp, n);
+}
+static void pad_test(void) {   // cada botao acende quando aperta; analogicos mostram para onde vao
+    static const struct { u32 m; const char *n; } B[] = {{PAD_CROSS, "X"}, {PAD_CIRCLE, "O"}, {PAD_TRIANGLE, "Triangulo"}, {PAD_SQUARE, "Quadrado"},
+        {PAD_UP, "Cima"}, {PAD_DOWN, "Baixo"}, {PAD_LEFT, "Esquerda"}, {PAD_RIGHT, "Direita"}, {PAD_L1, "L1"}, {PAD_L2, "L2"}, {PAD_R1, "R1"}, {PAD_R2, "R2"},
+        {PAD_L3, "L3"}, {PAD_R3, "R3"}, {PAD_SELECT, "SELECT"}, {PAD_START, "START"}};
+    static u32 seen; seen = 0; int hold = 0;
+    for (int f = 0;; f++) {
+        u32 now = pad_read();
+#ifdef DEMO
+        now = (f / 40) % 2 ? PAD_CROSS | PAD_L1 | PAD_UP : PAD_TRIANGLE; if (f == 30000) break;
+#endif
+        seen |= now;
+        if (now == PAD_START) { if (++hold > 90) break; } else hold = 0;
+        background(); topbar(); rect(0, 0, CW, CH, RGBA(0, 0, 0, 0x40));
+        float x0 = 44, y0 = 62, w = CW - 124;
+        rrect(x0, y0, w, CH - 120, 20, RGBA(0, 0, 0, 0x78));
+        text(x0 + 22, y0 + 14, "Teste do controle", 1, RGBA(255, 255, 255, 0x80));
+        TS = 0.74f; text(x0 + 22, y0 + 18 + line_h(1) / 0.74f, "Aperte cada botao. Os que ja funcionaram ficam verdes.", 0, RGBA(154, 166, 200, 0x80)); TS = 1;
+        float bw = (w - 44 - 3 * 10) / 4, bh = 30, by = y0 + 76;
+        for (int i = 0; i < 16; i++) {
+            float x = x0 + 22 + (i % 4) * (bw + 10), y = by + (i / 4) * (bh + 8); int on = (now & B[i].m) != 0, ok = (seen & B[i].m) != 0;
+            rrect(x, y, bw, bh, 10, on ? RGBA(255, 255, 255, 0x80) : ok ? RGBA(40, 110, 70, 0x80) : RGBA(46, 48, 62, 0x78));
+            TS = 0.8f; text_c(x + bw / 2, y + bh / 2 - line_h(0) / 2, B[i].n, 0, on ? RGBA(16, 24, 40, 0x80) : RGBA(235, 240, 255, 0x80)); TS = 1;
+        }
+        float ay = by + 4 * (bh + 8) + 44;
+        for (int s = 0; s < 2; s++) {   // analogicos
+            float cx = x0 + w / 2 + (s ? 70 : -70); int hx = s ? pad_rx : pad_lx, hy = s ? pad_ry : pad_ly;
+            circle(cx, ay, 30, RGBA(60, 64, 80, 0x80)); circle(cx, ay, 28, RGBA(30, 32, 42, 0x80));
+            circle(cx + (hx - 128) * 22 / 128.0f, ay + (hy - 128) * 22 / 128.0f, 7, RGBA(110, 160, 255, 0x80));
+            TS = 0.7f; text_c(cx, ay + 36, s ? "Analogico direito" : "Analogico esquerdo", 0, RGBA(154, 166, 200, 0x80)); TS = 1;
+        }
+        TS = 0.74f; text(x0 + 22, y0 + CH - 120 - 26, hold ? "Saindo..." : "Segure START sozinho para sair", 0, RGBA(200, 208, 230, 0x80)); TS = 1;
+        present();
+    }
+    mbox_eat = 1;
+    int cnt = 0; for (int i = 0; i < 16; i++) if (seen & B[i].m) cnt++;
+    char m[64]; snprintf(m, sizeof m, "teste do controle: %d de 16 botoes", cnt); nlog(m);
+}
 static void input(u32 p) {
     if (name_mode) {
 #ifdef DEMO
@@ -3366,6 +3461,10 @@ static void input(u32 p) {
             if (sel_s == 36) boot_fix();
             // 3.7
             if (sel_s == 37) toast(opl_ready() ? "Para abrir um jogo pelo Neutrino: triangulo > Abrir com" : "O OPL ainda esta baixando: ate la, os jogos abrem pelo Neutrino");
+            if (sel_s == 47) week_box();   // 3.10
+            if (sel_s == 48) stats_box();
+            if (sel_s == 49) pad_test();
+            if (sel_s == 50) { bright_mode = (bright_mode + 1) % 4; char bb[8]; snprintf(bb, sizeof bb, "%d\n", bright_mode); write_file(APPDIR "brilho.txt", bb, 0); }
             if (sel_s == 38) { int v = limit_get(); v = v == 0 ? 60 : v == 60 ? 120 : v == 120 ? 180 : 0; lim_min = v;
                 if (v) { char b[8]; snprintf(b, sizeof b, "%d\n", v); write_file(APPDIR "limite_tempo.txt", b, 0); } else fileXioRemove(APPDIR "limite_tempo.txt"); }
             if (sel_s == 39) { int k = 0; if (pasta[0]) { while (k < ngen && strcmp(gen_list[k], pasta)) k++; k++; }
@@ -3691,11 +3790,21 @@ int main(void) {
                 char d[24], t[120]; fmt_dur(d, sizeof d, el); snprintf(t, sizeof t, "Voce jogou %s", d);
                 if (limit_get() && hs >= limit_get() * 60L) { char e[24]; fmt_dur(e, sizeof e, hs); snprintf(t, sizeof t, "Voce passou do limite de hoje: %s jogados", e); }
                 toast(t); { char m[260]; snprintf(m, sizeof m, "tempo jogado: %ld s em %.150s", el, nm); nlog(m); }
+                week_add(nm, el);   // 3.10: resumo da semana
                 marks_apply();
             }
         }
         for (int i = 0; i < ngames; i++) if (games[i].rec == 0) { sel_g = i; break; }   // continuar jogando: o ultimo jogo ja vem escolhido
     }
+    { char b[8] = ""; if (read_file(APPDIR "brilho.txt", b, sizeof b - 1) > 0) bright_mode = atoi(b) & 3; dim_ready = 1; }   // 3.10
+#ifndef DEMO
+    if (ngames && games[sel_g].rec == 0 && (pad_read() & PAD_CROSS)) {   // 3.10: continuar jogando: X segurado depois de escolher o perfil abre o ultimo jogo
+        int k = 0; for (; k < 50 && (pad_read() & PAD_CROSS); k++) { boot_bg(0.5f); char t[140]; snprintf(t, sizeof t, "Continuar jogando: %.60s", games[sel_g].title);
+            TS = 0.9f; text_c(CW / 2, CH / 2 - 10, t, 0, RGBA(255, 255, 255, 0x80)); TS = 1; rrect(CW / 2 - 100, CH / 2 + 24, 200 * k / 50.0f, 6, 3, RGBA(110, 160, 255, 0x80)); present(); }
+        if (k >= 50) { nlog("continuar jogando: X segurado ao abrir"); play(&games[sel_g]); }
+        mbox_eat = 1;
+    }
+#endif
     cc_build();
 #ifndef DEMO
     if (file_exists(IGR_ELF) && !mc_loader_ok()) {   // 3.7: copia inteira (~2,3 MB) no memory card -> lancador pequeno
@@ -3755,7 +3864,7 @@ int main(void) {
                 if (k == 3) { tab = 4; snprintf(sr_q, sizeof sr_q, "go"); kb_r = 1; kb_c = 4; sr_focus = 0; search_run(); }
                 if (k == 4) { tab = 3; med_sec = 1; med_ms = 0; }
                 if (k == 5) { tab = 0; cc_build(); cc_open = 1; cc_sel = 2; }
-                if (k == 6) { tab = 0; ficha_box(&games[sel_g]); }   // fica aberta ate o fim
+                if (k == 6) { tab = 2; pad_test(); }   // 3.10: teste do controle ate o fim
             }
         }
 #else
