@@ -79,18 +79,18 @@ src/main.c:3153:131: note: ...this statement, but the latter is misleadingly ind
  3153 |         if (d >= today - 13 && *l && w + (int)strlen(l) + 2 < (int)sizeof o - 200) w += snprintf(o + w, sizeof o - w, "%s\n", l); l = nl ? nl + 1 : NULL; }
       |                                                                                                                                   ^
 src/main.c: In function 'main':
-src/main.c:3951:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
- 3951 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+src/main.c:3950:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+ 3950 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
       |             ^~
-src/main.c:3951:43: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
- 3951 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+src/main.c:3950:43: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+ 3950 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
       |                                           ^~
-src/main.c:3740:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
- 3740 |     int usb = 0;
+src/main.c:3739:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
+ 3739 |     int usb = 0;
       |         ^~~
 src/main.c: At top level:
-src/main.c:3588:13: warning: 'safe_check' defined but not used [-Wunused-function]
- 3588 | static void safe_check(void) {
+src/main.c:3587:13: warning: 'safe_check' defined but not used [-Wunused-function]
+ 3587 | static void safe_check(void) {
       |             ^~~~~~~~~~
 src/main.c:2925:38: warning: 'idle_f' defined but not used [-Wunused-variable]
  2925 | static int saver_on; static unsigned idle_f;
@@ -199,11 +199,11 @@ src/main.c:53:12: warning: 'aud_loaded' defined but not used [-Wunused-variable]
    53 | static int aud_loaded;   // audsrv carregou de verdade (sem ele, audsrv_init trava para sempre)
       |            ^~~~~~~~~~
 src/main.c: In function 'rm_rf':
-src/main.c:3503:124: warning: '%s' directive output may be truncated writing up to 219 bytes into a region of size 160 [-Wformat-truncation=]
- 3503 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+src/main.c:3502:124: warning: '%s' directive output may be truncated writing up to 219 bytes into a region of size 160 [-Wformat-truncation=]
+ 3502 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
       |                                                                                                                            ^~     ~
-src/main.c:3503:97: note: 'snprintf' output between 1 and 475 bytes into a destination of size 160
- 3503 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+src/main.c:3502:97: note: 'snprintf' output between 1 and 475 bytes into a destination of size 160
+ 3502 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
       |                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'profile_load':
 src/main.c:864:79: warning: '%d' directive output may be truncated writing between 1 and 10 bytes into a region of size 8 [-Wformat-truncation=]
@@ -285,7 +285,7 @@ src/main.c:3076:153: warning: '%s' directive output may be truncated writing up 
       |                                                                                                                                                         ^~
 In function 'search_run',
     inlined from 'search_run' at src/main.c:3074:13,
-    inlined from 'main' at src/main.c:3864:109:
+    inlined from 'main' at src/main.c:3863:109:
 src/main.c:3076:123: note: 'snprintf' output between 1 and 176400 bytes into a destination of size 64
  3076 |     for (int i = 0; i < ngames && sr_n < 8; i++) if (has_ci(games[i].title, sr_q)) { sr[sr_n].kind = 0; sr[sr_n].idx = i; snprintf(sr[sr_n].label, 64, "%s", games[i].title); sr_n++; }
       |                                                                                                                           ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -295,7 +295,7 @@ src/main.c:3077:151: warning: '%s' directive output may be truncated writing up 
       |                                                                                                                                                       ^~
 In function 'search_run',
     inlined from 'search_run' at src/main.c:3074:13,
-    inlined from 'main' at src/main.c:3864:109:
+    inlined from 'main' at src/main.c:3863:109:
 src/main.c:3077:121: note: 'snprintf' output between 1 and 16896 bytes into a destination of size 64
  3077 |     for (int i = 0; i < napps && sr_n < 8; i++) if (has_ci(apps[i].title, sr_q)) { sr[sr_n].kind = 1; sr[sr_n].idx = i; snprintf(sr[sr_n].label, 64, "%s", apps[i].title); sr_n++; }
       |                                                                                                                         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -305,7 +305,7 @@ src/main.c:3079:148: warning: '%s' directive output may be truncated writing up 
       |                                                                                                                                                    ^~
 In function 'search_run',
     inlined from 'search_run' at src/main.c:3074:13,
-    inlined from 'main' at src/main.c:3864:109:
+    inlined from 'main' at src/main.c:3863:109:
 src/main.c:3079:118: note: 'snprintf' output between 1 and 1920 bytes into a destination of size 64
  3079 |     for (int i = 0; i < mp_n && sr_n < 8; i++) if (has_ci(mp_names[i], sr_q)) { sr[sr_n].kind = 2; sr[sr_n].idx = i; snprintf(sr[sr_n].label, 64, "%s", mp_names[i]); sr_n++; }
       |                                                                                                                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -396,18 +396,18 @@ src/main.c:3153:131: note: ...this statement, but the latter is misleadingly ind
  3153 |         if (d >= today - 13 && *l && w + (int)strlen(l) + 2 < (int)sizeof o - 200) w += snprintf(o + w, sizeof o - w, "%s\n", l); l = nl ? nl + 1 : NULL; }
       |                                                                                                                                   ^
 src/main.c: In function 'main':
-src/main.c:3951:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
- 3951 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+src/main.c:3950:13: warning: this 'if' clause does not guard... [-Wmisleading-indentation]
+ 3950 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
       |             ^~
-src/main.c:3951:43: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
- 3951 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
+src/main.c:3950:43: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'
+ 3950 |             if (!vb_last || d < 1) d = 1; if (d > 4) d = 4;
       |                                           ^~
-src/main.c:3740:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
- 3740 |     int usb = 0;
+src/main.c:3739:9: warning: variable 'usb' set but not used [-Wunused-but-set-variable]
+ 3739 |     int usb = 0;
       |         ^~~
 src/main.c: At top level:
-src/main.c:3588:13: warning: 'safe_check' defined but not used [-Wunused-function]
- 3588 | static void safe_check(void) {
+src/main.c:3587:13: warning: 'safe_check' defined but not used [-Wunused-function]
+ 3587 | static void safe_check(void) {
       |             ^~~~~~~~~~
 src/main.c:2925:38: warning: 'idle_f' defined but not used [-Wunused-variable]
  2925 | static int saver_on; static unsigned idle_f;
@@ -516,11 +516,11 @@ src/main.c:53:12: warning: 'aud_loaded' defined but not used [-Wunused-variable]
    53 | static int aud_loaded;   // audsrv carregou de verdade (sem ele, audsrv_init trava para sempre)
       |            ^~~~~~~~~~
 src/main.c: In function 'rm_rf':
-src/main.c:3503:124: warning: '%s' directive output may be truncated writing up to 219 bytes into a region of size 160 [-Wformat-truncation=]
- 3503 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+src/main.c:3502:124: warning: '%s' directive output may be truncated writing up to 219 bytes into a region of size 160 [-Wformat-truncation=]
+ 3502 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
       |                                                                                                                            ^~     ~
-src/main.c:3503:97: note: 'snprintf' output between 1 and 475 bytes into a destination of size 160
- 3503 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
+src/main.c:3502:97: note: 'snprintf' output between 1 and 475 bytes into a destination of size 160
+ 3502 |     while (fileXioDread(fd, &e) > 0 && n < 64) if (strcmp(e.name, ".") && strcmp(e.name, "..")) snprintf(names[n++], 160, "%s%s", d, e.name);
       |                                                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 src/main.c: In function 'profile_load':
 src/main.c:864:79: warning: '%d' directive output may be truncated writing between 1 and 10 bytes into a region of size 8 [-Wformat-truncation=]
@@ -602,7 +602,7 @@ src/main.c:3076:153: warning: '%s' directive output may be truncated writing up 
       |                                                                                                                                                         ^~
 In function 'search_run',
     inlined from 'search_run' at src/main.c:3074:13,
-    inlined from 'main' at src/main.c:3864:109:
+    inlined from 'main' at src/main.c:3863:109:
 src/main.c:3076:123: note: 'snprintf' output between 1 and 176400 bytes into a destination of size 64
  3076 |     for (int i = 0; i < ngames && sr_n < 8; i++) if (has_ci(games[i].title, sr_q)) { sr[sr_n].kind = 0; sr[sr_n].idx = i; snprintf(sr[sr_n].label, 64, "%s", games[i].title); sr_n++; }
       |                                                                                                                           ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -612,7 +612,7 @@ src/main.c:3077:151: warning: '%s' directive output may be truncated writing up 
       |                                                                                                                                                       ^~
 In function 'search_run',
     inlined from 'search_run' at src/main.c:3074:13,
-    inlined from 'main' at src/main.c:3864:109:
+    inlined from 'main' at src/main.c:3863:109:
 src/main.c:3077:121: note: 'snprintf' output between 1 and 16896 bytes into a destination of size 64
  3077 |     for (int i = 0; i < napps && sr_n < 8; i++) if (has_ci(apps[i].title, sr_q)) { sr[sr_n].kind = 1; sr[sr_n].idx = i; snprintf(sr[sr_n].label, 64, "%s", apps[i].title); sr_n++; }
       |                                                                                                                         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -622,7 +622,7 @@ src/main.c:3079:148: warning: '%s' directive output may be truncated writing up 
       |                                                                                                                                                    ^~
 In function 'search_run',
     inlined from 'search_run' at src/main.c:3074:13,
-    inlined from 'main' at src/main.c:3864:109:
+    inlined from 'main' at src/main.c:3863:109:
 src/main.c:3079:118: note: 'snprintf' output between 1 and 1920 bytes into a destination of size 64
  3079 |     for (int i = 0; i < mp_n && sr_n < 8; i++) if (has_ci(mp_names[i], sr_q)) { sr[sr_n].kind = 2; sr[sr_n].idx = i; snprintf(sr[sr_n].label, 64, "%s", mp_names[i]); sr_n++; }
       |                                                                                                                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
