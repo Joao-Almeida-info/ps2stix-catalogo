@@ -1924,7 +1924,7 @@ static void saves_box(void) {
         snprintf(sv[ns].name, sizeof sv[ns].name, "%s", nm); sv[ns].kb = kb; tot += kb; ns++;
     }
     for (int i = 0; i < ns; i++) for (int j = i + 1; j < ns; j++) if (sv[j].kb > sv[i].kb) { Sv t = sv[i]; sv[i] = sv[j]; sv[j] = t; }
-    snprintf(ln[n], 72, "Livre: %d KB de 8000 KB", fr); lp[n] = ln[n]; n++;
+    snprintf(ln[n], 72, "Livre no cartao: %d KB", fr); lp[n] = ln[n]; n++;
     snprintf(ln[n], 72, "Saves: %d, %ld KB. PS2 Console: %ld KB. Outros: %ld KB", ns, tot, pk, ok_); lp[n] = ln[n]; n++;
     for (int i = 0; i < ns && n < 11; i++) {
         const char *nm = sv[i].name; char id[16] = "";   // pasta tipo BASLUS-21678...: acha o nome do jogo pelo codigo
