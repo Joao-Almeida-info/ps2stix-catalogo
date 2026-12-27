@@ -11,6 +11,7 @@
 #include <libpad.h>
 #include <libcdvd.h>
 #include <fileXio_rpc.h>
+#include <libmc.h>
 #include <gsKit.h>
 #include <gsToolkit.h>
 #include <gsHires.h>
@@ -37,7 +38,7 @@ extern int LoadELFFromFileWithPartitionNoReset(const char *filename, const char 
 #include "font_fhl.h"
 #include "icons.h"
 
-#define VERSION "3.10"
+#define VERSION "3.11"
 #define APPDIR "mass0:/APPS/PS2Console/"
 #define PREV_ELF APPDIR "ps2console_anterior.elf"   // 3.3: Ponto seguro
 #define PREV_VER APPDIR "anterior_versao.txt"
@@ -1894,30 +1895,36 @@ static void info_box(const char *title, const char **ln, int n) {
 }
 // 3.6: saves no memory card (so le): pastas de jogo e quanto cada uma ocupa
 static long alarm_at;   // 3.6: hora (time) em que o alarme toca; 0 = desligado
-static long dir_kb(const char *d) {
-    int fd = fileXioDopen(d); if (fd < 0) return 0; iox_dirent_t e; long b = 0;
-    while (fileXioDread(fd, &e) > 0) if (!(e.stat.mode & FIO_S_IFDIR)) b += e.stat.size;
-    fileXioDclose(fd); return (b + 1023) / 1024;
-}
+// 3.11: Saves no memory card pelo servidor do memory card (libmc), como o wLaunchELF faz.
+// Antes lia as pastas do cartao pelo fileXio por cima do MCMAN da ROM, e no PS2 de verdade isso travava.
+#ifndef MC_ATTR_SUBDIR
+#define MC_ATTR_SUBDIR 0x0020
+#endif
+static int mcx_ok;   // 0 nao tentou, 1 pronto, -1 falhou
+static sceMcTblGetDir mcx_t[64] __attribute__((aligned(64))), mcx_s[64] __attribute__((aligned(64)));
+static int mcx_dir(const char *pat, sceMcTblGetDir *t, int max) { int r = -1; if (mcGetDir(0, 0, pat, 0, max, t) != 0) return -1; mcSync(0, NULL, &r); return r; }
 static void saves_box(void) {
     static char ln[14][72]; static const char *lp[14]; int n = 0;
-    typedef struct { char name[40]; long kb; } Sv; static Sv sv[64]; int ns = 0; long tot = 0; static char sy[16][40]; int nsy = 0;
-    int fd = fileXioDopen("mc0:/");
-    if (fd < 0) { lp[0] = "Memory card 1 nao encontrado"; info_box("Saves no memory card", lp, 1); return; }
-    iox_dirent_t e;
-    while (fileXioDread(fd, &e) > 0 && ns < 64) {
-        if (!(e.stat.mode & FIO_S_IFDIR) || e.name[0] == '.') continue;
-        const char *sys[] = {"BOOT", "SYS-CONF", "PS2CONSOLE", "OPL", "APPS", "BAEXEC", "BEEXEC", "BIEXEC", "BCEXEC", "BXEXEC", "B?EXEC", "FORTUNA", "PS2BBL"};
-        int skip = 0; for (int k = 0; k < 13; k++) if (!strncasecmp(e.name, sys[k], strlen(sys[k]))) skip = 1;
-        if (skip) { if (nsy < 16) snprintf(sy[nsy++], 40, "%s", e.name); continue; }
-        snprintf(sv[ns].name, sizeof sv[ns].name, "%s", e.name); ns++;
+    typedef struct { char name[40]; long kb; } Sv; static Sv sv[64]; int ns = 0; long tot = 0, pk = 0, ok_ = 0;
+    if (!mcx_ok) { mcx_ok = mcInit(MC_TYPE_MC) >= 0 ? 1 : -1; nlog(mcx_ok > 0 ? "saves: servidor do memory card pronto" : "saves: servidor do memory card falhou"); }
+    int type = 0, fr = 0, fmt = 0, r = -99;
+    if (mcx_ok > 0 && mcGetInfo(0, 0, &type, &fr, &fmt) == 0) mcSync(0, NULL, &r);
+    if (mcx_ok < 0 || r < -1 || type != 2) { lp[0] = "Memory card 1 nao encontrado (ou nao e de PS2)"; info_box("Saves no memory card", lp, 1); return; }
+    int nd = mcx_dir("/*", mcx_t, 64);
+    { char m[64]; snprintf(m, sizeof m, "saves: %d itens no cartao, %d KB livres", nd, fr); nlog(m); }
+    const char *sys[] = {"BOOT", "SYS-CONF", "PS2CONSOLE", "OPL", "APPS", "BAEXEC", "BEEXEC", "BIEXEC", "BCEXEC", "BXEXEC", "FORTUNA", "PS2BBL"};
+    for (int i = 0; i < nd && ns < 64; i++) {
+        const char *nm = (const char *)mcx_t[i].EntryName;
+        if (!(mcx_t[i].AttrFile & MC_ATTR_SUBDIR) || nm[0] == '.') continue;
+        char pat[48]; snprintf(pat, sizeof pat, "/%.31s/*", nm); long b = 0; int k = mcx_dir(pat, mcx_s, 64);
+        for (int j = 0; j < k; j++) if (!(mcx_s[j].AttrFile & MC_ATTR_SUBDIR)) b += mcx_s[j].FileSizeByte;
+        long kb = (b + 1023) / 1024;
+        int skip = 0; for (int q = 0; q < 12; q++) if (!strncasecmp(nm, sys[q], strlen(sys[q]))) skip = 1;
+        if (skip) { if (!strncasecmp(nm, "PS2CONSOLE", 10)) pk += kb; else ok_ += kb; continue; }
+        snprintf(sv[ns].name, sizeof sv[ns].name, "%s", nm); sv[ns].kb = kb; tot += kb; ns++;
     }
-    fileXioDclose(fd);
-    long pk = 0, ok_ = 0; for (int i = 0; i < nsy; i++) { char d[64]; snprintf(d, sizeof d, "mc0:/%s", sy[i]); long k = dir_kb(d); if (!strcasecmp(sy[i], "PS2CONSOLE")) pk += k; else ok_ += k; }   // 3.7
-    for (int i = 0; i < ns; i++) { char d[64]; snprintf(d, sizeof d, "mc0:/%s", sv[i].name); sv[i].kb = dir_kb(d); tot += sv[i].kb; }
-    { char m[80]; snprintf(m, sizeof m, "saves: %d pastas de save, %d do sistema", ns, nsy); nlog(m); }
     for (int i = 0; i < ns; i++) for (int j = i + 1; j < ns; j++) if (sv[j].kb > sv[i].kb) { Sv t = sv[i]; sv[i] = sv[j]; sv[j] = t; }
-    { long fr = 8000 - tot - pk - ok_; if (fr < 0) fr = 0; snprintf(ln[n], 72, "Livre: cerca de %ld KB de 8000 KB", fr); lp[n] = ln[n]; n++; }   // 3.7
+    snprintf(ln[n], 72, "Livre: %d KB de 8000 KB", fr); lp[n] = ln[n]; n++;
     snprintf(ln[n], 72, "Saves: %d, %ld KB. PS2 Console: %ld KB. Outros: %ld KB", ns, tot, pk, ok_); lp[n] = ln[n]; n++;
     for (int i = 0; i < ns && n < 11; i++) {
         const char *nm = sv[i].name; char id[16] = "";   // pasta tipo BASLUS-21678...: acha o nome do jogo pelo codigo
@@ -3863,7 +3870,7 @@ int main(void) {
                 if (k == 3) { tab = 4; snprintf(sr_q, sizeof sr_q, "go"); kb_r = 1; kb_c = 4; sr_focus = 0; search_run(); }
                 if (k == 4) { tab = 3; med_sec = 1; med_ms = 0; }
                 if (k == 5) { tab = 0; cc_build(); cc_open = 1; cc_sel = 2; }
-                if (k == 6) { tab = 2; pad_test(); }   // 3.10: teste do controle ate o fim
+                if (k == 6) { tab = 2; wk_park(); saves_box(); wk_resume(); }   // 3.11: saves do memory card pelo libmc ate o fim
             }
         }
 #else

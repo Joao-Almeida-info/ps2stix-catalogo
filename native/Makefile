@@ -15,7 +15,7 @@ EE_OBJS += demo_art.o   # 3.0: capa, miniatura e print de exemplo (.psz) embutid
 endif
 EE_INCS += -I$(GSKIT)/include -I$(PS2SDK)/ports/include -Isrc
 EE_LDFLAGS += -L$(GSKIT)/lib -L$(PS2SDK)/ports/lib -s
-EE_LIBS = -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lpatches -lelf-loader -lnetman -lps2ip -lpoweroff -laudsrv -lm -lc
+EE_LIBS = -lgskit_toolkit -lgskit -ldmakit -lpng -lz -ljpeg -lpad -lcdvd -lfileXio -lmc -lpatches -lelf-loader -lnetman -lps2ip -lpoweroff -laudsrv -lm -lc
 EE_CFLAGS += -O2 -Wall
 
 all: $(EE_BIN)
